@@ -1,0 +1,59 @@
+name: CI
+
+# Build + test on every PR and on pushes to main.
+# NOTE: PokeNotch targets macOS 26 (MACOSX_DEPLOYMENT_TARGET = 26.3), so CI must
+# run on a runner image that ships the macOS 26 SDK / Xcode 26. GitHub's
+# `macos-26` image provides it. If you later lower the deployment target, switch
+# the runner accordingly.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Build & Test (macOS)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -showsdks | grep -i macos || true
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -project PokeNotch.xcodeproj \
+            -scheme PokeNotch \
+            -resolvePackageDependencies
+
+      - name: Build & Test (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project PokeNotch.xcodeproj \
+            -scheme PokeNotch \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -resultBundlePath build/PokeNotch.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" \
+            clean test
+
+      - name: Upload xcresult on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult
+          path: build/PokeNotch.xcresult
+          if-no-files-found: ignore
