@@ -1,0 +1,389 @@
+//
+//  BattleArenaView.swift
+//  PokeNotch
+//
+//  The gym battle stage: opponent top-right, your Pokémon bottom-left (facing it),
+//  game-style HP cards, lunges, type-colored impact bursts, floating damage and a
+//  typing-charged Focus Blast. Takes over the Pokémon home card while it runs.
+//
+
+import SwiftUI
+
+struct BattleArenaView: View {
+    @EnvironmentObject var game: GameStore
+    @ObservedObject var session: BattleSession
+    /// Post-battle dialog page.
+    @State private var page: Int
+
+    init(session: BattleSession, initialPage: Int = 0) {
+        self.session = session
+        _page = State(initialValue: initialPage)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            arena
+            controlBar
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .onChange(of: game.keyTick) { old, new in
+            session.addCharge(keystrokes: max(0, new &- old))
+        }
+    }
+
+    // MARK: Arena
+
+    private var arena: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let opponent = session.active(.opponent)
+            let player = session.active(.player)
+            ZStack {
+                background(player: player, opponent: opponent)
+                    .frame(width: w, height: h)
+                    .clipped()
+                    // Decorative only: the tall rotated light beams overflow the arena
+                    // and `.clipped()` doesn't clip hit-testing — without this they sat
+                    // invisibly over the tab bar and swallowed every click.
+                    .allowsHitTesting(false)
+
+                if session.isChampion {
+                    ChampionAura().position(x: w * 0.74, y: h * 0.4)
+                }
+                if session.isLeague {
+                    LeaguePlate(title: session.gym.title, champion: session.isChampion)
+                        .position(x: w - 60, y: 14)
+                }
+
+                // Opponent (top-right).
+                BattlePlatform(color: session.isLeague ? Color(hex: 0xF59E0B) : typeColor(opponent), width: 110)
+                    .position(x: w * 0.74, y: h * 0.55)
+                fighter(opponent, side: .opponent, size: 72)
+                    .position(x: w * 0.74, y: h * 0.36)
+                HitBurst(tick: session.burstTicks[.opponent] ?? 0,
+                         color: session.hitColor, special: session.burstSpecial)
+                    .position(x: w * 0.74, y: h * 0.36)
+                if let f = session.floatText, f.side == .opponent {
+                    FloatingLabel(id: f.id, text: f.text, color: f.color, fontSize: session.burstSpecial ? 18 : 14)
+                        .position(x: w * 0.74 + 30, y: h * 0.2)
+                }
+                hpCard(opponent, side: .opponent)
+                    .frame(width: 170)
+                    .position(x: 95, y: 30)
+
+                // Player (bottom-left), mirrored to face the opponent.
+                BattlePlatform(color: typeColor(player), width: 130)
+                    .position(x: w * 0.25, y: h * 0.93)
+                fighter(player, side: .player, size: 86)
+                    .position(x: w * 0.25, y: h * 0.7)
+                HitBurst(tick: session.burstTicks[.player] ?? 0,
+                         color: session.hitColor, special: false)
+                    .position(x: w * 0.25, y: h * 0.7)
+                if let f = session.floatText, f.side == .player {
+                    FloatingLabel(id: f.id, text: f.text, color: f.color)
+                        .position(x: w * 0.25 + 36, y: h * 0.5)
+                }
+                hpCard(player, side: .player)
+                    .frame(width: 180)
+                    .position(x: w - 100, y: h - 30)
+
+                if case let .finished(won) = session.phase {
+                    resultOverlay(won: won)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+            }
+            .frame(width: w, height: h)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                if session.isLeague {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xB45309)],
+                                                     startPoint: .top, endPoint: .bottom),
+                                      lineWidth: session.isChampion ? 2 : 1.2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private func typeColor(_ c: Combatant?) -> Color { TypePalette.color(c?.types.first ?? "normal") }
+
+    private func background(player: Combatant?, opponent: Combatant?) -> some View {
+        ZStack {
+            LinearGradient(colors: [typeColor(player).opacity(0.14), Color.black.opacity(0.9), typeColor(opponent).opacity(0.14)],
+                           startPoint: .bottomLeading, endPoint: .topTrailing)
+            // Soft light beams for depth.
+            ForEach(0..<3, id: \.self) { i in
+                Capsule()
+                    .fill(Color.white.opacity(0.02))
+                    .frame(width: 30, height: 400)
+                    .rotationEffect(.degrees(35))
+                    .offset(x: CGFloat(i) * 120 - 120)
+            }
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func fighter(_ c: Combatant?, side: BattleSide, size: CGFloat) -> some View {
+        let isHit = session.hitSide == side
+        let lunging = session.lunge == side
+        let fainting = session.fainting == side
+        let dir: CGFloat = side == .player ? 1 : -1
+        if let c {
+            SpriteImage(path: c.spritePath, size: size)
+                .scaleEffect(x: side == .player ? -1 : 1, y: 1)
+                .pokemonIdle(amplitude: 1.5, period: side == .player ? 1.4 : 1.7)
+                .brightness(isHit ? 0.55 : 0)
+                .offset(x: (lunging ? 26 * dir : 0) + (isHit ? -5 * dir : 0),
+                        y: (lunging ? -14 * dir : 0) + (fainting ? 36 : 0))
+                .opacity(fainting ? 0 : 1)
+                .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+                .id(c.id)
+                .transition(.scale(scale: 0.2, anchor: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func hpCard(_ c: Combatant?, side: BattleSide) -> some View {
+        let fraction = c.map { session.displayHP[$0.id] ?? 1 } ?? 0
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(c?.name ?? "—").font(.system(size: 11, weight: .bold)).lineLimit(1)
+                ForEach(c?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
+                Spacer(minLength: 2)
+                Text("Lv\(c?.level ?? 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 4) {
+                Text("HP").font(.system(size: 7, weight: .heavy)).foregroundStyle(Color(hex: 0xFACC15))
+                HPBar(fraction: fraction)
+            }
+            HStack(spacing: 3) {
+                ForEach(session.team(side)) { member in
+                    PokeballView(size: 8).opacity((session.displayHP[member.id] ?? 1) <= 0 ? 0.25 : 1)
+                }
+                Spacer()
+                if side == .player, let c {
+                    Text("\(Int((fraction * Double(c.stats.maxHP)).rounded()))/\(c.stats.maxHP)")
+                        .font(.system(size: 8, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.ultraThinMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+    }
+
+    /// After the battle: the arena dims; on the badge page the badge rises in.
+    private func resultOverlay(won: Bool) -> some View {
+        let badgePage = session.outcome.badgePage
+        let showParade = won && session.outcome.trophy && badgePage.map { page > $0 } == true
+        let showBadge = won && !showParade && badgePage.map { page >= $0 } == true
+        return ZStack {
+            Color.black.opacity(won ? 0.35 : 0.55)
+            if showParade {
+                HallOfFameParade(team: session.team(.player), region: session.gym.region.name)
+                    .transition(.opacity)
+            }
+            if showBadge {
+                BadgeCeremony(color: session.outcome.trophy ? Color(hex: 0xF59E0B) : TypePalette.color(session.gym.type), size: 52) {
+                    if session.outcome.trophy {
+                        TrophyEmblem(size: 52)
+                    } else {
+                        BadgeIcon(gym: session.gym, size: 52)
+                    }
+                }
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.5, dampingFraction: 0.75), value: showBadge)
+        .animation(.easeInOut(duration: 0.6), value: showParade)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: Controls
+
+    private var controlBar: some View {
+        HStack(spacing: 10) {
+            if case .finished = session.phase {
+                let pages = session.outcome.pages.isEmpty ? [session.message] : session.outcome.pages
+                let current = min(page, pages.count - 1)
+                PokeDialogBox(text: pages[current], hasMore: true) {
+                    if current < pages.count - 1 { page = current + 1 } else { game.closeBattle() }
+                }
+            } else {
+                PokeDialogBox(text: session.message)
+            }
+
+            if session.phase == .fighting {
+                VStack(alignment: .leading, spacing: 4) {
+                    FocusBlastMeter(charge: session.charge, armed: session.specialArmed, onFire: session.armSpecial)
+                    HStack(spacing: 6) {
+                        Button("Skip") { session.skip() }
+                        Button("Run") { session.forfeit() }
+                    }
+                    .buttonStyle(.gameSecondary(compact: true))
+                }
+                .frame(width: 170)
+            }
+        }
+        .frame(height: 50)
+    }
+}
+
+/// "Type to charge" meter that becomes a pulsing Focus Blast button when full.
+private struct FocusBlastMeter: View {
+    let charge: Double
+    let armed: Bool
+    let onFire: () -> Void
+
+    var body: some View {
+        if armed {
+            Label("Focus Blast armed", systemImage: "scope")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(PokeColors.lilac)
+        } else if charge >= 1 {
+            Button(action: onFire) {
+                LoopingPhase(period: 1.2) { p in
+                    Label("FOCUS BLAST", systemImage: "bolt.heart.fill")
+                        .font(.system(size: 10, weight: .black))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(LinearGradient(colors: [PokeColors.orchid, PokeColors.primary],
+                                                                  startPoint: .leading, endPoint: .trailing)))
+                        .foregroundStyle(.white)
+                        .shadow(color: PokeColors.orchid.opacity(0.2 + 0.5 * p), radius: 2 + 5 * p)
+                        .scaleEffect(1 + 0.04 * p)
+                }
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Type to charge Focus Blast").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.black.opacity(0.4))
+                        Capsule()
+                            .fill(LinearGradient(colors: [PokeColors.orchid, PokeColors.primary], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: geo.size.width * charge)
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+    }
+}
+
+// MARK: - League flourishes
+
+/// "ELITE FOUR" / "CHAMPION" plate in the arena's corner.
+private struct LeaguePlate: View {
+    let title: String
+    let champion: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: champion ? "crown.fill" : "star.fill").font(.system(size: 8, weight: .black))
+            Text(title.uppercased()).font(.system(size: 8, weight: .black)).tracking(0.8)
+        }
+        .foregroundStyle(Color(hex: 0x1C1405))
+        .padding(.horizontal, 12).padding(.vertical, 3)
+        .background(SlantedShape(slant: 0.5).fill(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xF59E0B)],
+                                                                  startPoint: .top, endPoint: .bottom)))
+        .allowsHitTesting(false)
+    }
+}
+
+/// Slow golden rays behind the Champion.
+private struct ChampionAura: View {
+    var body: some View {
+        LoopingPhase(period: 14, curve: .linear) { p in
+            ZStack {
+                ForEach(0..<10, id: \.self) { i in
+                    Capsule()
+                        .fill(LinearGradient(colors: [Color(hex: 0xFDE68A).opacity(0.22), .clear],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 90, height: 8)
+                        .offset(x: 45)
+                        .rotationEffect(.degrees(Double(i) * 36 + p * 360))
+                }
+                Circle().fill(RadialGradient(colors: [Color(hex: 0xF59E0B).opacity(0.25), .clear],
+                                             center: .center, startRadius: 2, endRadius: 70))
+                    .frame(width: 140, height: 140)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The Hall of Fame: your champion team steps into the spotlight one by one.
+private struct HallOfFameParade: View {
+    let team: [Combatant]
+    let region: String
+
+    @State private var shown = 0
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(hex: 0x1C1405), Color.black], startPoint: .top, endPoint: .bottom)
+                .opacity(0.92)
+            LoopingPhase(period: 2.2) { p in
+                ZStack {
+                    ForEach(0..<14, id: \.self) { i in
+                        Image(systemName: "sparkle")
+                            .font(.system(size: CGFloat(5 + (i * 7) % 8)))
+                            .foregroundStyle(Color(hex: 0xFDE68A).opacity(0.25 + 0.6 * ((Double(i) / 14 + p).truncatingRemainder(dividingBy: 1))))
+                            .offset(x: CGFloat((i * 97) % 480) - 240, y: CGFloat((i * 53) % 150) - 75)
+                    }
+                }
+            }
+            VStack(spacing: 6) {
+                VStack(spacing: 0) {
+                    Text("HALL OF FAME")
+                        .font(.system(size: 20, weight: .black).italic())
+                        .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xD97706)],
+                                                        startPoint: .top, endPoint: .bottom))
+                        .shadow(color: Color(hex: 0xF59E0B).opacity(0.6), radius: 6)
+                    Text("\(region.uppercased()) CHAMPION · \(Date().formatted(date: .abbreviated, time: .omitted))")
+                        .font(.system(size: 8, weight: .heavy)).tracking(1).foregroundStyle(.white.opacity(0.7))
+                }
+                HStack(alignment: .bottom, spacing: 10) {
+                    ForEach(Array(team.enumerated()), id: \.element.id) { index, mon in
+                        VStack(spacing: 2) {
+                            ZStack(alignment: .bottom) {
+                                // Spotlight.
+                                Path { p in
+                                    p.move(to: CGPoint(x: 18, y: 0))
+                                    p.addLine(to: CGPoint(x: 36, y: 56))
+                                    p.addLine(to: CGPoint(x: 0, y: 56))
+                                    p.closeSubpath()
+                                }
+                                .fill(LinearGradient(colors: [Color.white.opacity(0.0), Color(hex: 0xFDE68A).opacity(0.25)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .frame(width: 36, height: 56)
+                                BattlePlatform(color: Color(hex: 0xF59E0B), width: 40).offset(y: 3)
+                                SpriteImage(path: mon.spritePath, size: 40, trimmed: true)
+                            }
+                            Text(mon.name).font(.system(size: 8, weight: .heavy)).foregroundStyle(.white).lineLimit(1)
+                            Text("Lv \(mon.level)").font(.system(size: 7, weight: .bold)).foregroundStyle(Color(hex: 0xFDE68A))
+                        }
+                        .frame(width: 52)
+                        .opacity(index < shown ? 1 : 0)
+                        .offset(y: index < shown ? 0 : 12)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task {
+            for i in 1...max(1, team.count) {
+                try? await Task.sleep(for: .milliseconds(450))
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { shown = i }
+            }
+        }
+    }
+}

@@ -1,0 +1,291 @@
+//
+//  BattleComponents.swift
+//  PokeNotch
+//
+//  Shared visual pieces for battles and raids: type chips, animated HP bars,
+//  impact bursts, floating damage, battle platforms and the badge medallion.
+//
+
+import SwiftUI
+
+/// Type tag like Sword/Shield: a slanted plate in the type color with its emblem
+/// (and name unless compact).
+struct TypeChip: View {
+    let type: String
+    var compact = false
+
+    var body: some View {
+        let color = TypePalette.color(type)
+        HStack(spacing: 3) {
+            Image(systemName: TypePalette.icon(type)).font(.system(size: compact ? 6.5 : 7, weight: .bold))
+            if !compact { Text(type.uppercased()).font(.system(size: 7.5, weight: .heavy)) }
+        }
+        .padding(.horizontal, compact ? 5 : 7).padding(.vertical, 2)
+        .background(SlantedShape(slant: 0.35).fill(color.opacity(0.85)))
+        .overlay(SlantedShape(slant: 0.35).fill(LinearGradient(colors: [Color.white.opacity(0.18), .clear],
+                                                                startPoint: .top, endPoint: .bottom)))
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.35), radius: 0.5, y: 0.5)
+    }
+}
+
+/// HP bar that turns yellow then red as it drains (game-style).
+struct HPBar: View {
+    let fraction: Double
+    var height: CGFloat = 5
+
+    private var color: Color {
+        if fraction > 0.5 { return Color(hex: 0x4ADE80) }
+        if fraction > 0.2 { return Color(hex: 0xFACC15) }
+        return Color(hex: 0xF87171)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.black.opacity(0.45))
+                Capsule()
+                    .fill(LinearGradient(colors: [color.opacity(0.85), color], startPoint: .top, endPoint: .bottom))
+                    .frame(width: max(0, geo.size.width * min(1, max(0, fraction))))
+            }
+        }
+        .frame(height: height)
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5))
+    }
+}
+
+/// An elliptical "battle platform" under a sprite.
+struct BattlePlatform: View {
+    var color: Color
+    var width: CGFloat
+
+    var body: some View {
+        Ellipse()
+            .fill(RadialGradient(colors: [color.opacity(0.22), color.opacity(0.03)],
+                                 center: .center, startRadius: 1, endRadius: width / 2))
+            .overlay(Ellipse().strokeBorder(color.opacity(0.18), lineWidth: 1))
+            .frame(width: width, height: width * 0.22)
+    }
+}
+
+/// Expanding rings (plus rays for a special) whenever `tick` changes.
+struct HitBurst: View {
+    let tick: Int
+    let color: Color
+    var special = false
+    var size: CGFloat = 80
+
+    @State private var progress: CGFloat = 1
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color, lineWidth: 3 * (1 - progress) + 0.5)
+                .scaleEffect(0.3 + progress)
+            Circle().stroke(Color.white, lineWidth: 2 * (1 - progress))
+                .scaleEffect(0.15 + progress * 0.7)
+            if special {
+                ForEach(0..<8, id: \.self) { i in
+                    Capsule().fill(LinearGradient(colors: [.white, color], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: size * 0.45 * progress, height: 3)
+                        .offset(x: size * 0.3 * progress)
+                        .rotationEffect(.degrees(Double(i) * 45))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .opacity(Double(1 - progress))
+        .allowsHitTesting(false)
+        .onChange(of: tick) { _, _ in
+            progress = 0
+            withAnimation(.easeOut(duration: special ? 0.7 : 0.45)) { progress = 1 }
+        }
+    }
+}
+
+/// A number that pops up and floats away.
+struct FloatingLabel: View {
+    let id: Int
+    let text: String
+    let color: Color
+    var fontSize: CGFloat = 14
+
+    @State private var rise: CGFloat = 0
+    @State private var opacity: Double = 0
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: fontSize, weight: .heavy, design: .rounded))
+            .foregroundStyle(color)
+            .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+            .offset(y: -rise)
+            .opacity(opacity)
+            .allowsHitTesting(false)
+            .onAppear { play() }
+            .onChange(of: id) { _, _ in play() }
+    }
+
+    private func play() {
+        rise = 0
+        opacity = 1
+        withAnimation(.easeOut(duration: 0.9)) { rise = 26 }
+        withAnimation(.easeIn(duration: 0.5).delay(0.5)) { opacity = 0 }
+    }
+}
+
+/// A gym badge medallion (earned = bright, locked = dim outline).
+struct BadgeMedallion: View {
+    let type: String
+    let earned: Bool
+    var size: CGFloat = 20
+
+    var body: some View {
+        let color = TypePalette.color(type)
+        ZStack {
+            if earned {
+                Circle().fill(RadialGradient(colors: [color.opacity(0.45), color.opacity(0.2)],
+                                             center: .topLeading, startRadius: 1, endRadius: size))
+                Circle().strokeBorder(LinearGradient(colors: [color.opacity(0.8), color.opacity(0.2)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing),
+                                      lineWidth: 1.5)
+            } else {
+                Circle().strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+            }
+            Image(systemName: TypePalette.icon(type))
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundStyle(earned ? .white : Color.secondary.opacity(0.4))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: earned ? color.opacity(0.25) : .clear, radius: 2)
+    }
+}
+
+/// Five-star difficulty row.
+struct StarRow: View {
+    let stars: Int
+    var size: CGFloat = 8
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(0..<5, id: \.self) { i in
+                Image(systemName: i < stars ? "star.fill" : "star")
+                    .font(.system(size: size, weight: .bold))
+                    .foregroundStyle(i < stars ? Color(hex: 0xFACC15) : Color.secondary.opacity(0.4))
+            }
+        }
+    }
+}
+
+extension TimeInterval {
+    /// "2d 5h", "5h 12m", "12m".
+    var shortCountdown: String {
+        let total = Int(self)
+        let d = total / 86_400, h = (total % 86_400) / 3600, m = (total % 3600) / 60
+        if d > 0 { return "\(d)d \(h)h" }
+        if h > 0 { return "\(h)h \(m)m" }
+        return "\(max(0, m))m"
+    }
+}
+
+// MARK: - Pokémon-style dialog
+
+/// The games' text box: dark rounded panel with a double border, text typed out
+/// letter by letter, and a blinking ▼ when there's more to read. Tap to advance
+/// (or to finish the typing instantly).
+struct PokeDialogBox: View {
+    let text: String
+    /// Shows the ▼ advance cue and makes the box tappable.
+    var hasMore = false
+    var onAdvance: (() -> Void)?
+
+    @State private var shown = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var typing: Bool { shown < text.count }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Text(text.prefix(shown))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            if !typing && hasMore {
+                LoopingPhase(period: 0.9) { p in
+                    Image(systemName: "arrowtriangle.down.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(Color(hex: 0xF87171))
+                        .offset(y: -2 * p)
+                }
+                .padding(.trailing, 10).padding(.bottom, 7)
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x1E293B), Color(hex: 0x0F172A)], startPoint: .top, endPoint: .bottom))
+        )
+        // Double border, like the in-game text boxes.
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.85), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(hex: 0x64748B).opacity(0.6), lineWidth: 1).padding(3))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if typing { shown = text.count } else { onAdvance?() }
+        }
+        .task(id: text) {
+            if reduceMotion { shown = text.count; return }
+            shown = 0
+            while shown < text.count && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(18))
+                shown += 1
+            }
+        }
+    }
+}
+
+/// "You received the ___ Badge!": the badge rises in, spinning light rays behind it
+/// and sparkles around.
+struct BadgeCeremony<Emblem: View>: View {
+    let color: Color
+    var size: CGFloat = 60
+    @ViewBuilder var emblem: Emblem
+
+    @State private var appeared = false
+
+    var body: some View {
+        ZStack {
+            LoopingPhase(period: 8, curve: .linear) { p in
+                ZStack {
+                    ForEach(0..<12, id: \.self) { i in
+                        Capsule()
+                            .fill(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: size * 1.3, height: 5)
+                            .offset(x: size * 0.65)
+                            .rotationEffect(.degrees(Double(i) * 30 + p * 360))
+                    }
+                }
+            }
+            Circle().fill(RadialGradient(colors: [color.opacity(0.35), .clear], center: .center, startRadius: 2, endRadius: size))
+                .frame(width: size * 2, height: size * 2)
+            emblem
+                .frame(width: size, height: size)
+                .shadow(color: color.opacity(0.6), radius: 8)
+                .scaleEffect(appeared ? 1 : 0.2)
+                .rotation3DEffect(.degrees(appeared ? 0 : 180), axis: (x: 0, y: 1, z: 0))
+            LoopingPhase(period: 1.4) { p in
+                ZStack {
+                    ForEach(0..<4, id: \.self) { i in
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 9 + CGFloat(i % 2) * 4))
+                            .foregroundStyle(.white.opacity(0.4 + 0.6 * (i.isMultiple(of: 2) ? p : 1 - p)))
+                            .offset(x: [-1, 1, 1, -1][i] * size * 0.7, y: [-1, -1, 1, 1][i] * size * 0.55)
+                    }
+                }
+            }
+        }
+        .frame(width: size * 2.2, height: size * 2.2)
+        .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.6)) { appeared = true }
+        }
+    }
+}
