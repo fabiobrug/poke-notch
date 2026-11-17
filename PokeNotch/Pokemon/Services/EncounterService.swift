@@ -1,0 +1,127 @@
+//
+//  EncounterService.swift
+//  PokeNotch
+//
+//  Turns productivity milestones into wild encounters. Each newly-crossed milestone
+//  spawns one Pokémon (base species, rarity-weighted, with a shiny roll) and persists
+//  it as a PendingEncounter so it survives restarts and is never lost or duplicated.
+//
+
+import Foundation
+import SwiftData
+import os
+
+@MainActor
+final class EncounterService {
+    private let repository: PokemonRepository
+
+    init(repository: PokemonRepository) {
+        self.repository = repository
+    }
+
+    /// One encounter for every N commits and every M characters, independently.
+    static let commitInterval = 5
+    static let characterInterval = 5000
+    /// Every this much total XP, a legendary Pokémon appears (a rare "benchmark").
+    static let legendaryBenchmarkXP = 10_000
+
+    /// Generates encounters for every per-source milestone newly crossed. Idempotent
+    /// across restarts (dedupe via the persisted per-source counts).
+    func processMilestones(progress: PlayerProgress, settings: GameSettings,
+                           teamBonus: TeamBonus = .none, context: ModelContext) async {
+        let pool = PokemonPool(maxGeneration: settings.maxGeneration)
+        // Ghost/Dark shiny luck lowers the 1-in-N denominator (better odds).
+        let baseOdds = settings.shinyEnabled ? settings.shinyOdds : 0
+        let shinyOdds = baseOdds > 0
+            ? max(1, Int((Double(baseOdds) * (1 - min(0.9, teamBonus.shinyLuckBonus))).rounded()))
+            : 0
+
+        // Each milestone encounter has an `encounterRateBonus` chance to spawn a
+        // bonus extra encounter (team "encounter rate" buff).
+        func spawnMilestone(_ milestone: Int) async {
+            await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context)
+            if teamBonus.encounterRateBonus > 0,
+               Double.random(in: 0..<1) < min(0.9, teamBonus.encounterRateBonus) {
+                await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context)
+            }
+        }
+
+        // Claim every newly-crossed milestone synchronously BEFORE any `await`: the
+        // spawns suspend on network resolves, and a concurrent call (e.g. a burst of
+        // commit awards) would otherwise read the stale markers and spawn the same
+        // milestones again — the cause of the duplicate-encounter flood.
+        let commitMilestones = EncounterMilestone(interval: Self.commitInterval)
+            .newMilestones(last: progress.lastEncounterCommitCount, total: progress.lifetimeCommits)
+        let characterMilestones = EncounterMilestone(interval: Self.characterInterval)
+            .newMilestones(last: progress.lastEncounterCharacterCount, total: progress.lifetimeCharacters)
+        let legendaryMilestones = EncounterMilestone(interval: Self.legendaryBenchmarkXP)
+            .newMilestones(last: progress.lastLegendaryBenchmarkXP, total: progress.totalXP)
+        if let last = commitMilestones.last { progress.lastEncounterCommitCount = last }
+        if let last = characterMilestones.last { progress.lastEncounterCharacterCount = last }
+        if let last = legendaryMilestones.last { progress.lastLegendaryBenchmarkXP = last }
+        let claimed = commitMilestones.count + characterMilestones.count + legendaryMilestones.count
+        guard claimed > 0 else { return }
+        progress.encountersUnlocked += claimed
+        try? context.save()
+
+        for milestone in commitMilestones + characterMilestones {
+            await spawnMilestone(milestone)
+        }
+        // Legendary benchmarks: a rare legendary at big total-XP milestones.
+        for milestone in legendaryMilestones {
+            await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds,
+                        context: context, forceLegendary: true)
+        }
+
+        try? context.save()
+    }
+
+    /// Spawns a single reward encounter for a completed expedition. Higher tiers roll
+    /// a better legendary chance and improved shiny odds.
+    func spawnReward(tier: ExpeditionTier, settings: GameSettings, context: ModelContext) async {
+        let pool = PokemonPool(maxGeneration: settings.maxGeneration)
+        let baseOdds = settings.shinyEnabled ? settings.shinyOdds : 0
+        let boostedOdds = baseOdds > 0 ? max(1, baseOdds / tier.shinyBoost) : 0
+        let forceLegendary = Double.random(in: 0..<1) < tier.legendaryChance
+        await spawn(milestoneXP: -1, pool: pool, shinyOdds: boostedOdds,
+                    context: context, forceLegendary: forceLegendary)
+        try? context.save()
+    }
+
+    private func spawn(milestoneXP: Int, pool: PokemonPool, shinyOdds: Int,
+                       context: ModelContext, forceLegendary: Bool = false) async {
+        let speciesID: Int = {
+            if forceLegendary, let legendary = pool.pickLegendary(indexRoll: Double.random(in: 0..<1)) {
+                return legendary
+            }
+            return pool.pick(rarityRoll: Double.random(in: 0..<1), indexRoll: Double.random(in: 0..<1))
+        }()
+        let isShiny = shinyOdds > 0 && Int.random(in: 1...shinyOdds) == 1
+
+        if let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: isShiny) {
+            context.insert(PendingEncounter(
+                pokemonID: resolved.pokemonID,
+                speciesID: resolved.speciesID,
+                name: resolved.name,
+                isShiny: resolved.isShiny,
+                spriteLocalPath: resolved.spriteLocalPath,
+                evolutionChainID: resolved.evolutionChainID,
+                types: resolved.types,
+                milestoneXP: milestoneXP,
+                captureRate: resolved.captureRate
+            ))
+            Log.pokemon.info("wild encounter: \(resolved.name, privacy: .public) shiny=\(isShiny) @\(milestoneXP)XP")
+        } else {
+            // Offline: keep the milestone as a lightweight pending encounter so it
+            // isn't lost; sprite/name resolve when it's added to the Box.
+            context.insert(PendingEncounter(
+                pokemonID: speciesID,
+                speciesID: speciesID,
+                name: "#\(speciesID)",
+                isShiny: isShiny,
+                milestoneXP: milestoneXP
+            ))
+            Log.pokemon.info("wild encounter (offline placeholder) #\(speciesID) @\(milestoneXP)XP")
+        }
+    }
+}

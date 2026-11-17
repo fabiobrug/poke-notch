@@ -1,0 +1,138 @@
+//
+//  GameExtras.swift
+//  PokeNotch
+//
+//  Small side-state for the productivity perks (candy, Pokédex, daily quest
+//  counters, battles). Kept in a JSON file next to the SwiftData store instead of
+//  new @Model attributes, so it never forces a store migration.
+//
+
+import Foundation
+import os
+
+nonisolated struct GameExtrasState: Codable, Sendable {
+    var candy = 0
+    var caughtSpecies: Set<Int> = []
+
+    /// Start-of-day the counters below belong to.
+    var counterDay: Date?
+    var catchesToday = 0
+    var fedToday = 0
+    var transfersToday = 0
+    var claimedQuestIDs: [String] = []
+    var allClearClaimed = false
+
+    // Battles & raids
+    var raid: RaidState?
+    var raidsWon = 0
+    var badges: Set<String> = []
+    var gymWins: [String: Int] = [:]
+    var battleEnergy = BattleEnergy.starting
+    /// Lifetime counts at the last energy grant (nil until first run).
+    var energyCharMark: Int?
+    var energyCommitMark: Int?
+    /// Base stats cache keyed by PokéAPI pokemon id (for battles offline).
+    var baseStats: [Int: BaseStats] = [:]
+    /// Level-up learnsets keyed by PokéAPI pokemon id (battle moves, offline).
+    /// (Renamed from `learnsets`, whose entries used the wrong game's levels.)
+    var learnsetCache: [Int: [LearnEntry]] = [:]
+    /// A defeated raid boss waiting to be caught, and the Premier Balls earned.
+    var raidCatchSpeciesID: Int?
+    var raidCatchBalls = 0
+    /// The player's chosen team order (drag & drop in Team → Manage).
+    var teamOrder: [UUID] = []
+    /// Pokémon League: the run in progress, regions conquered, Hall of Fame.
+    var leagueRun: LeagueRun?
+    var champions: Set<String> = []
+    var hallOfFame: [HallOfFameEntry] = []
+
+    init() {}
+
+    // Tolerant decoding: every key is optional so adding fields never wipes saves.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        candy = try c.decodeIfPresent(Int.self, forKey: .candy) ?? 0
+        caughtSpecies = try c.decodeIfPresent(Set<Int>.self, forKey: .caughtSpecies) ?? []
+        counterDay = try c.decodeIfPresent(Date.self, forKey: .counterDay)
+        catchesToday = try c.decodeIfPresent(Int.self, forKey: .catchesToday) ?? 0
+        fedToday = try c.decodeIfPresent(Int.self, forKey: .fedToday) ?? 0
+        transfersToday = try c.decodeIfPresent(Int.self, forKey: .transfersToday) ?? 0
+        claimedQuestIDs = try c.decodeIfPresent([String].self, forKey: .claimedQuestIDs) ?? []
+        allClearClaimed = try c.decodeIfPresent(Bool.self, forKey: .allClearClaimed) ?? false
+        raid = try? c.decodeIfPresent(RaidState.self, forKey: .raid)
+        raidsWon = try c.decodeIfPresent(Int.self, forKey: .raidsWon) ?? 0
+        badges = try c.decodeIfPresent(Set<String>.self, forKey: .badges) ?? []
+        gymWins = try c.decodeIfPresent([String: Int].self, forKey: .gymWins) ?? [:]
+        battleEnergy = try c.decodeIfPresent(Int.self, forKey: .battleEnergy) ?? BattleEnergy.starting
+        energyCharMark = try c.decodeIfPresent(Int.self, forKey: .energyCharMark)
+        energyCommitMark = try c.decodeIfPresent(Int.self, forKey: .energyCommitMark)
+        baseStats = (try? c.decodeIfPresent([Int: BaseStats].self, forKey: .baseStats)) ?? [:]
+        learnsetCache = (try? c.decodeIfPresent([Int: [LearnEntry]].self, forKey: .learnsetCache)) ?? [:]
+        raidCatchSpeciesID = try c.decodeIfPresent(Int.self, forKey: .raidCatchSpeciesID)
+        raidCatchBalls = try c.decodeIfPresent(Int.self, forKey: .raidCatchBalls) ?? 0
+        teamOrder = (try? c.decodeIfPresent([UUID].self, forKey: .teamOrder)) ?? []
+        leagueRun = try? c.decodeIfPresent(LeagueRun.self, forKey: .leagueRun)
+        champions = (try? c.decodeIfPresent(Set<String>.self, forKey: .champions)) ?? []
+        hallOfFame = (try? c.decodeIfPresent([HallOfFameEntry].self, forKey: .hallOfFame)) ?? []
+    }
+
+    /// Resets the daily counters when the day changes.
+    mutating func rollDay(now: Date, calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        guard counterDay != today else { return }
+        counterDay = today
+        catchesToday = 0
+        fedToday = 0
+        transfersToday = 0
+        claimedQuestIDs = []
+        allClearClaimed = false
+    }
+}
+
+@MainActor
+final class GameExtrasStore {
+    private(set) var state: GameExtrasState
+    private let url: URL
+
+    nonisolated init(url: URL = AppPaths.applicationSupport.appendingPathComponent("extras.json")) {
+        self.url = url
+        if let data = try? Data(contentsOf: url) {
+            if let decoded = try? JSONDecoder().decode(GameExtrasState.self, from: data) {
+                state = decoded
+            } else {
+                // Never silently lose a save: keep the unreadable file aside.
+                try? data.write(to: url.appendingPathExtension("corrupt-\(Int(Date().timeIntervalSince1970))"))
+                state = GameExtrasState()
+            }
+        } else {
+            state = GameExtrasState()
+        }
+    }
+
+    /// Mutates the state (rolling the day first) and persists it.
+    func update(now: Date = Date(), _ body: (inout GameExtrasState) -> Void) {
+        state.rollDay(now: now)
+        body(&state)
+        persist()
+    }
+
+    /// Rolls the daily counters over (persisting only when the day actually changed).
+    func rollDayIfNeeded(now: Date = Date()) {
+        guard state.counterDay != Calendar.current.startOfDay(for: now) else { return }
+        update(now: now) { _ in }
+    }
+
+    func reset() {
+        state = GameExtrasState()
+        persist()
+    }
+
+    private func persist() {
+        AppPaths.ensureDirectory(url.deletingLastPathComponent())
+        do {
+            try JSONEncoder().encode(state).write(to: url, options: .atomic)
+        } catch {
+            Log.pokemon.error("extras save failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

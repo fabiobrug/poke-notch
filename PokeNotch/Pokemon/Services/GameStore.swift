@@ -1,0 +1,773 @@
+//
+//  GameStore.swift
+//  PokeNotch
+//
+//  App-level game facade the notch UI observes. Owns the SwiftData context, the
+//  Pokémon repository, and the XP service. All player-state mutations funnel here.
+//
+
+import Combine
+import Foundation
+import SwiftData
+import SwiftUI
+import os
+
+@MainActor
+final class GameStore: ObservableObject {
+    let context: ModelContext
+    let repository: PokemonRepository
+    let xp: XPService
+    let evolution: EvolutionService
+    let encounters: EncounterService
+
+    /// True until the player has chosen a starter (no owned Pokémon yet).
+    @Published private(set) var needsStarter: Bool = true
+    /// UUID of the active companion, so views can react to companion swaps.
+    @Published private(set) var activePokemonID: UUID?
+    /// True while an async resolve (starter/encounter) is in flight.
+    @Published var isBusy: Bool = false
+    /// Set when the active companion qualifies to evolve; drives the evolve prompt.
+    /// PokeNotch never evolves automatically — the user must confirm.
+    @Published var pendingEvolution: EvolutionCandidate?
+    /// The wild encounter currently being offered, if any.
+    @Published var currentEncounter: PendingEncounter?
+    /// Increments on every XP award so the companion can react (bounce) live.
+    @Published private(set) var xpPulse: Int = 0
+    /// Live running character count for today (updated per keystroke; persistence
+    /// stays batched). Reconciled with the persisted count on each flush.
+    @Published private(set) var liveTodayCharacters: Int = 0
+    /// Increments per keystroke — the companion taps like a Bongo Cat.
+    @Published private(set) var keyTick: Int = 0
+
+    /// Fighting combo detection + Poison passive trickle state.
+    private var comboTracker = TypingComboTracker()
+    private var trickleTimer: Timer?
+    private var lastKeystrokeAt: Date?
+    private var trickleDay: Date?
+    private var trickleAwardedToday = 0
+    static let trickleDailyCap = 30
+    static let trickleActiveWindow: TimeInterval = 300
+
+    /// Productivity perks state (candy, dex, focus, quests) + in-memory trackers.
+    let extras: GameExtrasStore
+    /// Where one-time maintenance flags live (injectable so tests never touch the
+    /// real app defaults).
+    let defaults: UserDefaults
+    var breakTracker = BreakTracker()
+    /// Until when the "Rested" buff (earned by taking a break) is active.
+    @Published var restedUntil: Date?
+    /// Whether music is playing right now (the team dances → groove bonus).
+    @Published var isMusicPlaying = false
+    /// The latest raid hit (drives the raid arena animations) and a tick per hit.
+    @Published var raidHit: RaidHit?
+    @Published var raidHitTick = 0
+    /// The gym battle on screen, if any.
+    @Published var battle: BattleSession?
+
+    init(context: ModelContext, repository: PokemonRepository = PokemonRepository(),
+         extras: GameExtrasStore = GameExtrasStore(), defaults: UserDefaults = .standard) {
+        self.context = context
+        self.extras = extras
+        self.defaults = defaults
+        self.repository = repository
+        self.xp = XPService(context: context)
+        self.evolution = EvolutionService(repository: repository)
+        self.encounters = EncounterService(repository: repository)
+        refresh()
+        pruneDuplicateEncountersOnce()
+        refreshEncounter()
+        liveTodayCharacters = todayActivitySnapshot()?.characterCount ?? 0
+        // Encounters draw from every generation. (No pool-restriction UI yet; when
+        // one is added, this force can be removed.)
+        let settings = xp.gameSettings()
+        if settings.maxGeneration < 9 {
+            settings.maxGeneration = 9
+            try? context.save()
+        }
+        startTrickleTimer()
+        setUpPerks()
+    }
+
+    // MARK: - XP entry points (award + evolution check)
+
+    /// Live per-keystroke UI update (Bongo Cat): bumps the running count + a tick
+    /// the companion animates on. Does NOT persist — persistence is batched below.
+    func registerLiveKeystrokes(_ count: Int) {
+        guard count > 0 else { return }
+        liveTodayCharacters += count
+        keyTick &+= count
+        lastKeystrokeAt = Date()
+        recordActivityForBreaks()
+        comboTracker.record(count, at: Date().timeIntervalSinceReferenceDate)
+    }
+
+    /// Awards keyboard-character XP (batched) and checks for a resulting evolution,
+    /// then reconciles the live count with the freshly-persisted value.
+    func awardKeyboardCharacters(_ count: Int) {
+        let outcome = xp.recordKeyboardCharacters(count)
+        // Fighting combo: a burst of typing grants a bonus slice of the batch's XP.
+        if currentTeamBonus().comboEnabled,
+           comboTracker.isComboActive(now: Date().timeIntervalSinceReferenceDate),
+           outcome.xpApplied > 0 {
+            let comboBonus = max(1, Int(Double(outcome.xpApplied) * TypingComboTracker.comboReward))
+            xp.award(comboBonus, source: .bonus, metadata: "combo")
+        }
+        handleAward(outcome)
+        applyRaidDamage(chars: count, commits: 0)
+        liveTodayCharacters = todayActivitySnapshot()?.characterCount ?? liveTodayCharacters
+    }
+
+    /// Current consecutive-day productivity streak (for display).
+    func productivityStreak() -> Int { xp.streakDays() }
+
+    // MARK: - Passive trickle (Poison)
+
+    private func startTrickleTimer() {
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.trickleTick() }
+        }
+        trickleTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// Once a minute, while a Poison synergy is active AND the user has typed recently,
+    /// grant 1 XP — capped per day so it can't be farmed by idling.
+    private func trickleTick() {
+        perksTick()
+        guard currentTeamBonus().trickleEnabled else { return }
+        let now = Date()
+        if let day = trickleDay, !Calendar.current.isDate(day, inSameDayAs: now) {
+            trickleAwardedToday = 0
+        }
+        trickleDay = now
+        guard trickleAwardedToday < Self.trickleDailyCap else { return }
+        guard let last = lastKeystrokeAt, now.timeIntervalSince(last) < Self.trickleActiveWindow else { return }
+        trickleAwardedToday += 1
+        awardBonus(1, metadata: "poison-trickle")
+    }
+
+    /// Awards commit XP and checks for a resulting evolution.
+    func awardCommitXP(metadata: String? = nil) {
+        handleAward(xp.awardCommit(metadata: metadata))
+        applyRaidDamage(chars: 0, commits: 1)
+    }
+
+    /// Awards a generic bonus and checks for a resulting evolution.
+    func awardBonus(_ amount: Int, metadata: String? = nil) {
+        handleAward(xp.award(amount, source: .bonus, metadata: metadata))
+    }
+
+    private func handleAward(_ outcome: XPAwardOutcome) {
+        if outcome.xpApplied > 0 { xpPulse &+= 1 }
+        autoClaimQuests()
+        updateExpeditionProgress()
+        objectWillChange.send()
+        Task {
+            await processEncounters()
+            if outcome.didLevelUp {
+                await checkEvolution()
+                await checkLevelMilestone()
+            }
+        }
+    }
+
+    /// Level milestones (10/25/50/75/100) each grant one guaranteed reward encounter,
+    /// with rarer rewards at higher milestones. Deduped via PlayerProgress.
+    func checkLevelMilestone() async {
+        guard let active = activePokemon() else { return }
+        let progress = xp.playerProgress()
+        guard let milestone = LevelMilestone.reward(level: active.level, lastAwarded: progress.lastLevelMilestone) else { return }
+        progress.lastLevelMilestone = milestone.level
+        await encounters.spawnReward(tier: milestone.tier, settings: xp.gameSettings(), context: context)
+        save()
+        refreshEncounter()
+        Log.pokemon.info("level milestone Lv.\(milestone.level, privacy: .public) → \(milestone.tier.label, privacy: .public) reward")
+    }
+
+    // MARK: - Encounters
+
+    func pendingEncounters() -> [PendingEncounter] {
+        let descriptor = FetchDescriptor<PendingEncounter>(sortBy: [SortDescriptor(\.createdAt)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    func refreshEncounter() {
+        currentEncounter = pendingEncounters().first
+    }
+
+    /// Generates encounters for any productivity milestones just crossed.
+    func processEncounters() async {
+        await encounters.processMilestones(progress: xp.playerProgress(),
+                                           settings: xp.gameSettings(),
+                                           teamBonus: xp.teamBonus(),
+                                           context: context)
+        refreshEncounter()
+    }
+
+    /// Adds the current encounter to the Box at level 1 (resolving its sprite if the
+    /// encounter was created offline), then removes the pending encounter.
+    func addCurrentEncounterToBox() async {
+        guard let encounter = currentEncounter else { return }
+        isBusy = true
+        defer { isBusy = false }
+
+        var spritePath = encounter.spriteLocalPath
+        var name = encounter.name
+        var types = encounter.types
+        var evolutionChainID = encounter.evolutionChainID
+        if spritePath == nil, let resolved = try? await repository.resolve(idOrName: String(encounter.speciesID), shiny: encounter.isShiny) {
+            spritePath = resolved.spriteLocalPath
+            name = resolved.name
+            types = resolved.types
+            evolutionChainID = resolved.evolutionChainID
+        }
+
+        let mon = OwnedPokemon(
+            pokemonID: encounter.pokemonID,
+            speciesID: encounter.speciesID,
+            name: name,
+            isActive: false,
+            isShiny: encounter.isShiny,
+            spriteLocalPath: spritePath,
+            evolutionChainID: evolutionChainID,
+            types: types
+        )
+        context.insert(mon)
+        if isRaidCatch(encounter) { extras.update { $0.raidCatchSpeciesID = nil } }
+        context.delete(encounter)
+        save()
+        extras.update { state in
+            state.caughtSpecies.insert(mon.speciesID)
+            state.catchesToday += 1
+        }
+        autoClaimQuests()
+        currentEncounter = nil
+        refresh()
+        refreshEncounter()
+    }
+
+    /// Hides the current encounter for now; it stays pending and re-appears later.
+    func dismissEncounter() {
+        currentEncounter = nil
+    }
+
+    /// The player ran from the encounter: skip it for good (no capture attempt).
+    func runFromEncounter() {
+        // The Champion's legendary never runs away for good — it waits.
+        if isChampionPrize(currentEncounter) { dismissEncounter(); return }
+        encounterFled()
+    }
+
+    /// Runs from every queued wild encounter at once (reward encounters from
+    /// expeditions/focus/quests are kept — those were earned).
+    func runFromAllEncounters() {
+        for encounter in pendingEncounters() where encounter.milestoneXP > 0 {
+            context.delete(encounter)
+        }
+        if let current = currentEncounter, current.milestoneXP > 0 { currentEncounter = nil }
+        save()
+        refreshEncounter()
+    }
+
+    /// Number of encounters waiting (including the one on screen).
+    var pendingEncounterCount: Int {
+        (try? context.fetchCount(FetchDescriptor<PendingEncounter>())) ?? 0
+    }
+
+    /// One-time cleanup for stores hit by the old milestone race, which queued the
+    /// same milestone many times (e.g. 29 encounters for commit #65). Keeps the oldest
+    /// encounter per milestone; rewards (milestoneXP < 0) are left untouched.
+    private func pruneDuplicateEncountersOnce() {
+        let key = "poke.encounters.dedupedV2"
+        guard !defaults.bool(forKey: key) else { return }
+        var seen = Set<Int>()
+        var removed = 0
+        for encounter in pendingEncounters() where encounter.milestoneXP > 0 {
+            if !seen.insert(encounter.milestoneXP).inserted {
+                context.delete(encounter)
+                removed += 1
+            }
+        }
+        if removed > 0 { save() }
+        defaults.set(true, forKey: key)
+        Log.pokemon.info("pruned \(removed) duplicate encounters")
+    }
+
+    /// The Pokémon fled (ran out of capture attempts): remove it for good.
+    func encounterFled() {
+        if let encounter = currentEncounter {
+            if isRaidCatch(encounter) { extras.update { $0.raidCatchSpeciesID = nil } }
+            context.delete(encounter)
+            save()
+        }
+        currentEncounter = nil
+        refreshEncounter()
+    }
+
+    /// Catch chance for the current encounter, as a whole percent (incl. Steel bonus).
+    func captureChancePercent() -> Int {
+        Int((captureProbability() * 100).rounded())
+    }
+
+    /// Catch probability [0,1] for the current encounter, including the team's Steel
+    /// capture bonus. The capture-flow view rolls against this so it controls the
+    /// animation timing, then calls `addCurrentEncounterToBox()` only after a
+    /// successful catch animation finishes.
+    func captureProbability() -> Double {
+        let base = CaptureService.probability(captureRate: currentEncounter?.captureRate ?? CaptureService.defaultCaptureRate)
+        // A seasoned companion helps: +0.5% per level, capped at +20%.
+        let levelBonus = min(0.20, 0.005 * Double(activePokemon()?.level ?? 0))
+        if isChampionPrize(currentEncounter) { return 1 } // Master Ball
+        let raidBonus = isRaidCatch(currentEncounter) ? GameStore.raidCatchBonus : 0
+        return min(1.0, base + currentTeamBonus().captureBonus + levelBonus + raidBonus)
+    }
+
+    /// Total capture attempts for the current encounter (base + Fairy team buff).
+    func captureAttempts() -> Int {
+        if isChampionPrize(currentEncounter) { return 1 }
+        if isRaidCatch(currentEncounter) { return max(1, extras.state.raidCatchBalls) }
+        return CaptureFlowView.baseAttempts + currentTeamBonus().captureAttemptsBonus
+    }
+
+    func encounterWobbles(caught: Bool) -> Int {
+        CaptureService.wobbles(captureRate: currentEncounter?.captureRate ?? CaptureService.defaultCaptureRate, caught: caught)
+    }
+
+    /// Debug: spawn a wild encounter immediately (for testing the capture flow).
+    func debugSpawnEncounter() async {
+        isBusy = true
+        defer { isBusy = false }
+        let settings = xp.gameSettings()
+        let pool = PokemonPool(maxGeneration: settings.maxGeneration)
+        let speciesID = pool.pick(rarityRoll: Double.random(in: 0..<1), indexRoll: Double.random(in: 0..<1))
+        let shiny = settings.shinyEnabled && Int.random(in: 1...max(1, settings.shinyOdds)) == 1
+        guard let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: shiny) else { return }
+        context.insert(PendingEncounter(
+            pokemonID: resolved.pokemonID, speciesID: resolved.speciesID, name: resolved.name,
+            isShiny: resolved.isShiny, spriteLocalPath: resolved.spriteLocalPath,
+            evolutionChainID: resolved.evolutionChainID, types: resolved.types,
+            milestoneXP: -1, captureRate: resolved.captureRate
+        ))
+        save()
+        refreshEncounter()
+    }
+
+    // MARK: - Evolution
+
+    /// Refreshes `pendingEvolution` from the active companion's eligibility.
+    func checkEvolution() async {
+        guard let mon = activePokemon() else { pendingEvolution = nil; return }
+        let eligible = await evolution.eligibleCandidates(for: mon)
+        pendingEvolution = eligible.first
+    }
+
+    /// Confirms the pending evolution (user tapped "Evolve").
+    func confirmEvolution() async {
+        guard let candidate = pendingEvolution, let mon = activePokemon() else { return }
+        isBusy = true
+        defer { isBusy = false }
+        await evolution.evolve(mon, to: candidate, in: context)
+        registerInDex(mon.speciesID)
+        pendingEvolution = nil
+        refresh()
+    }
+
+    /// Dismisses the pending evolution (user tapped "Later"). Can re-appear later.
+    func dismissEvolution() {
+        pendingEvolution = nil
+    }
+
+    // MARK: - Queries
+
+    func allOwned() -> [OwnedPokemon] {
+        let descriptor = FetchDescriptor<OwnedPokemon>(sortBy: [SortDescriptor(\.acquiredAt)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Owned Pokémon in National Dex order (ties: shiny first, then highest level,
+    /// then oldest catch) — the Box's display order.
+    func ownedInDexOrder() -> [OwnedPokemon] {
+        allOwned().sorted { a, b in
+            if a.speciesID != b.speciesID { return a.speciesID < b.speciesID }
+            if a.isShiny != b.isShiny { return a.isShiny }
+            if a.level != b.level { return a.level > b.level }
+            return a.acquiredAt < b.acquiredAt
+        }
+    }
+
+    func activePokemon() -> OwnedPokemon? {
+        let descriptor = FetchDescriptor<OwnedPokemon>(predicate: #Predicate { $0.isActive })
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    /// Read-only fetch of today's activity (does NOT create a row) — safe to call
+    /// from a SwiftUI body.
+    func todayActivitySnapshot(now: Date = Date()) -> DailyActivity? {
+        let day = Calendar.current.startOfDay(for: now)
+        let descriptor = FetchDescriptor<DailyActivity>(predicate: #Predicate { $0.date == day })
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    func refresh() {
+        let owned = allOwned()
+        needsStarter = owned.isEmpty
+        activePokemonID = owned.first(where: { $0.isActive })?.uuid
+    }
+
+    // MARK: - Starter
+
+    /// Resolves (and caches) a starter's sprite for the picker. Nil offline.
+    func starterSpritePath(id: Int) async -> String? {
+        (try? await repository.resolve(idOrName: String(id), shiny: false))?.spriteLocalPath
+    }
+
+    func chooseStarter(_ option: StarterOption) async {
+        guard !isBusy, needsStarter else { return }
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            let resolved = try await repository.resolve(idOrName: String(option.id), shiny: false)
+            let mon = insertOwned(from: resolved, active: true)
+            registerInDex(mon.speciesID)
+            activate(mon)
+            Log.pokemon.info("starter chosen: \(option.name, privacy: .public)")
+        } catch {
+            // Offline / API failure: still create the companion so the user isn't stuck.
+            Log.pokemon.error("starter resolve failed, using placeholder: \(error.localizedDescription, privacy: .public)")
+            let mon = OwnedPokemon(pokemonID: option.id, speciesID: option.speciesID,
+                                   name: option.name, isActive: true)
+            context.insert(mon)
+            activate(mon)
+        }
+        refresh()
+    }
+
+    // MARK: - Companion selection
+
+    func setActive(_ mon: OwnedPokemon) {
+        activate(mon)
+        refresh()
+    }
+
+    func toggleFavorite(_ mon: OwnedPokemon) {
+        mon.favorite.toggle()
+        save()
+        objectWillChange.send()
+    }
+
+    // MARK: - Team
+
+    /// Team in the player's chosen order (members not yet placed go last, oldest first).
+    func teamMembers() -> [OwnedPokemon] {
+        let order = extras.state.teamOrder
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return xp.teamMembers().sorted { a, b in
+            switch (rank[a.uuid], rank[b.uuid]) {
+            case let (x?, y?): return x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return a.acquiredAt < b.acquiredAt
+            }
+        }
+    }
+
+    /// Moves a team member to another member's position (drag & drop reorder).
+    func moveTeamMember(_ id: UUID, to targetID: UUID) {
+        guard id != targetID else { return }
+        var ids = teamMembers().map(\.uuid)
+        guard let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: targetID) else { return }
+        ids.remove(at: from)
+        ids.insert(id, at: to)
+        extras.update { $0.teamOrder = ids }
+        objectWillChange.send()
+    }
+
+    var teamCount: Int { xp.teamMembers().count }
+    var isTeamFull: Bool { teamCount >= unlockedTeamSlots() }
+    func currentTeamBonus() -> TeamBonus { xp.teamBonus() }
+
+    /// Combined level of the whole team — a visible "power" score.
+    func teamPower() -> Int { teamMembers().reduce(0) { $0 + $1.level } }
+
+    /// Team slots unlocked by leveling: start at 4, +1 at your best Pokémon Lv.15,
+    /// +1 again at Lv.30 — up to the hard max of 6.
+    static let baseTeamSlots = 4
+    static let slotUnlockStep = 15
+    func unlockedTeamSlots() -> Int {
+        min(TeamBonusCalculator.maxTeamSize, Self.baseTeamSlots + highestOwnedLevel() / Self.slotUnlockStep)
+    }
+
+    /// Highest level among all owned Pokémon (drives slot unlocks).
+    func highestOwnedLevel() -> Int { allOwned().map(\.level).max() ?? 1 }
+
+    /// The level a Pokémon must reach to unlock the NEXT slot (nil if all 6 unlocked).
+    func nextSlotUnlockLevel() -> Int? {
+        let slots = unlockedTeamSlots()
+        guard slots < TeamBonusCalculator.maxTeamSize else { return nil }
+        return (slots - Self.baseTeamSlots + 1) * Self.slotUnlockStep
+    }
+
+    /// The level required to unlock the slot at 0-based position `slot` (only meaningful
+    /// for positions beyond the base slots).
+    static func levelForSlot(_ slot: Int) -> Int {
+        max(0, (slot - baseTeamSlots + 1)) * slotUnlockStep
+    }
+
+    /// Whether a Pokémon is legendary/mythical (only one may be on the team at a time).
+    func isLegendary(_ mon: OwnedPokemon) -> Bool {
+        PokemonPool.legendaryIDs.contains(mon.speciesID)
+    }
+
+    var teamLegendaryCount: Int { xp.teamMembers().filter { isLegendary($0) }.count }
+    var teamHasLegendary: Bool { teamLegendaryCount >= TeamBonusCalculator.maxLegendaries }
+
+    /// Active type synergies (2+ members of a type) for the current team.
+    func teamSynergies() -> [TeamSynergy] {
+        let snapshots = teamMembers().map {
+            TeamMemberSnapshot(level: $0.level, types: $0.types, isLegendary: isLegendary($0))
+        }
+        return TeamBonusCalculator.synergies(team: snapshots)
+    }
+
+    /// Why a Pokémon can't currently be added to the team (nil if it can). Drives UI hints.
+    func teamAddBlockReason(_ mon: OwnedPokemon) -> String? {
+        if mon.inTeam { return nil }
+        if isTeamFull { return "\(unlockedTeamSlots()) slots (level up for more)" }
+        if isLegendary(mon), teamHasLegendary { return "Only one legendary allowed" }
+        return nil
+    }
+
+    // MARK: - Prestige (max level)
+
+    /// Whether this Pokémon can prestige (has hit the level cap).
+    func canPrestige(_ mon: OwnedPokemon) -> Bool { mon.level >= LevelService().maxLevel }
+
+    /// Prestiges a max-level Pokémon: resets it to Lv.1 and adds a permanent star.
+    /// Each star across all owned Pokémon adds a small account-wide XP bonus.
+    @discardableResult
+    func prestige(_ mon: OwnedPokemon) -> Bool {
+        guard canPrestige(mon) else { return false }
+        mon.prestige += 1
+        mon.level = 1
+        mon.currentXP = 0
+        save()
+        objectWillChange.send()
+        Log.pokemon.info("prestige: \(mon.name, privacy: .public) → prestige \(mon.prestige)")
+        return true
+    }
+
+    /// Total prestige stars across all owned Pokémon.
+    func totalPrestigeStars() -> Int { allOwned().reduce(0) { $0 + $1.prestige } }
+
+    /// Adds/removes a Pokémon from the team. The active companion is always in the
+    /// team and can't be removed; nor can a Pokémon that's away on an expedition.
+    /// At most one legendary may be on the team.
+    @discardableResult
+    func setInTeam(_ mon: OwnedPokemon, _ inTeam: Bool) -> Bool {
+        if inTeam {
+            guard !mon.inTeam, teamCount < unlockedTeamSlots() else { return false }
+            // Enforce the single-legendary rule.
+            if isLegendary(mon), teamHasLegendary { return false }
+            mon.inTeam = true
+        } else {
+            guard !mon.isActive, mon.expeditionID == nil else { return false }
+            mon.inTeam = false
+        }
+        save()
+        objectWillChange.send()
+        return true
+    }
+
+    // MARK: - Expeditions
+
+    /// The single in-flight expedition, if any (PokeNotch runs one at a time).
+    func activeExpedition() -> Expedition? {
+        (try? context.fetch(FetchDescriptor<Expedition>()))?.first
+    }
+
+    /// The Pokémon currently away on the active expedition, in team order.
+    func expeditionMembers() -> [OwnedPokemon] {
+        guard let ids = activeExpedition()?.memberIDs, !ids.isEmpty else { return [] }
+        let set = Set(ids)
+        return allOwned().filter { set.contains($0.uuid) }
+    }
+
+    /// Live status of the active expedition (progress vs. goal, time left, outcome).
+    func expeditionStatus(now: Date = Date()) -> ExpeditionStatus? {
+        guard let exp = activeExpedition() else { return nil }
+        let progress = xp.playerProgress()
+        let current = exp.goalKind == .commits ? progress.lifetimeCommits : progress.lifetimeCharacters
+        let start = exp.goalKind == .commits ? exp.startCommits : exp.startCharacters
+        return ExpeditionEvaluator.status(
+            goalAmount: exp.goalAmount, startCount: start, currentCount: current,
+            completedAt: exp.completedAt, startedAt: exp.startedAt, timeLimit: exp.timeLimit, now: now
+        )
+    }
+
+    var hasActiveExpedition: Bool { activeExpedition() != nil }
+
+    /// Whether `type` can be sent right now: no expedition running, enough available
+    /// (not-away) team members, and a high enough average team level for its tier.
+    func canStartExpedition(_ type: ExpeditionType) -> Bool {
+        expeditionBlockReason(type) == nil
+    }
+
+    /// Average level across the current team (0 if empty).
+    func teamAverageLevel() -> Int {
+        let members = teamMembers()
+        guard !members.isEmpty else { return 0 }
+        return members.reduce(0) { $0 + $1.level } / members.count
+    }
+
+    /// Why `type` can't be started right now (nil if it can) — drives UI hints.
+    func expeditionBlockReason(_ type: ExpeditionType) -> String? {
+        if hasActiveExpedition { return "Expedition already in progress" }
+        let available = teamMembers().filter { $0.expeditionID == nil }
+        if available.count < type.requiredMembers { return "Need \(type.requiredMembers) team members" }
+        if teamAverageLevel() < type.tier.minAvgLevel { return "Need avg Lv. \(type.tier.minAvgLevel)+" }
+        return nil
+    }
+
+    /// Sends the first `requiredMembers` available team members on `type`.
+    @discardableResult
+    func startExpedition(_ type: ExpeditionType) -> Bool {
+        guard canStartExpedition(type) else { return false }
+        let members = Array(teamMembers().filter { $0.expeditionID == nil }.prefix(type.requiredMembers))
+        guard members.count == type.requiredMembers else { return false }
+
+        let progress = xp.playerProgress()
+        // Ice synergy shortens the expedition timer.
+        let speedup = min(0.9, currentTeamBonus().expeditionSpeedup)
+        let timeLimit = type.timeLimit * (1 - speedup)
+        let expedition = Expedition(
+            typeID: type.id, name: type.name, tier: type.tier.rawValue,
+            goalKind: type.goalKind.rawValue, goalAmount: type.goalAmount, timeLimit: timeLimit,
+            startCommits: progress.lifetimeCommits, startCharacters: progress.lifetimeCharacters,
+            memberIDs: members.map(\.uuid)
+        )
+        context.insert(expedition)
+        for member in members { member.expeditionID = expedition.id }
+        save()
+        objectWillChange.send()
+        Log.pokemon.info("expedition started: \(type.name, privacy: .public) [\(type.tier.label, privacy: .public)]")
+        return true
+    }
+
+    /// Marks the active expedition complete the moment its goal is met within time.
+    private func updateExpeditionProgress() {
+        guard let exp = activeExpedition(), exp.completedAt == nil,
+              let status = expeditionStatus(), status.isComplete else { return }
+        exp.completedAt = Date()
+        save()
+    }
+
+    /// True when the active expedition succeeded and its reward can be claimed.
+    var expeditionReadyToClaim: Bool { expeditionStatus()?.isComplete == true }
+
+    /// Claims a finished expedition: on success grants each member reward XP and spawns
+    /// a tier-appropriate encounter; on failure the members simply return empty-handed.
+    /// Either way the members are freed and the expedition is cleared.
+    func claimExpedition() async {
+        guard let exp = activeExpedition(), let status = expeditionStatus() else { return }
+        // Only claimable once resolved (succeeded, or failed after expiring).
+        guard status.isComplete || status.isFailed else { return }
+        isBusy = true
+        defer { isBusy = false }
+
+        let members = expeditionMembers()
+        if status.isComplete {
+            let reward = exp.tier.rewardXP
+            for member in members { xp.grant(xp: reward, to: member) }
+            await encounters.spawnReward(tier: exp.tier, settings: xp.gameSettings(), context: context)
+            Log.pokemon.info("expedition success: \(exp.name, privacy: .public) reward tier \(exp.tier.label, privacy: .public)")
+        } else {
+            Log.pokemon.info("expedition failed: \(exp.name, privacy: .public)")
+        }
+
+        for member in members { member.expeditionID = nil }
+        context.delete(exp)
+        save()
+        refresh()
+        refreshEncounter()
+        objectWillChange.send()
+    }
+
+    /// Recalls the active expedition early (no reward). Members return home.
+    func cancelExpedition() {
+        guard let exp = activeExpedition() else { return }
+        for member in expeditionMembers() { member.expeditionID = nil }
+        context.delete(exp)
+        save()
+        refresh()
+        objectWillChange.send()
+        Log.pokemon.info("expedition recalled: \(exp.name, privacy: .public)")
+    }
+
+    // MARK: - Insertion
+
+    @discardableResult
+    func insertOwned(from r: ResolvedPokemon, active: Bool, level: Int = 1) -> OwnedPokemon {
+        let mon = OwnedPokemon(
+            pokemonID: r.pokemonID,
+            speciesID: r.speciesID,
+            name: r.name,
+            level: level,
+            isActive: active,
+            isShiny: r.isShiny,
+            spriteLocalPath: r.spriteLocalPath,
+            evolutionChainID: r.evolutionChainID,
+            currentEvolutionStage: 0,
+            types: r.types
+        )
+        context.insert(mon)
+        save()
+        return mon
+    }
+
+    // MARK: - Internals
+
+    /// Wipes all player data (Pokémon, progress, encounters, commit history) so the
+    /// user starts over from the starter selection. Keeps GameSettings (keyboard/
+    /// GitHub prefs). The caller flips `hasCompletedOnboarding` to replay onboarding.
+    func resetAccount() {
+        for mon in allOwned() { context.delete(mon) }
+        for encounter in pendingEncounters() { context.delete(encounter) }
+        for progress in (try? context.fetch(FetchDescriptor<PlayerProgress>())) ?? [] { context.delete(progress) }
+        for day in (try? context.fetch(FetchDescriptor<DailyActivity>())) ?? [] { context.delete(day) }
+        for commit in (try? context.fetch(FetchDescriptor<ProcessedCommit>())) ?? [] { context.delete(commit) }
+        for expedition in (try? context.fetch(FetchDescriptor<Expedition>())) ?? [] { context.delete(expedition) }
+        save()
+
+        extras.reset()
+        battle = nil
+        raidHit = nil
+        breakTracker = BreakTracker()
+        restedUntil = nil
+        liveTodayCharacters = 0
+        keyTick = 0
+        currentEncounter = nil
+        pendingEvolution = nil
+        refresh()
+        refreshEncounter()
+        Log.pokemon.info("account reset")
+    }
+
+    private func activate(_ mon: OwnedPokemon) {
+        for other in allOwned() where other.isActive && other.uuid != mon.uuid {
+            other.isActive = false
+        }
+        mon.isActive = true
+        mon.inTeam = true // the active companion is always part of the team
+        xp.playerProgress().currentActivePokemonID = mon.uuid
+        save()
+    }
+
+    func save() {
+        do {
+            try context.save()
+        } catch {
+            Log.pokemon.error("save failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

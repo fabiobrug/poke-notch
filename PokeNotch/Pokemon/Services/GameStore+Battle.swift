@@ -1,0 +1,333 @@
+//
+//  GameStore+Battle.swift
+//  PokeNotch
+//
+//  Orchestration for Raids and Gyms (which replace Expeditions): battle energy
+//  earned by working, base-stat loading, raid damage from typing/commits, the
+//  raid-boss catch, and gym battles with badge rewards. Rules: BattleCore.swift,
+//  RaidAndGymRules.swift.
+//
+
+import Combine
+import Foundation
+import SwiftData
+import os
+
+extension GameStore {
+    /// Extra catch chance for a defeated raid boss.
+    static let raidCatchBonus = 0.15
+    /// milestoneXP tag for a raid-boss encounter.
+    static let raidEncounterTag = -2
+
+    // MARK: - Setup
+
+    func setUpBattles() {
+        retireExpeditions()
+        if extras.state.energyCharMark == nil || extras.state.energyCommitMark == nil {
+            let progress = xp.playerProgress()
+            extras.update {
+                $0.energyCharMark = progress.lifetimeCharacters
+                $0.energyCommitMark = progress.lifetimeCommits
+            }
+        }
+        migrateLegacyBadges()
+        refillBattleEnergy()
+        checkRaidTimeout()
+    }
+
+    /// The first gym catalog keyed badges by type; convert them to official gym ids.
+    private func migrateLegacyBadges() {
+        let state = extras.state
+        let migrated = GymCatalog.migrateLegacyBadges(state.badges)
+        let legacyWins = state.gymWins.filter { TypeChart.allTypes.contains($0.key) }
+        guard migrated != state.badges || !legacyWins.isEmpty else { return }
+        extras.update {
+            $0.badges = migrated
+            for (type, wins) in legacyWins {
+                $0.gymWins[type] = nil
+                if let gym = GymCatalog.all.first(where: { $0.type == type && migrated.contains($0.id) }) {
+                    $0.gymWins[gym.id, default: 0] += wins
+                }
+            }
+        }
+    }
+
+    /// Expeditions were replaced by Raids/Gyms: resolve anything still in flight so
+    /// no Pokémon stays stuck "away".
+    private func retireExpeditions() {
+        guard activeExpedition() != nil else { return }
+        if expeditionReadyToClaim {
+            Task { await claimExpedition() }
+        } else {
+            cancelExpedition()
+        }
+        for mon in allOwned() where mon.expeditionID != nil { mon.expeditionID = nil }
+        save()
+    }
+
+    // MARK: - Energy
+
+    var battleEnergy: Int { extras.state.battleEnergy }
+
+    func refillBattleEnergy() {
+        let s = extras.state
+        guard let charMark = s.energyCharMark, let commitMark = s.energyCommitMark else { return }
+        let progress = xp.playerProgress()
+        let result = BattleEnergy.refill(energy: s.battleEnergy, charMark: charMark, commitMark: commitMark,
+                                         lifetimeChars: progress.lifetimeCharacters,
+                                         lifetimeCommits: progress.lifetimeCommits)
+        guard result.energy != s.battleEnergy || result.charMark != charMark || result.commitMark != commitMark else { return }
+        extras.update {
+            $0.battleEnergy = result.energy
+            $0.energyCharMark = result.charMark
+            $0.energyCommitMark = result.commitMark
+        }
+        objectWillChange.send()
+    }
+
+    /// Characters still needed for the next energy point (nil when full).
+    func charactersToNextEnergy() -> Int? {
+        guard battleEnergy < BattleEnergy.cap, let mark = extras.state.energyCharMark else { return nil }
+        return max(0, mark + BattleEnergy.charactersPerEnergy - xp.playerProgress().lifetimeCharacters)
+    }
+
+    // MARK: - Stats
+
+    func baseStats(pokemonID: Int) async -> BaseStats {
+        if let cached = extras.state.baseStats[pokemonID] { return cached }
+        guard let fetched = await repository.baseStats(pokemonID: pokemonID) else { return .fallback }
+        extras.update { $0.baseStats[pokemonID] = fetched }
+        return fetched
+    }
+
+    /// The Pokémon's real moveset at `level`: last four learned level-up moves.
+    func moveset(pokemonID: Int, level: Int, types: [String]) async -> [BattleMove] {
+        var learnset = extras.state.learnsetCache[pokemonID]
+        if learnset == nil, let fetched = await repository.learnset(pokemonID: pokemonID) {
+            extras.update { $0.learnsetCache[pokemonID] = fetched }
+            learnset = fetched
+        }
+        return MoveCatalog.moveset(learnset: learnset ?? [], level: level, types: types)
+    }
+
+    func combatant(for mon: OwnedPokemon) async -> Combatant {
+        let base = await baseStats(pokemonID: mon.pokemonID)
+        let moves = await moveset(pokemonID: mon.pokemonID, level: mon.level, types: mon.types)
+        return Combatant(id: mon.uuid.uuidString, name: mon.displayName, types: mon.types, level: mon.level,
+                         stats: BattleStats.compute(base: base, level: mon.level, prestige: mon.prestige),
+                         spritePath: mon.spriteLocalPath, moves: moves)
+    }
+
+    /// Team members at home (not away) — the squad that fights and raids.
+    func homeTeam() -> [OwnedPokemon] { teamMembers().filter { $0.expeditionID == nil } }
+
+    // MARK: - Raids
+
+    var raid: RaidState? { extras.state.raid }
+
+    func raidPreviewBossID(stars: Int, now: Date = Date()) -> Int {
+        RaidBossPicker.boss(stars: stars, day: now, maxGeneration: xp.gameSettings().maxGeneration)
+    }
+
+    /// Resolves a preview boss (sprite + types) for the picker. Nil offline.
+    func raidPreview(stars: Int) async -> ResolvedPokemon? {
+        try? await repository.resolve(idOrName: String(raidPreviewBossID(stars: stars)), shiny: false)
+    }
+
+    /// Damage multiplier: team type advantage × average level × raid badges.
+    func raidMultiplier() -> Double {
+        guard let raid else { return 1 }
+        let team = homeTeam()
+        let advantage = RaidRules.teamAdvantage(teamTypes: team.map(\.types), bossTypes: raid.bossTypes)
+        let avgLevel = team.isEmpty ? 0 : team.reduce(0) { $0 + $1.level } / team.count
+        return advantage * RaidRules.levelFactor(averageLevel: avgLevel)
+            * (1 + GymCatalog.badgeBonus(.raid, badges: extras.state.badges))
+    }
+
+    func raidTypeAdvantage() -> Double {
+        guard let raid else { return 1 }
+        return RaidRules.teamAdvantage(teamTypes: homeTeam().map(\.types), bossTypes: raid.bossTypes)
+    }
+
+    func startRaid(stars: Int) async {
+        guard raid == nil || raid?.status != .active else { return }
+        isBusy = true
+        defer { isBusy = false }
+        let speciesID = raidPreviewBossID(stars: stars)
+        let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: false)
+        let now = Date()
+        // Ice synergy freezes the boss clock a little (longer raid window).
+        let duration = RaidRules.duration * (1 + min(0.9, currentTeamBonus().expeditionSpeedup))
+        let hp = RaidRules.maxHP(stars: stars)
+        extras.update {
+            $0.raid = RaidState(bossSpeciesID: resolved?.speciesID ?? speciesID,
+                                bossName: resolved?.name ?? "#\(speciesID)",
+                                bossTypes: resolved?.types ?? ["normal"],
+                                bossSpritePath: resolved?.spriteLocalPath,
+                                stars: stars, maxHP: hp, hp: hp,
+                                startedAt: now, endsAt: now.addingTimeInterval(duration))
+        }
+        raidHit = nil
+        objectWillChange.send()
+        Log.pokemon.info("raid started: \(speciesID) \(stars)★")
+    }
+
+    /// Typing and commits wear the boss down (called on every keyboard flush / commit).
+    func applyRaidDamage(chars: Int, commits: Int, now: Date = Date()) {
+        guard var state = extras.state.raid, state.status == .active else { return }
+        let hit = RaidRules.apply(chars: chars, commits: commits, multiplier: raidMultiplier(), to: &state, now: now)
+        extras.update { $0.raid = state }
+        if hit.damage > 0 || hit.blocked || hit.shieldBroken || hit.shieldRaised || hit.defeated {
+            raidHit = hit
+            raidHitTick &+= 1
+        }
+        if hit.defeated { Log.pokemon.info("raid boss defeated") }
+        objectWillChange.send()
+    }
+
+    func checkRaidTimeout(now: Date = Date()) {
+        guard var state = extras.state.raid, state.status == .active, now >= state.endsAt else { return }
+        state.status = .lost
+        extras.update { $0.raid = state }
+        objectWillChange.send()
+    }
+
+    /// Won: pays the squad, then the boss appears to be caught with Premier Balls.
+    func claimRaid() async {
+        guard let state = raid, state.status == .won else { return }
+        isBusy = true
+        defer { isBusy = false }
+        for member in homeTeam() { xp.grant(xp: RaidRules.rewardTeamXP(stars: state.stars), to: member) }
+        let resolved = try? await repository.resolve(idOrName: String(state.bossSpeciesID), shiny: false)
+        context.insert(PendingEncounter(
+            pokemonID: resolved?.pokemonID ?? state.bossSpeciesID,
+            speciesID: resolved?.speciesID ?? state.bossSpeciesID,
+            name: resolved?.name ?? state.bossName,
+            isShiny: false,
+            spriteLocalPath: resolved?.spriteLocalPath ?? state.bossSpritePath,
+            evolutionChainID: resolved?.evolutionChainID,
+            types: resolved?.types ?? state.bossTypes,
+            milestoneXP: Self.raidEncounterTag,
+            captureRate: resolved?.captureRate ?? CaptureService.defaultCaptureRate
+        ))
+        save()
+        extras.update {
+            $0.candy += RaidRules.rewardCandy(stars: state.stars)
+            $0.raidsWon += 1
+            $0.raid = nil
+            $0.raidCatchSpeciesID = resolved?.speciesID ?? state.bossSpeciesID
+            $0.raidCatchBalls = state.captureBalls
+        }
+        raidHit = nil
+        // Put the boss at the front of the queue.
+        currentEncounter = pendingEncounters().first { $0.milestoneXP == Self.raidEncounterTag } ?? pendingEncounters().first
+        objectWillChange.send()
+    }
+
+    /// Clears a lost raid (or abandons an active one).
+    func dismissRaid() {
+        extras.update { $0.raid = nil }
+        raidHit = nil
+        objectWillChange.send()
+    }
+
+    func isRaidCatch(_ encounter: PendingEncounter?) -> Bool {
+        guard let encounter, encounter.milestoneXP == Self.raidEncounterTag else { return false }
+        return extras.state.raidCatchSpeciesID == encounter.speciesID
+    }
+
+    // MARK: - Gyms
+
+    var badges: Set<String> { extras.state.badges }
+    func gymWins(_ gym: Gym) -> Int { extras.state.gymWins[gym.id] ?? 0 }
+
+    func gymLineup(for gym: Gym) -> [OwnedPokemon] {
+        GymCatalog.lineup(from: homeTeam(), vsType: gym.type, types: \.types, level: \.level)
+    }
+
+    func gymBlockReason(_ gym: Gym) -> String? {
+        if battle != nil { return "A battle is in progress" }
+        if homeTeam().isEmpty { return "Add Pokémon to your team" }
+        if battleEnergy <= 0 { return "No energy — keep working to recharge" }
+        return nil
+    }
+
+    func startGymBattle(_ gym: Gym) async {
+        guard gymBlockReason(gym) == nil else { return }
+        isBusy = true
+        defer { isBusy = false }
+        var players: [Combatant] = []
+        for mon in gymLineup(for: gym) { players.append(await combatant(for: mon)) }
+        var opponents: [Combatant] = []
+        for (i, speciesID) in gym.roster.enumerated() {
+            let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: false)
+            let pokemonID = resolved?.pokemonID ?? speciesID
+            let types = resolved?.types ?? [gym.type]
+            let base = await baseStats(pokemonID: pokemonID)
+            let moves = await moveset(pokemonID: pokemonID, level: gym.level, types: types)
+            opponents.append(Combatant(id: "gym-\(gym.id)-\(i)", name: resolved?.name ?? "#\(speciesID)",
+                                       types: types, level: gym.level,
+                                       stats: BattleStats.compute(base: base, level: gym.level),
+                                       spritePath: resolved?.spriteLocalPath, moves: moves))
+        }
+        guard !players.isEmpty else { return }
+        extras.update { $0.battleEnergy = max(0, $0.battleEnergy - 1) }
+        let session = BattleSession(gym: gym, player: players, opponent: opponents,
+                                    seed: UInt64(Date().timeIntervalSince1970 * 1000))
+        session.onFinish = { [weak self] won in
+            self?.finishGymBattle(gym, won: won, fighters: players.map(\.id)) ?? GymBattleOutcome(pages: [], badgePage: nil)
+        }
+        battle = session
+        session.start()
+    }
+
+    /// Applies rewards; returns lines for the results screen.
+    private func finishGymBattle(_ gym: Gym, won: Bool, fighters: [String]) -> GymBattleOutcome {
+        let firstWin = won && !badges.contains(gym.id)
+        let xpEach = won ? (firstWin ? gym.winXP : gym.rematchXP) : gym.lossXP
+        let candy = won ? (firstWin ? gym.firstWinCandy : gym.rematchCandy) : 0
+        let ids = Set(fighters)
+        for mon in allOwned() where ids.contains(mon.uuid.uuidString) { xp.grant(xp: xpEach, to: mon) }
+        extras.update {
+            $0.candy += candy
+            if won {
+                $0.badges.insert(gym.id)
+                $0.gymWins[gym.id, default: 0] += 1
+            }
+        }
+        objectWillChange.send()
+        Task { await checkEvolution() }
+        return Self.outcomeDialog(gym: gym, won: won, firstWin: firstWin, xpEach: xpEach, candy: candy)
+    }
+
+    /// Post-battle dialog in the games' voice.
+    static func outcomeDialog(gym: Gym, won: Bool, firstWin: Bool, xpEach: Int, candy: Int) -> GymBattleOutcome {
+        let leader = gym.leader
+        guard won else {
+            return GymBattleOutcome(pages: [
+                "You're out of usable Pokémon!",
+                "\(leader): Train your team a little more, then come back for a rematch!",
+                "Your team gained \(xpEach) Exp. Points each.",
+            ], badgePage: nil)
+        }
+        if firstWin {
+            return GymBattleOutcome(pages: [
+                "\(leader): Wow… your team really is strong. You've earned this!",
+                "\(leader) gave you the \(gym.badgeName)!",
+                "The \(gym.badgeName) boosts your \(gym.perk.label) by \(Int(gym.perk.amount * 100))%!",
+                "Your team gained \(xpEach) Exp. Points each!",
+                "You received \(candy) Candy!",
+            ], badgePage: 1)
+        }
+        return GymBattleOutcome(pages: [
+            "\(leader): What a rematch! Come back anytime.",
+            "Your team gained \(xpEach) Exp. Points each!",
+            "You received \(candy) Candy!",
+        ], badgePage: nil)
+    }
+
+    func closeBattle() {
+        battle?.cancel()
+        battle = nil
+    }
+}
