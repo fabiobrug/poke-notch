@@ -1,6 +1,6 @@
 //
 //  WindowManager.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -34,6 +34,10 @@ final class WindowManager: NSObject {
 
     private let settings: NotchSettings
     private let appState: AppState
+    private let gameStore: GameStore
+    private let keyboardController: KeyboardController
+    private let volume: VolumeService
+    private let github: GitHubService
     private let hud: HUDController
     private let nowPlaying: NowPlayingService
     private let batteryAlerts: BatteryAlertController
@@ -70,6 +74,10 @@ final class WindowManager: NSObject {
     init(
         settings: NotchSettings,
         appState: AppState,
+        gameStore: GameStore,
+        keyboardController: KeyboardController,
+        volume: VolumeService,
+        github: GitHubService,
         hud: HUDController,
         nowPlaying: NowPlayingService,
         batteryAlerts: BatteryAlertController,
@@ -84,6 +92,10 @@ final class WindowManager: NSObject {
     ) {
         self.settings = settings
         self.appState = appState
+        self.gameStore = gameStore
+        self.keyboardController = keyboardController
+        self.volume = volume
+        self.github = github
         self.hud = hud
         self.nowPlaying = nowPlaying
         self.batteryAlerts = batteryAlerts
@@ -543,11 +555,12 @@ final class WindowManager: NSObject {
     private func interactiveNotchFrame(in panel: NSPanel) -> NSRect {
         // Notch is centered horizontally at the panel's top edge. With a constant
         // panel envelope we can't derive its rect from the panel frame; we have to
-        // compute the visible size from current state.
+        // compute the visible size from current state. The companion collapsed state
+        // is shifted right (grows right-only), so mirror that here for hit-testing.
         let visible = currentVisibleSize()
         let panelFrame = panel.frame
         return NSRect(
-            x: panelFrame.midX - visible.width / 2,
+            x: panelFrame.midX - visible.width / 2 + companionRightOffset(),
             y: panelFrame.maxY - visible.height,
             width: visible.width,
             height: visible.height
@@ -570,7 +583,7 @@ final class WindowManager: NSObject {
                 } else {
                     button.title = "NL"
                 }
-                button.toolTip = "NotchLand"
+                button.toolTip = "PokeNotch"
             }
             item.menu = NSMenu()
             statusItem = item
@@ -583,7 +596,7 @@ final class WindowManager: NSObject {
         menu.removeAllItems()
         menu.autoenablesItems = false
 
-        let titleItem = NSMenuItem(title: "NotchLand", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "PokeNotch", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
         menu.addItem(.separator())
@@ -604,7 +617,7 @@ final class WindowManager: NSObject {
         menu.addItem(makeMenuItem(title: "Settings", action: #selector(openCompanionWindow), key: ","))
         menu.addItem(makeMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), key: ""))
         menu.addItem(.separator())
-        menu.addItem(makeMenuItem(title: "Quit NotchLand", action: #selector(quit), key: "q"))
+        menu.addItem(makeMenuItem(title: "Quit PokeNotch", action: #selector(quit), key: "q"))
     }
 
     private func makeMenuItem(title: String, action: Selector, key: String) -> NSMenuItem {
@@ -646,7 +659,7 @@ final class WindowManager: NSObject {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
-            NSLog("NotchLand failed to update launch-at-login: \(error.localizedDescription)")
+            NSLog("PokeNotch failed to update launch-at-login: \(error.localizedDescription)")
         }
     }
 
@@ -668,6 +681,9 @@ final class WindowManager: NSObject {
             rootView: SettingsView()
                 .environmentObject(settings)
                 .environmentObject(appState)
+                .environmentObject(gameStore)
+                .environmentObject(keyboardController)
+                .environmentObject(github)
                 .environmentObject(hud)
                 .environmentObject(batteryAlerts)
                 .environmentObject(focusMode)
@@ -685,7 +701,7 @@ final class WindowManager: NSObject {
             backing: .buffered,
             defer: false
         )
-        window.title = "NotchLand Settings"
+        window.title = "PokeNotch Settings"
         window.titleVisibility = .visible
         window.contentMinSize = NSSize(width: 720, height: 480)
         window.contentView = hosting
@@ -728,6 +744,8 @@ final class WindowManager: NSObject {
             rootView: FloatingNotchView()
                 .environmentObject(settings)
                 .environmentObject(appState)
+                .environmentObject(gameStore)
+                .environmentObject(volume)
                 .environmentObject(hud)
                 .environmentObject(nowPlaying)
                 .environmentObject(batteryAlerts)
@@ -830,16 +848,17 @@ final class WindowManager: NSObject {
 
         let expandedWidth = max(
             CGFloat(settings.expandedWidth),
-            NowPlayingMetrics.expandedSize.width,
+            NowPlayingMetrics.expandedSize.width + FloatingNotchView.musicCompanionWidth + FloatingNotchView.musicVolumeWidth,
             CalendarNotchMetrics.expandedSize.width,
             EventDetailMetrics.eventOnlySize.width,
             onboardingWidth
         )
         let expandedHeight = max(
             CGFloat(settings.expandedHeight),
-            NowPlayingMetrics.expandedSize.height,
+            NowPlayingMetrics.expandedSize.height + FloatingNotchView.musicDanceFloorHeight,
             CalendarNotchMetrics.expandedSize.height,
             EventDetailMetrics.eventOnlySize.height,
+            FloatingNotchView.pokemonExpandedHeight,
             onboardingHeight
         )
 
@@ -896,8 +915,36 @@ final class WindowManager: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: workItem)
     }
 
+    /// Rightward shift of the collapsed companion notch (grows right-only). Must
+    /// match `FloatingNotchView.companionRightOffset`. Zero for every other state.
+    private func companionRightOffset() -> CGFloat {
+        guard settings.hasCompletedOnboarding, gameStore.activePokemonID != nil else { return 0 }
+        guard !appState.isExpanded,
+              nowPlaying.track == nil,
+              hud.current == nil,
+              batteryAlerts.currentPresentation == nil,
+              focusMode.currentPresentation == nil,
+              screenLock.currentPresentation == nil,
+              !airDrop.isDropTargetVisible,
+              eventCountdown.presentation == nil,
+              gameStore.pendingEvolution == nil,
+              gameStore.currentEncounter == nil else { return 0 }
+        let base = CGFloat(settings.collapsedWidth)
+        let body = FloatingNotchView.companionCollapsedWidth(base: base)
+        return max(0, (body - base) / 2)
+    }
+
     private func resolvedScreen(for panel: NSPanel?) -> NSScreen? {
-        panel?.screen ?? NSScreen.main ?? NSScreen.screens.first
+        // PokeNotch lives on the physical notch: always prefer the built-in
+        // notched display, regardless of which screen currently has focus.
+        // Falls back to the panel's screen / main / first when no notch exists
+        // (external-only or clamshell).
+        Self.notchedScreen() ?? panel?.screen ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    /// The built-in display that has a hardware notch (non-zero top safe-area inset).
+    static func notchedScreen() -> NSScreen? {
+        NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
     }
 
     /// Mirrors `FloatingNotchView.currentVisibleSize` so the AppKit-level hover
@@ -948,44 +995,52 @@ final class WindowManager: NSObject {
         }
 
         if screenLockPresentation != nil {
-            let bodyW = max(baseWidth, LockScreenAlertMetrics.width)
+            let bodyW = max(baseWidth, LockScreenAlertMetrics.width) + 2 * FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: LockScreenAlertMetrics.fallbackHeight)
         }
         if airDrop.isDropTargetVisible {
-            let bodyW = max(baseWidth, AirDropZoneMetrics.width)
+            let bodyW = max(baseWidth, AirDropZoneMetrics.width) + 2 * FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: AirDropZoneMetrics.height)
         }
         if let batteryPresentation {
             switch batteryPresentation {
             case .charging, .lowBattery:
-                let bodyW = max(baseWidth, BatteryAlertMetrics.width(for: batteryPresentation))
+                let bodyW = max(baseWidth, BatteryAlertMetrics.width(for: batteryPresentation)) + 2 * FloatingNotchView.featureCompanionWidth
                 return CGSize(width: bodyW + extra, height: baseHeight)
             }
         }
         if focusPresentation != nil {
-            let bodyW = max(baseWidth, FocusModeAlertMetrics.width)
+            let bodyW = max(baseWidth, FocusModeAlertMetrics.width) + 2 * FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if appState.isExpanded {
             if eventCountdown.isDetailPresented, eventCountdown.trackedEvent != nil {
                 return CGSize(
-                    width: EventDetailMetrics.eventOnlySize.width + extra,
+                    width: EventDetailMetrics.eventOnlySize.width + FloatingNotchView.featureCompanionWidth + extra,
                     height: EventDetailMetrics.eventOnlySize.height
+                )
+            }
+            // Same priority as FloatingNotchView.branchKey: evolution/encounter cards
+            // take over before music.
+            if gameStore.pendingEvolution != nil || gameStore.currentEncounter != nil {
+                return CGSize(
+                    width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
+                    height: FloatingNotchView.pokemonEventHeight
                 )
             }
             if hasMusic {
                 return CGSize(
-                    width: NowPlayingMetrics.expandedSize.width + extra,
-                    height: NowPlayingMetrics.expandedSize.height
+                    width: NowPlayingMetrics.expandedSize.width + FloatingNotchView.musicCompanionWidth + FloatingNotchView.musicVolumeWidth + extra,
+                    height: NowPlayingMetrics.expandedSize.height + FloatingNotchView.musicDanceFloorHeight
                 )
             }
             return CGSize(
                 width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
-                height: CalendarNotchMetrics.expandedSize.height
+                height: max(CalendarNotchMetrics.expandedSize.height, FloatingNotchView.pokemonExpandedHeight)
             )
         }
         if hud.current != nil {
-            let bodyW = max(baseWidth, HUDController.drawerMinWidth)
+            let bodyW = max(baseWidth, HUDController.drawerMinWidth) + FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight + HUDController.drawerHeight)
         }
         if hasMusic, hasEvent {
@@ -1004,6 +1059,11 @@ final class WindowManager: NSObject {
         }
         if hasEvent {
             let bodyW = EventCountdownChipMetrics.eventOnlyContainerBodyWidth(baseWidth: baseWidth)
+            return CGSize(width: bodyW + extra, height: baseHeight)
+        }
+        let hasCompanion = settings.hasCompletedOnboarding && gameStore.activePokemonID != nil
+        if hasCompanion {
+            let bodyW = FloatingNotchView.companionCollapsedWidth(base: baseWidth)
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if appState.isHovering {

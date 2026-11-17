@@ -1,6 +1,6 @@
 //
-//  NotchLandApp.swift
-//  NotchLand
+//  PokeNotchApp.swift
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -9,7 +9,7 @@
 import SwiftUI
 
 @main
-struct NotchLandApp: App {
+struct PokeNotchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
@@ -21,6 +21,9 @@ struct NotchLandApp: App {
                     .environmentObject(appDelegate.settings)
                     .frame(width: 900, height: 620)
                     .environmentObject(appDelegate.appState)
+                    .environmentObject(appDelegate.gameStore)
+                    .environmentObject(appDelegate.keyboardController)
+                    .environmentObject(appDelegate.github)
                     .environmentObject(appDelegate.hud)
                     .environmentObject(appDelegate.batteryAlerts)
                     .environmentObject(appDelegate.focusMode)

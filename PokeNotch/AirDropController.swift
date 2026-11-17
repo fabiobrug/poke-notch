@@ -1,6 +1,6 @@
 //
 //  AirDropController.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -52,7 +52,7 @@ final class AirDropController: ObservableObject {
             NSSound.beep()
             return
         }
-        // NotchLand runs as a non-activating accessory panel (LSUIElement), so
+        // PokeNotch runs as a non-activating accessory panel (LSUIElement), so
         // it's never the frontmost app. NSSharingService's AirDrop picker won't
         // surface from a background process — bring the app forward first.
         NSApp.activate(ignoringOtherApps: true)

@@ -1,6 +1,6 @@
 //
 //  SettingsView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -46,6 +46,12 @@ struct SettingsView: View {
         switch selection {
         case .general:
             GeneralSettingsView()
+
+        case .productivity:
+            ProductivitySettingsView()
+
+        case .github:
+            GitHubSettingsView()
 
         case .calendar:
             CalendarSettingsView()

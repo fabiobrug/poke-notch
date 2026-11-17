@@ -1,6 +1,6 @@
 //
 //  FloatingNotchView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -11,6 +11,7 @@
 //
 
 import AppKit
+import SwiftData
 import SwiftUI
 
 /// A notch silhouette: rectangular top of width `topWidth`, widening with
@@ -105,6 +106,8 @@ struct FloatingNotchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var settings: NotchSettings
     @EnvironmentObject var appState: AppState
+    @EnvironmentObject var game: GameStore
+    @EnvironmentObject var volume: VolumeService
     @EnvironmentObject var hud: HUDController
     @EnvironmentObject var nowPlaying: NowPlayingService
     @EnvironmentObject var batteryAlerts: BatteryAlertController
@@ -140,6 +143,9 @@ struct FloatingNotchView: View {
     @State private var calendarTransitionActive = false
     @State private var onboardingStage: OnboardingStage = .locked
     @State private var onboardingWizardStep: OnboardingWizardStep = .welcome
+    /// After the onboarding wizard finishes, the starter picker takes over the
+    /// expanded notch until the player chooses a partner.
+    @State private var showStarterStep = false
     @State private var borderReveal: CGFloat = 0
     /// First-launch choreography: notch starts collapsed, then drives the same
     /// expanded state used by normal interactions so onboarding grows out of
@@ -156,6 +162,9 @@ struct FloatingNotchView: View {
                 .frame(width: size.width, height: size.height, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Companion collapsed state anchors its left edge to the hardware notch and
+        // grows to the RIGHT only (instead of symmetric growth).
+        .offset(x: companionRightOffset(for: displayKey, size: size))
         .onAppear {
             renderedBranchKey = branchKey
             renderedBatteryPresentation = batteryAlerts.currentPresentation
@@ -182,6 +191,10 @@ struct FloatingNotchView: View {
                 appState.isExpanded = true
             }
         }
+        // Music playing → the team dances (groove XP bonus while typing).
+        .onChange(of: nowPlaying.track?.isPlaying ?? false, initial: true) { _, playing in
+            game.setMusicPlaying(playing)
+        }
         .onChange(of: batteryAlerts.currentPresentation) { _, presentation in
             if let presentation {
                 renderedBatteryPresentation = presentation
@@ -207,7 +220,18 @@ struct FloatingNotchView: View {
             }
         }
         .onChange(of: appState.isExpanded) { _, isExpanded in
-            if !isExpanded {
+            if isExpanded {
+                // Expanding (e.g. via hover-to-expand) while a calendar event is the
+                // collapsed surface should reveal the event detail — not fall through
+                // to the companion home. Only when the event is what's actually shown
+                // collapsed (no music, and nothing higher-priority waiting).
+                if countdown.trackedEvent != nil,
+                   nowPlaying.track == nil,
+                   game.pendingEvolution == nil,
+                   game.currentEncounter == nil {
+                    countdown.showDetail()
+                }
+            } else {
                 countdown.clearDetail()
             }
         }
@@ -215,6 +239,12 @@ struct FloatingNotchView: View {
             if !completed {
                 resetOnboardingStateIfNeeded()
             }
+        }
+        .task(id: game.activePokemonID) {
+            // Re-check evolution eligibility whenever the active companion changes
+            // (starter chosen, companion swapped, or just evolved).
+            guard settings.hasCompletedOnboarding else { return }
+            await game.checkEvolution()
         }
         .onDisappear {
             notchTransitionTask?.cancel()
@@ -231,6 +261,7 @@ struct FloatingNotchView: View {
             renderedScreenLockPresentation = nil
             onboardingStage = .locked
             onboardingWizardStep = .welcome
+            showStarterStep = false
             appState.resetToCollapsed()
             didRevealOnboarding = false
             isNotchPhaseAnimating = false
@@ -274,6 +305,34 @@ struct FloatingNotchView: View {
 
     static let collapsedCornerRadius: CGFloat = 10
     static let expandedInvertedRadius: CGFloat = 12
+    /// Total width of the collapsed companion notch. The Pokémon peeks out of the
+    /// right side (see `companionRightOffset`). Tune to taste.
+    /// Visible strip added right of the hardware notch for the resting companion.
+    static let companionSlotWidth: CGFloat = 46
+    /// Gap between the companion and the notch's rounded right edge.
+    static let companionTrailingInset: CGFloat = 12
+    /// Resting companion sprite size: the notch height minus a small margin, so even
+    /// tall Pokémon (trimmed) fit without being clipped.
+    static func companionSpriteSize(notchHeight: CGFloat) -> CGFloat { max(20, notchHeight - 6) }
+    /// Total width of the collapsed companion notch.
+    static func companionCollapsedWidth(base: CGFloat) -> CGFloat { base + companionSlotWidth }
+    /// Extra width added to the expanded Now Playing view for the companion beside
+    /// the artwork, and for the volume slider on the right.
+    static let musicCompanionWidth: CGFloat = 62
+    static let musicVolumeWidth: CGFloat = 92
+    /// Extra height under the expanded Now Playing view where the team dances.
+    static let musicDanceFloorHeight: CGFloat = 40
+    /// Width reserved for the small companion peeking beside a feature chip
+    /// (HUD / battery / focus).
+    static let featureCompanionWidth: CGFloat = 38
+    /// The top strip of the expanded notch sits behind the physical hardware notch,
+    /// so Pokémon UI content is pushed down by this much to stay visible.
+    static let pokemonTopInset: CGFloat = 40
+    /// Expanded height for the Pokémon home card (room for content below the notch).
+    static let pokemonExpandedHeight: CGFloat = 282
+    /// Compact height for the encounter/evolution cards — they sit right under the
+    /// hardware notch (where the companion lives), not in a tall panel.
+    static let pokemonEventHeight: CGFloat = 260
     static let musicInvertedRadius: CGFloat = 5
     static let hoverInvertedRadius: CGFloat = 7
     static let alertInvertedRadius: CGFloat = 8
@@ -812,7 +871,7 @@ struct FloatingNotchView: View {
         switch key {
         case "battery-low", "battery-charging":
             if let presentation = batteryAlerts.currentPresentation ?? renderedBatteryPresentation {
-                BatteryAlertView(presentation: presentation)
+                featureWithCompanion(symmetric: true) { BatteryAlertView(presentation: presentation) }
             } else {
                 CollapsedNotchContent(isHovering: appState.isHovering)
                     .padding(.horizontal, 14)
@@ -820,7 +879,7 @@ struct FloatingNotchView: View {
             }
         case "focus-mode":
             if let presentation = focusMode.currentPresentation ?? renderedFocusPresentation {
-                FocusModeAlertView(presentation: presentation)
+                featureWithCompanion(symmetric: true) { FocusModeAlertView(presentation: presentation) }
             } else {
                 CollapsedNotchContent(isHovering: appState.isHovering)
                     .padding(.horizontal, 14)
@@ -828,32 +887,99 @@ struct FloatingNotchView: View {
             }
         case "screen-lock":
             if let presentation = screenLock.currentPresentation ?? renderedScreenLockPresentation {
-                LockScreenAlertView(presentation: presentation)
+                featureWithCompanion(symmetric: true) { LockScreenAlertView(presentation: presentation) }
             } else {
                 CollapsedNotchContent(isHovering: appState.isHovering)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
             }
         case "airdrop-drop-target":
-            AirDropZoneView()
+            featureWithCompanion(symmetric: true) { AirDropZoneView() }
         case "expanded-music":
             if let track = nowPlaying.track {
-                NowPlayingExpandedView(track: track, morphNamespace: morph)
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        MusicCompanionView(
+                            pokemon: game.activePokemon(),
+                            isPlaying: track.isPlaying,
+                            bounceTick: game.keyTick
+                        )
+                        .frame(width: Self.musicCompanionWidth - 10)
+                        NowPlayingExpandedView(track: track, morphNamespace: morph)
+                        VolumeSliderView(volume: volume)
+                            .frame(width: Self.musicVolumeWidth - 12)
+                    }
+                    TeamDanceFloorView(
+                        dancers: game.dancers().filter { !$0.isActive },
+                        isPlaying: track.isPlaying,
+                        grooveBonus: game.grooveBonus(),
+                        beat: game.keyTick
+                    )
+                    .frame(height: Self.musicDanceFloorHeight)
+                }
+                .padding(.horizontal, 10)
             } else {
                 CalendarNotchView()
             }
         case "expanded-event-detail":
             if let event = countdown.trackedEvent {
-                FocusedEventDetailView(event: event)
+                featureWithCompanion {
+                    FocusedEventDetailView(event: event, onSkip: { countdown.skip(event.id) })
+                }
             } else {
-                CalendarNotchView()
+                featureWithCompanion { CalendarNotchView() }
             }
+        case "expanded-evolution":
+            EvolutionPromptView(
+                pokemon: game.activePokemon(),
+                candidate: game.pendingEvolution,
+                isBusy: game.isBusy,
+                onEvolve: { Task { await game.confirmEvolution() } },
+                onLater: { game.dismissEvolution(); appState.collapse() }
+            )
+            .padding(.top, Self.pokemonTopInset)
+        case "expanded-encounter":
+            CaptureFlowView(
+                encounter: game.currentEncounter,
+                chancePercent: game.captureChancePercent(),
+                probability: game.captureProbability(),
+                wobbles: { caught in game.encounterWobbles(caught: caught) },
+                onCaught: { await game.addCurrentEncounterToBox() },
+                onFled: { game.encounterFled(); appState.collapse() },
+                onLater: { game.dismissEncounter(); appState.collapse() },
+                onRun: { game.runFromEncounter(); if game.currentEncounter == nil { appState.collapse() } },
+                onRunAll: { game.runFromAllEncounters(); if game.currentEncounter == nil { appState.collapse() } },
+                queuedCount: game.pendingEncounterCount,
+                isNewSpecies: game.currentEncounter.map { game.isNewSpecies($0.speciesID) } ?? false,
+                maxAttempts: game.captureAttempts(),
+                partnerPath: game.activePokemon()?.spriteLocalPath,
+                partnerTypes: game.activePokemon()?.types ?? [],
+                masterBall: game.isChampionPrize(game.currentEncounter)
+            )
+            // Fresh capture state (attempts, phase) for each encounter in the queue.
+            .id(game.currentEncounter?.persistentModelID)
+            .padding(.top, Self.pokemonTopInset)
         case "expanded-bare":
-            CalendarNotchView()
+            PokemonHomeView()
+                .padding(.top, Self.pokemonTopInset)
+        case "expanded-starter":
+            StarterSelectionView(
+                isBusy: game.isBusy,
+                loadSprite: { id in await game.starterSpritePath(id: id) },
+                onChoose: { option in
+                    Task {
+                        await game.chooseStarter(option)
+                        settings.hasCompletedOnboarding = true
+                        appState.collapse()
+                    }
+                }
+            )
+            .padding(.top, Self.pokemonTopInset)
         case "expanded-onboarding":
             OnboardingView(wizardStep: $onboardingWizardStep) {
-                settings.hasCompletedOnboarding = true
-                appState.collapse()
+                // Wizard finished ("GET STARTED") — advance to the starter step
+                // instead of completing onboarding immediately.
+                withAnimation(AppState.expansionAnimation) { showStarterStep = true }
             } onWelcomeAnimationFinished: {
                 guard onboardingStage == .welcome else { return }
                 withAnimation(OnboardingHeightMotion.expandAnimation) {
@@ -864,9 +990,9 @@ struct FloatingNotchView: View {
             OnboardingLockNotchView(isUnlocked: onboardingStage == .unlocking)
         case "hud":
             if let kind = hud.current {
-                HUDBarView(kind: kind)
-                    .padding(.bottom, 2)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                featureWithCompanion {
+                    HUDBarView(kind: kind).padding(.bottom, 2)
+                }
             } else {
                 CollapsedNotchContent(isHovering: appState.isHovering)
                     .padding(.horizontal, 14)
@@ -874,6 +1000,17 @@ struct FloatingNotchView: View {
             }
         case Self.hardwareNotchBranchKey:
             Color.clear
+        case "collapsed-bare":
+            // With a wild encounter waiting, the notch shows the Pokémon you'll try to
+            // catch (cyan halo); otherwise the active companion (gold halo if it can evolve).
+            CollapsedCompanionView(
+                spritePath: game.currentEncounter?.spriteLocalPath ?? game.activePokemon()?.spriteLocalPath,
+                spriteSize: Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)),
+                bounceTick: game.keyTick,
+                pendingGlow: game.currentEncounter != nil ? PokeColors.encounterGlow
+                    : (game.pendingEvolution != nil ? PokeColors.evolutionGlow
+                    : (game.raid?.status == .won ? PokeColors.sparkle : nil))
+            )
         case "collapsed-music":
             if let track = nowPlaying.track {
                 NowPlayingCollapsedView(
@@ -928,6 +1065,34 @@ struct FloatingNotchView: View {
         }
     }
 
+    /// Wraps a feature chip with the small companion peeking on its left, so the
+    /// Pokémon is present across features (HUD, battery, focus…), not just music.
+    /// Wraps a feature chip with the small companion peeking on its left, so the
+    /// Pokémon is present across features (HUD, battery, focus…), not just music.
+    /// `symmetric` keeps the feature centered on the hardware notch (its wings stay
+    /// aligned with the camera gap) and gives the companion its own extra slot on the
+    /// left; callers must add `2 * featureCompanionWidth` to the width in that case.
+    @ViewBuilder
+    private func featureWithCompanion<Content: View>(symmetric: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
+        if symmetric {
+            ZStack(alignment: .leading) {
+                content()
+                    .padding(.horizontal, Self.featureCompanionWidth)
+                FeatureCompanionView(spritePath: game.activePokemon()?.spriteLocalPath)
+                    .frame(width: Self.featureCompanionWidth)
+                    .padding(.leading, 6)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            HStack(alignment: .bottom, spacing: 8) {
+                FeatureCompanionView(spritePath: game.activePokemon()?.spriteLocalPath)
+                content()
+            }
+            .padding(.leading, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     /// A stable identifier for "which content is showing right now."
     /// Hover doesn't change the branch — only state transitions do — so the
     /// marquee fading in/out under music is handled inside the branch itself.
@@ -936,6 +1101,7 @@ struct FloatingNotchView: View {
         // We stay collapsed until the launch task explicitly expands AppState,
         // then the branch change triggers the standard growing spring.
         if !settings.hasCompletedOnboarding {
+            if showStarterStep && appState.isExpanded { return "expanded-starter" }
             return didRevealOnboarding && appState.isExpanded
                 ? "expanded-onboarding"
                 : "onboarding-lock"
@@ -953,6 +1119,11 @@ struct FloatingNotchView: View {
             return presentation.branchKey
         }
         if appState.isExpanded {
+            // Evolution and encounters only take over the notch once the user opens
+            // it — they never force it open (you might be busy). A collapsed badge
+            // signals they're waiting.
+            if game.pendingEvolution != nil { return "expanded-evolution" }
+            if game.currentEncounter != nil { return "expanded-encounter" }
             if countdown.isDetailPresented, countdown.trackedEvent != nil {
                 return "expanded-event-detail"
             }
@@ -1030,6 +1201,17 @@ struct FloatingNotchView: View {
         isExpandedBranch(visualBranchKey) ? settings.cornerRadius : size.height / 2
     }
 
+    /// How far to shift the collapsed companion notch to the right so its left edge
+    /// stays anchored to the hardware notch and only the right side grows. Zero for
+    /// every other state (which stay centered).
+    func companionRightOffset(for key: String, size: CGSize) -> CGFloat {
+        guard key == "collapsed-bare",
+              settings.hasCompletedOnboarding,
+              game.activePokemonID != nil else { return 0 }
+        let base = CGFloat(settings.collapsedWidth) + invertedCornerRadius(for: key) * 2
+        return max(0, (size.width - base) / 2)
+    }
+
     private func currentVisibleSize(for key: String) -> CGSize {
         let baseWidth = CGFloat(settings.collapsedWidth)
         let baseHeight = CGFloat(settings.collapsedHeight)
@@ -1045,16 +1227,38 @@ struct FloatingNotchView: View {
                 let stepSize = OnboardingMetrics.size(for: onboardingWizardStep)
                 return CGSize(width: stepSize.width + extra, height: stepSize.height)
             }
+            if key == "expanded-starter" {
+                // Use the largest expanded envelope available so the grouped,
+                // scrollable grid of every generation's starters has room.
+                let w = max(CGFloat(settings.expandedWidth),
+                            OnboardingMetrics.expandedStepSize.width,
+                            CalendarNotchMetrics.expandedSize.width)
+                let h = max(CGFloat(settings.expandedHeight),
+                            OnboardingMetrics.expandedStepSize.height,
+                            CalendarNotchMetrics.expandedSize.height)
+                return CGSize(width: w + extra, height: h)
+            }
+            if key == "expanded-bare" {
+                // Pokémon home (companion/Box tabs) — full card, content below the notch.
+                let w = max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width)
+                let h = max(CGFloat(settings.expandedHeight), CalendarNotchMetrics.expandedSize.height, Self.pokemonExpandedHeight)
+                return CGSize(width: w + extra, height: h)
+            }
+            if key == "expanded-evolution" || key == "expanded-encounter" {
+                // Compact card right under the hardware notch, where the companion sits.
+                let w = max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width)
+                return CGSize(width: w + extra, height: Self.pokemonEventHeight)
+            }
             if key == "expanded-event-detail" {
                 return CGSize(
-                    width: EventDetailMetrics.eventOnlySize.width + extra,
+                    width: EventDetailMetrics.eventOnlySize.width + FloatingNotchView.featureCompanionWidth + extra,
                     height: EventDetailMetrics.eventOnlySize.height
                 )
             }
             if hasMusic {
                 return CGSize(
-                    width: NowPlayingMetrics.expandedSize.width + extra,
-                    height: NowPlayingMetrics.expandedSize.height
+                    width: NowPlayingMetrics.expandedSize.width + Self.musicCompanionWidth + Self.musicVolumeWidth + extra,
+                    height: NowPlayingMetrics.expandedSize.height + Self.musicDanceFloorHeight
                 )
             }
             return CGSize(
@@ -1063,7 +1267,7 @@ struct FloatingNotchView: View {
             )
         }
         if key == "hud" {
-            let bodyW = max(baseWidth, HUDController.drawerMinWidth)
+            let bodyW = max(baseWidth, HUDController.drawerMinWidth) + Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight + HUDController.drawerHeight)
         }
         if key == "onboarding-lock" {
@@ -1073,19 +1277,19 @@ struct FloatingNotchView: View {
         if isBatteryAlertBranch(key) {
             let batteryWidth = (batteryAlerts.currentPresentation ?? renderedBatteryPresentation)
                 .map(BatteryAlertMetrics.width(for:)) ?? BatteryAlertMetrics.chargingWidth
-            let bodyW = max(baseWidth, batteryWidth)
+            let bodyW = max(baseWidth, batteryWidth) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if isFocusModeBranch(key) {
-            let bodyW = max(baseWidth, FocusModeAlertMetrics.width)
+            let bodyW = max(baseWidth, FocusModeAlertMetrics.width) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if isScreenLockBranch(key) {
-            let bodyW = max(baseWidth, LockScreenAlertMetrics.width)
+            let bodyW = max(baseWidth, LockScreenAlertMetrics.width) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: LockScreenAlertMetrics.fallbackHeight)
         }
         if isAirDropDropBranch(key) {
-            let bodyW = max(baseWidth, AirDropZoneMetrics.width)
+            let bodyW = max(baseWidth, AirDropZoneMetrics.width) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: AirDropZoneMetrics.height)
         }
         if key == Self.hardwareNotchBranchKey {
@@ -1107,6 +1311,16 @@ struct FloatingNotchView: View {
         }
         if key == "event-collapsed" {
             let bodyW = EventCountdownChipMetrics.eventOnlyContainerBodyWidth(baseWidth: baseWidth)
+            return CGSize(width: bodyW + extra, height: baseHeight)
+        }
+        // With an active companion, the resting notch extends to show the Pokémon —
+        // modeled on the collapsed music state (which reads well), not a big shelf.
+        let hasCompanion = settings.hasCompletedOnboarding && game.activePokemonID != nil
+        if hasCompanion {
+            // Exactly the notch height — never grows vertically (no eating screen).
+            // The Pokémon sprite is rendered larger and overflows upward; the notch
+            // clip trims the sprite's transparent top.
+            let bodyW = Self.companionCollapsedWidth(base: baseWidth)
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if appState.isHovering {
@@ -1528,7 +1742,7 @@ private struct CollapsedNotchContent: View {
 
     var body: some View {
         HStack(spacing: 8) {
-//            Text("NotchLand")
+//            Text("PokeNotch")
 //                .font(.system(size: 12, weight: .semibold, design: .rounded))
 //                .foregroundStyle(Color.white.opacity(isHovering ? 1.0 : 0.85))
         }

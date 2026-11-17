@@ -1,6 +1,6 @@
 //
 //  EventDetailHeroView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -19,9 +19,11 @@ enum EventDetailMetrics {
 
 struct FocusedEventDetailView: View {
     let event: CalendarService.Event
+    /// Optional: skip (permanently hide) this event from the countdown.
+    var onSkip: (() -> Void)? = nil
 
     var body: some View {
-        EventDetailHeroView(event: event)
+        EventDetailHeroView(event: event, onSkip: onSkip)
             .frame(width: EventDetailMetrics.eventColumnWidth)
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
@@ -31,6 +33,7 @@ struct FocusedEventDetailView: View {
 
 struct EventDetailHeroView: View {
     let event: CalendarService.Event
+    var onSkip: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -130,16 +133,38 @@ struct EventDetailHeroView: View {
         let mapsURL = event.mapsURL
         let meetingURL = event.meetingURL
 
-        if location != nil || meetingURL != nil {
-            HStack(spacing: 6) {
-                if let location, !location.isEmpty {
-                    locationButton(location: location, mapsURL: mapsURL)
-                }
-                if let meetingURL {
-                    joinButton(url: meetingURL)
-                }
+        HStack(spacing: 6) {
+            if let location, !location.isEmpty {
+                locationButton(location: location, mapsURL: mapsURL)
+            }
+            if let meetingURL {
+                joinButton(url: meetingURL)
+            }
+            Spacer(minLength: 0)
+            if let onSkip {
+                skipButton(action: onSkip)
             }
         }
+    }
+
+    private func skipButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 10, weight: .bold))
+                Text("Skip")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(Color.white.opacity(0.88))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background {
+                Capsule(style: .continuous)
+                    .fill(Color.white.opacity(0.11))
+            }
+        }
+        .buttonStyle(.plain)
+        .help("Hide this event from the notch countdown")
     }
 
     private func locationButton(location: String, mapsURL: URL?) -> some View {

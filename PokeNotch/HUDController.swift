@@ -1,6 +1,6 @@
 //
 //  HUDController.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -449,7 +449,7 @@ final class HUDController: ObservableObject {
         brightnessTimer = timer
         RunLoop.main.add(timer, forMode: .common)
 
-        NSLog("NotchLand: Brightness polling started. Initial level: \(lastBrightness)")
+        NSLog("PokeNotch: Brightness polling started. Initial level: \(lastBrightness)")
     }
     
     private func teardownBrightness() {
@@ -471,7 +471,7 @@ final class HUDController: ObservableObject {
         guard displayServicesHandle == nil else { return }
 
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW) else {
-            NSLog("NotchLand: Failed to dlopen DisplayServices")
+            NSLog("PokeNotch: Failed to dlopen DisplayServices")
             return
         }
         displayServicesHandle = handle
@@ -484,7 +484,7 @@ final class HUDController: ObservableObject {
         }
 
         if getBrightnessFn == nil || setBrightnessFn == nil {
-            NSLog("NotchLand: Could not resolve DisplayServices brightness symbols")
+            NSLog("PokeNotch: Could not resolve DisplayServices brightness symbols")
         }
     }
 
@@ -520,7 +520,7 @@ final class HUDController: ObservableObject {
         guard let level = readBrightness() else { return }
         if abs(level - lastBrightness) > 0.005 {
             // macOS auto-brightness can drift this value in the background.
-            // Keep our baseline current, but only explicit NotchLand brightness
+            // Keep our baseline current, but only explicit PokeNotch brightness
             // actions should present the HUD.
             lastBrightness = level
             brightnessTarget = nil
@@ -545,7 +545,7 @@ final class HUDController: ObservableObject {
             return true
         }
 
-        NSLog("NotchLand: DisplayServicesSetBrightness failed")
+        NSLog("PokeNotch: DisplayServicesSetBrightness failed")
         return false
     }
 
@@ -663,7 +663,7 @@ final class HUDController: ObservableObject {
             callback: Self.mediaKeyTapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            NSLog("NotchLand failed to install media-key event tap. Check Accessibility/Input Monitoring permission.")
+            NSLog("PokeNotch failed to install media-key event tap. Check Accessibility/Input Monitoring permission.")
             return
         }
 

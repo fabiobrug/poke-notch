@@ -1,6 +1,6 @@
 //
 //  AppDelegate.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -10,9 +10,26 @@
 //
 
 import AppKit
+import SwiftData
+import os
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let settings = NotchSettings()
+    /// Local SwiftData store for all player state. Falls back to in-memory if the
+    /// on-disk store can't be opened, so the app always launches.
+    let modelContainer: ModelContainer = {
+        do {
+            return try Persistence.makeContainer()
+        } catch {
+            Log.app.error("Persistent store failed, using in-memory: \(error.localizedDescription, privacy: .public)")
+            // Force-unwrap is safe: an in-memory container has no disk dependency.
+            return try! Persistence.makeContainer(inMemory: true)
+        }
+    }()
+    lazy var gameStore = GameStore(context: ModelContext(modelContainer))
+    lazy var keyboardController = KeyboardController(game: gameStore)
+    lazy var volume = VolumeService()
+    lazy var github = GitHubService(game: gameStore)
     lazy var appState = AppState(settings: settings)
     lazy var hud = HUDController(settings: settings)
     lazy var nowPlaying = NowPlayingService()
@@ -31,6 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var windowManager = WindowManager(
         settings: settings,
         appState: appState,
+        gameStore: gameStore,
+        keyboardController: keyboardController,
+        volume: volume,
+        github: github,
         hud: hud,
         nowPlaying: nowPlaying,
         batteryAlerts: batteryAlerts,
@@ -57,7 +78,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Live Activities (audio-device connect, timer, downloads) is
         // temporarily unwired from the UI — leave its sources stopped so
         // they don't run in the background for a feature that can't be seen.
+        keyboardController.startIfEnabled()
+        github.start()
         didStartServices = true
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard didStartServices else { return }
+        keyboardController.recheck()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -69,6 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calendar.stop()
         eventCountdown.stop()
         notchTimer.cancel()
+        keyboardController.stop()
+        github.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

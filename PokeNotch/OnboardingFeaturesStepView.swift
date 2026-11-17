@@ -1,6 +1,6 @@
 //
 //  OnboardingFeaturesStepView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -55,7 +55,7 @@ struct OnboardingFeaturesStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What NotchLand does")
+            Text("What PokeNotch does")
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
 

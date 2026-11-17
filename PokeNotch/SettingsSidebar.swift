@@ -1,6 +1,6 @@
 //
 //  SettingsSidebar.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -9,7 +9,7 @@
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
-    case general, calendar, behavior, appearance
+    case general, productivity, github, calendar, behavior, appearance
     #if DEBUG
     case debug
     #endif
@@ -20,6 +20,8 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .general: "General"
+        case .productivity: "Productivity"
+        case .github: "GitHub"
         case .calendar: "Calendar"
         case .behavior: "Behavior"
         case .appearance: "Appearance"
@@ -33,6 +35,8 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     var systemImage: String {
         switch self {
         case .general: "gearshape"
+        case .productivity: "bolt.badge.clock"
+        case .github: "chevron.left.forwardslash.chevron.right"
         case .calendar: "calendar"
         case .behavior: "hand.point.up.left"
         case .appearance: "paintpalette"

@@ -1,6 +1,6 @@
 //
 //  GeneralSettingsView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -15,7 +15,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show NotchLand", isOn: $settings.showNotch)
+                Toggle("Show PokeNotch", isOn: $settings.showNotch)
                 Toggle("Launch at Login", isOn: $settings.launchAtLogin)
             }
 

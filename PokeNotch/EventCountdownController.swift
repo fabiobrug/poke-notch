@@ -1,6 +1,6 @@
 //
 //  EventCountdownController.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -40,9 +40,19 @@ final class EventCountdownController: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var ticker: Timer?
 
+    /// Event IDs the user chose to skip — never surfaced by the countdown again.
+    /// Persisted so a skip sticks across relaunches; pruned to events that still
+    /// exist so the set can't grow without bound.
+    private static let skippedDefaultsKey = "poke.calendar.skippedEventIDs"
+    private var skippedEventIDs: Set<String> {
+        didSet { UserDefaults.standard.set(Array(skippedEventIDs), forKey: Self.skippedDefaultsKey) }
+    }
+
     init(calendar: CalendarService, settings: NotchSettings) {
         self.calendar = calendar
         self.settings = settings
+        let stored = UserDefaults.standard.stringArray(forKey: Self.skippedDefaultsKey) ?? []
+        self.skippedEventIDs = Set(stored)
     }
 
     func start() {
@@ -86,6 +96,14 @@ final class EventCountdownController: ObservableObject {
         isDetailPresented = true
     }
 
+    /// Skips an event so the countdown never surfaces it again, then advances to the
+    /// next eligible event (or clears the notch if there is none).
+    func skip(_ eventID: String) {
+        skippedEventIDs.insert(eventID)
+        recompute()
+        if presentation == nil { isDetailPresented = false }
+    }
+
     func clearDetail() {
         isDetailPresented = false
     }
@@ -99,7 +117,18 @@ final class EventCountdownController: ObservableObject {
 
         let now = Date()
         let threshold = TimeInterval(settings.eventCountdownThresholdMinutes * 60)
-        let eligible = calendar.events.filter { $0.isCountdownEligible }
+
+        // Prune skipped IDs down to events the calendar still knows about, so the
+        // stored set can't grow forever as old events roll off.
+        if !skippedEventIDs.isEmpty {
+            let present = Set(calendar.events.map(\.id))
+            let pruned = skippedEventIDs.intersection(present)
+            if pruned != skippedEventIDs { skippedEventIDs = pruned }
+        }
+
+        let eligible = calendar.events.filter {
+            $0.isCountdownEligible && !skippedEventIDs.contains($0.id)
+        }
 
         let activeEvents = eligible
             .filter { $0.startDate <= now && now < $0.endDate }

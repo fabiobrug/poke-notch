@@ -1,6 +1,6 @@
 //
 //  DebugSettingsView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -158,8 +158,8 @@ struct DebugSettingsView: View {
     }
 
     private func debugShareFileURL() -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("NotchLand-AirDrop-Test.txt")
-        try? "NotchLand AirDrop test file".write(to: url, atomically: true, encoding: .utf8)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PokeNotch-AirDrop-Test.txt")
+        try? "PokeNotch AirDrop test file".write(to: url, atomically: true, encoding: .utf8)
         return url
     }
 

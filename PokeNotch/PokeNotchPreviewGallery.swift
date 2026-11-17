@@ -1,12 +1,13 @@
 //
-//  NotchLandPreviewGallery.swift
-//  NotchLand
+//  PokeNotchPreviewGallery.swift
+//  PokeNotch
 //
 //  Central SwiftUI preview harness. Keep previews here lightweight and
 //  sample-driven so Xcode can render UI changes without launching app services.
 //
 
 import AppKit
+import SwiftData
 import SwiftUI
 
 @MainActor
@@ -24,6 +25,10 @@ struct NotchPreviewContainer<Content: View>: View {
     @StateObject private var liveActivities: LiveActivityController
     @StateObject private var notchTimer: NotchTimerController
     @StateObject private var updater: UpdaterController
+    @StateObject private var gameStore: GameStore
+    @StateObject private var keyboardController: KeyboardController
+    @StateObject private var volume = VolumeService()
+    @StateObject private var github: GitHubService
 
     private let content: () -> Content
 
@@ -78,6 +83,12 @@ struct NotchPreviewContainer<Content: View>: View {
         _liveActivities = StateObject(wrappedValue: liveActivities)
         _notchTimer = StateObject(wrappedValue: notchTimer)
         _updater = StateObject(wrappedValue: updater)
+        let previewContext = ModelContext((try? Persistence.makeContainer(inMemory: true))
+            ?? (try! Persistence.makeContainer(inMemory: true)))
+        let previewGameStore = GameStore(context: previewContext)
+        _gameStore = StateObject(wrappedValue: previewGameStore)
+        _keyboardController = StateObject(wrappedValue: KeyboardController(game: previewGameStore))
+        _github = StateObject(wrappedValue: GitHubService(game: previewGameStore))
         self.content = content
     }
 
@@ -96,6 +107,10 @@ struct NotchPreviewContainer<Content: View>: View {
             .environmentObject(liveActivities)
             .environmentObject(notchTimer)
             .environmentObject(updater)
+            .environmentObject(gameStore)
+            .environmentObject(keyboardController)
+            .environmentObject(volume)
+            .environmentObject(github)
     }
 }
 

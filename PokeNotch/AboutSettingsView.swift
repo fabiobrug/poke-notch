@@ -1,6 +1,6 @@
 //
 //  AboutSettingsView.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -37,7 +37,7 @@ struct AboutSettingsView: View {
         let iconNames = [
             Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String,
             Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
-            "NotchLand-logo",
+            "PokeNotch-logo",
             NSImage.applicationIconName
         ].compactMap { $0 }
 
@@ -60,7 +60,7 @@ struct AboutSettingsView: View {
             return fallback
         }
 
-        return NSImage(systemSymbolName: "app.fill", accessibilityDescription: "NotchLand") ?? NSImage()
+        return NSImage(systemSymbolName: "app.fill", accessibilityDescription: "PokeNotch") ?? NSImage()
     }
 
     var body: some View {
@@ -74,7 +74,7 @@ struct AboutSettingsView: View {
                 .onTapGesture(perform: onIconClick)
                 .accessibilityHidden(true)
 
-            Text("NotchLand")
+            Text("PokeNotch")
                 .font(.title2.weight(.semibold))
                 .padding(.top, 14)
 

@@ -1,6 +1,6 @@
 //
 //  MediaRemoteHelper.swift
-//  NotchLand
+//  PokeNotch
 //
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
@@ -60,7 +60,7 @@ final class MediaRemoteHelper: ObservableObject {
         do {
             scriptURL = try writeScript()
         } catch {
-            NSLog("[NotchLand] helper writeScript failed: \(error)")
+            NSLog("[PokeNotch] helper writeScript failed: \(error)")
             return
         }
 
@@ -92,7 +92,7 @@ final class MediaRemoteHelper: ObservableObject {
                   let text = String(data: chunk, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty else { return }
-            NSLog("[NotchLand] helper stderr: \(text)")
+            NSLog("[PokeNotch] helper stderr: \(text)")
         }
 
         proc.terminationHandler = { [weak self] _ in
@@ -108,9 +108,9 @@ final class MediaRemoteHelper: ObservableObject {
             process = proc
             stdoutPipe = outPipe
             stdinPipe = inPipe
-            NSLog("[NotchLand] helper spawned pid=\(proc.processIdentifier)")
+            NSLog("[PokeNotch] helper spawned pid=\(proc.processIdentifier)")
         } catch {
-            NSLog("[NotchLand] helper spawn failed: \(error)")
+            NSLog("[PokeNotch] helper spawn failed: \(error)")
             scheduleRestart()
         }
     }
@@ -125,7 +125,7 @@ final class MediaRemoteHelper: ObservableObject {
         do {
             try pipe.fileHandleForWriting.write(contentsOf: data)
         } catch {
-            NSLog("[NotchLand] helper send failed: \(error)")
+            NSLog("[PokeNotch] helper send failed: \(error)")
         }
     }
 
@@ -172,7 +172,7 @@ final class MediaRemoteHelper: ObservableObject {
 
     private func writeScript() throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("NotchLand_now_playing_helper.swift")
+            .appendingPathComponent("PokeNotch_now_playing_helper.swift")
         try Self.helperSource.write(to: url, atomically: true, encoding: .utf8)
         return url
     }
@@ -188,7 +188,7 @@ final class MediaRemoteHelper: ObservableObject {
 
     let url = URL(fileURLWithPath: "/System/Library/PrivateFrameworks/MediaRemote.framework")
     guard let bundle = CFBundleCreate(kCFAllocatorDefault, url as CFURL) else {
-        FileHandle.standardError.write(Data("NotchLand-helper: bundle nil\n".utf8))
+        FileHandle.standardError.write(Data("PokeNotch-helper: bundle nil\n".utf8))
         exit(1)
     }
 
@@ -200,7 +200,7 @@ final class MediaRemoteHelper: ObservableObject {
 
     guard let infoSym = CFBundleGetFunctionPointerForName(bundle, "MRMediaRemoteGetNowPlayingInfo" as CFString),
           let regSym = CFBundleGetFunctionPointerForName(bundle, "MRMediaRemoteRegisterForNowPlayingNotifications" as CFString) else {
-        FileHandle.standardError.write(Data("NotchLand-helper: missing symbols\n".utf8))
+        FileHandle.standardError.write(Data("PokeNotch-helper: missing symbols\n".utf8))
         exit(2)
     }
 
