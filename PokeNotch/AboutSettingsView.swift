@@ -89,19 +89,26 @@ struct AboutSettingsView: View {
                 .monospacedDigit()
                 .padding(.top, 10)
 
-            Button("Check for Updates…") {
-                updater.checkForUpdates()
-            }
-            .controlSize(.small)
-            .padding(.top, 14)
+            if updater.isConfigured {
+                Button("Check for Updates…") {
+                    updater.checkForUpdates()
+                }
+                .controlSize(.small)
+                .padding(.top, 14)
 
-            Toggle("Automatically check for updates", isOn: Binding(
-                get: { settings.autoUpdateCheckEnabled },
-                set: { updater.setAutomaticChecks($0) }
-            ))
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
-            .padding(.top, 6)
+                Toggle("Automatically check for updates", isOn: Binding(
+                    get: { settings.autoUpdateCheckEnabled },
+                    set: { updater.setAutomaticChecks($0) }
+                ))
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .padding(.top, 6)
+            } else {
+                Text("Automatic updates aren't set up for this build yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 14)
+            }
 
             Spacer(minLength: 24)
 

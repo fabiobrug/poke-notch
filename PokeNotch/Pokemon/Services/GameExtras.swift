@@ -46,6 +46,21 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var champions: Set<String> = []
     var hallOfFame: [HallOfFameEntry] = []
 
+    // Newer features (see GameExtras+Features.swift)
+    var bond = BondState()
+    /// Species seen (encountered, fought, hatched) — the Pokédex "seen" column.
+    var seenSpecies: Set<Int> = []
+    /// Pokédex completion rewards already paid ("kanto-50" = Kanto 50%).
+    var dexRewards: Set<String> = []
+    var nursery = NurseryState()
+    var gitHub = GitHubPlusState()
+    /// Days (DayKey) whose meetings count toward the streak.
+    var meetingDays: Set<String> = []
+    /// Per-day activity counters (DayKey → log) for the Trainer Card.
+    var dayLogs: [String: DayLog] = [:]
+    var tower = TowerState()
+    var mega = MegaState()
+
     init() {}
 
     // Tolerant decoding: every key is optional so adding fields never wipes saves.
@@ -74,6 +89,23 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         leagueRun = try? c.decodeIfPresent(LeagueRun.self, forKey: .leagueRun)
         champions = (try? c.decodeIfPresent(Set<String>.self, forKey: .champions)) ?? []
         hallOfFame = (try? c.decodeIfPresent([HallOfFameEntry].self, forKey: .hallOfFame)) ?? []
+        bond = c.value(.bond, or: BondState())
+        seenSpecies = c.value(.seenSpecies, or: [])
+        dexRewards = c.value(.dexRewards, or: [])
+        nursery = c.value(.nursery, or: NurseryState())
+        gitHub = c.value(.gitHub, or: GitHubPlusState())
+        meetingDays = c.value(.meetingDays, or: [])
+        dayLogs = c.value(.dayLogs, or: [:])
+        tower = c.value(.tower, or: TowerState())
+        mega = c.value(.mega, or: MegaState())
+    }
+
+    /// Adds to today's activity log.
+    mutating func log(now: Date = Date(), _ body: (inout DayLog) -> Void) {
+        let key = DayKey.string(for: now)
+        var entry = dayLogs[key] ?? DayLog()
+        body(&entry)
+        dayLogs[key] = entry
     }
 
     /// Resets the daily counters when the day changes.
@@ -124,6 +156,12 @@ final class GameExtrasStore {
 
     func reset() {
         state = GameExtrasState()
+        persist()
+    }
+
+    /// Replaces the whole side-state (save import).
+    func replace(with newState: GameExtrasState) {
+        state = newState
         persist()
     }
 

@@ -615,7 +615,9 @@ final class WindowManager: NSObject {
 
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "Settings", action: #selector(openCompanionWindow), key: ","))
-        menu.addItem(makeMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), key: ""))
+        if updater.isConfigured {
+            menu.addItem(makeMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), key: ""))
+        }
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "Quit PokeNotch", action: #selector(quit), key: "q"))
     }

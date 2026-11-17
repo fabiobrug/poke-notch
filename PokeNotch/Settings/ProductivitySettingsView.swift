@@ -17,6 +17,9 @@ struct ProductivitySettingsView: View {
 
     @State private var keyboardEnabled = false
     @State private var showResetConfirm = false
+    @State private var soundEnabled = true
+    @State private var pendingImport: SaveArchive?
+    @State private var saveMessage: String?
 
     var body: some View {
         ScrollView {
@@ -29,6 +32,9 @@ struct ProductivitySettingsView: View {
                 Text("GitHub commit XP is configured in the GitHub section.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                soundCard
+                saveDataCard
 
                 dangerZone
             }
@@ -97,6 +103,92 @@ struct ProductivitySettingsView: View {
         }
     }
 
+    private var soundCard: some View {
+        Toggle(isOn: Binding(get: { soundEnabled }, set: setSound)) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Pokémon cries").font(.headline)
+                Text("Your partner cries when it levels up, evolves, hatches or Mega Evolves, and when you catch something.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .toggleStyle(.switch)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.4)))
+    }
+
+    private var saveDataCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Save data").font(.headline)
+            Text("Export your whole game (Pokémon, badges, eggs, progress) to a .pokenotch file, or restore one. Tokens and typed text are never part of a save.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("Export Save…", action: exportSave)
+                Button("Import Save…", action: chooseImport)
+                Button("Show Backups") {
+                    let folder = AppPaths.applicationSupport.appendingPathComponent("SaveBackups", isDirectory: true)
+                    AppPaths.ensureDirectory(folder)
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                }
+            }
+            .controlSize(.small)
+            if let saveMessage {
+                Text(saveMessage).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.4)))
+        .confirmationDialog(
+            "Replace your current game with this save?",
+            isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Replace my game", role: .destructive) {
+                if let archive = pendingImport { game.importSave(archive) }
+                saveMessage = "Save restored. Your previous game was backed up to SaveBackups."
+                pendingImport = nil
+            }
+            Button("Cancel", role: .cancel) { pendingImport = nil }
+        } message: {
+            if let archive = pendingImport {
+                Text("\(archive.pokemon.count) Pokémon, exported \(archive.exportedAt.formatted(date: .abbreviated, time: .shortened)). Your current game is backed up first.")
+            }
+        }
+    }
+
+    private func exportSave() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "PokeNotch \(DayKey.string(for: Date())).\(SaveArchive.fileExtension)"
+        panel.canCreateDirectories = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try game.exportSave(to: url)
+            saveMessage = "Saved \(game.allOwned().count) Pokémon to \(url.lastPathComponent)."
+        } catch {
+            saveMessage = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func chooseImport() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            pendingImport = try SaveArchive.decode(Data(contentsOf: url))
+        } catch {
+            saveMessage = error.localizedDescription
+        }
+    }
+
+    private func setSound(_ enabled: Bool) {
+        soundEnabled = enabled
+        game.xp.gameSettings().soundEnabled = enabled
+        game.save()
+    }
+
     private var dangerZone: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
@@ -127,6 +219,7 @@ struct ProductivitySettingsView: View {
 
     private func reload() {
         keyboardEnabled = game.xp.gameSettings().keyboardTrackingEnabled
+        soundEnabled = game.xp.gameSettings().soundEnabled
         keyboard.permissions.refresh()
     }
 

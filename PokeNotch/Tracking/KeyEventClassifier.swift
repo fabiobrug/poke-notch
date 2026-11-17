@@ -27,8 +27,16 @@ nonisolated enum KeyEventClassifier {
         !CharacterSet.controlCharacters.contains(scalar)
     }
 
+    /// Auto-repeat key-downs (a key held down) are not typing: they never count,
+    /// otherwise holding one key would farm XP.
+    static func isAutorepeat(_ event: CGEvent) -> Bool {
+        event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+    }
+
     /// Extracts the count from a CGEvent's keyboard payload without retaining it.
+    /// Held-key repeats count as zero.
     static func printableCount(in event: CGEvent) -> Int {
+        guard !isAutorepeat(event) else { return 0 }
         var length = 0
         var buffer = [UniChar](repeating: 0, count: 8)
         event.keyboardGetUnicodeString(maxStringLength: 8, actualStringLength: &length, unicodeString: &buffer)

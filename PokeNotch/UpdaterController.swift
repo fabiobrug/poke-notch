@@ -20,9 +20,21 @@ final class UpdaterController: ObservableObject {
     private let controller: SPUStandardUpdaterController?
     private let settings: NotchSettings
 
+    /// True only when PokeNotch's OWN feed + public key are in Info.plist. The
+    /// fork inherited NotchLand's feed; with it, Sparkle could offer NotchLand as an
+    /// "update". Until a PokeNotch appcast exists the updater never starts.
+    nonisolated static func isConfigured(info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        guard let feed = info?["SUFeedURL"] as? String, !feed.isEmpty,
+              let key = info?["SUPublicEDKey"] as? String, !key.isEmpty else { return false }
+        let lower = feed.lowercased()
+        return !lower.contains("notchland") && !lower.contains("sciencelabwork")
+    }
+
+    var isConfigured: Bool { controller != nil }
+
     init(settings: NotchSettings) {
         self.settings = settings
-        guard !AppRuntime.isXcodePreview else {
+        guard !AppRuntime.isXcodePreview, Self.isConfigured() else {
             controller = nil
             return
         }

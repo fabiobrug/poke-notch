@@ -725,6 +725,12 @@ final class GameStore: ObservableObject {
         return mon
     }
 
+    /// Re-reads the live counters from the store (after a save import).
+    func resyncLiveCounters() {
+        liveTodayCharacters = todayActivitySnapshot()?.characterCount ?? 0
+        keyTick = 0
+    }
+
     // MARK: - Internals
 
     /// Wipes all player data (Pokémon, progress, encounters, commit history) so the
