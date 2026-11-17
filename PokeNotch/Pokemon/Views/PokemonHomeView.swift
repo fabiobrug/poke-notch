@@ -122,25 +122,46 @@ struct PokemonHomeView: View {
 private struct PokeMenuBar: View {
     @Binding var tab: PokemonHomeView.Tab
 
-    private let items: [(PokemonHomeView.Tab, String, String)] = [
-        (.companion, "Partner", "heart.fill"),
-        (.team, "Party", "person.3.fill"),
-        (.battle, "Battle", "bolt.fill"),
-        (.box, "PC Box", "shippingbox.fill"),
-        (.dex, "Pokédex", "book.closed.fill"),
+    /// (tab, full label, short label, icon)
+    private let items: [(PokemonHomeView.Tab, String, String, String)] = [
+        (.companion, "Partner", "Partner", "heart.fill"),
+        (.team, "Party", "Party", "person.3.fill"),
+        (.battle, "Battle", "Battle", "bolt.fill"),
+        (.box, "PC Box", "Box", "shippingbox.fill"),
+        (.dex, "Pokédex", "Dex", "book.closed.fill"),
     ]
 
+    private enum Density { case full, short, iconsWhenIdle }
+
     var body: some View {
-        HStack(spacing: 12) {
+        // Five tabs don't always fit the notch: fall back to shorter labels, then to
+        // icons for the tabs you're not on. Labels never get truncated.
+        ViewThatFits(in: .horizontal) {
+            bar(.full, spacing: 12)
+            bar(.short, spacing: 10)
+            bar(.iconsWhenIdle, spacing: 10)
+        }
+    }
+
+    private func bar(_ density: Density, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
             ForEach(items, id: \.0) { item in
                 let selected = tab == item.0
                 Button {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = item.0 }
                 } label: {
-                    Label(item.1, systemImage: item.2)
+                    switch density {
+                    case .full: Label(item.1, systemImage: item.3)
+                    case .short: Label(item.2, systemImage: item.3)
+                    case .iconsWhenIdle:
+                        if selected { Label(item.2, systemImage: item.3) } else { Image(systemName: item.3) }
+                    }
                 }
                 .buttonStyle(GameButtonStyle(tint: selected ? PokeGameColors.fight : Color.white.opacity(0.25),
                                              prominent: selected, compact: true))
+                .fixedSize()
+                .help(item.1)
+                .accessibilityLabel(item.1)
                 .overlay(alignment: .leading) {
                     if selected { PokeCursor(size: 9).offset(x: -10).allowsHitTesting(false) }
                 }
