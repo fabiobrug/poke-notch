@@ -80,11 +80,16 @@ extension GameStore {
             let types = resolved?.types ?? [opponentGym.type]
             let base = await baseStats(pokemonID: pokemonID)
             let moves = await moveset(pokemonID: pokemonID, level: opponentGym.level, types: types)
+            let training = LeagueRules.training(isChampion: isChampion)
+            // Diantha's Gardevoir Mega Evolves, as in Pokémon X & Y.
+            let mega = (region == .kalos && isChampion && speciesID == 282)
+                ? await opponentMegaTransform(speciesID: 282, name: resolved?.name ?? "Gardevoir",
+                                              level: opponentGym.level, training: training)
+                : nil
             opponents.append(Combatant(id: "\(league.id)-\(run.stage)-\(i)", name: resolved?.name ?? "#\(speciesID)",
                                        types: types, level: opponentGym.level,
-                                       stats: BattleStats.compute(base: base, level: opponentGym.level,
-                                                                  training: LeagueRules.training(isChampion: isChampion)),
-                                       spritePath: resolved?.spriteLocalPath, moves: moves))
+                                       stats: BattleStats.compute(base: base, level: opponentGym.level, training: training),
+                                       spritePath: resolved?.spriteLocalPath, moves: moves, mega: mega))
         }
 
         let session = BattleSession(gym: opponentGym, player: players, opponent: opponents,

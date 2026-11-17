@@ -18,6 +18,10 @@ nonisolated struct EvolutionOption: Sendable, Hashable {
     let trigger: String?
     let requiresItem: Bool
     let minHappiness: Int?
+    /// PokéAPI time_of_day ("day", "night", "dusk"; nil = any time).
+    var timeOfDay: String? = nil
+    /// PokéAPI min_affection (Sylveon-style), treated like friendship.
+    var minAffection: Int? = nil
 }
 
 nonisolated struct EvolutionGraph: Sendable {
@@ -43,15 +47,19 @@ nonisolated struct EvolutionGraph: Sendable {
     private static func walk(link: EvolutionChainDTO.ChainLink, stage: Int, into nodes: inout [Node]) {
         let options: [EvolutionOption] = link.evolvesTo.map { child in
             // A child carries the details describing how you evolve INTO it. PokéAPI
-            // may list multiple detail entries; the first is the primary rule.
-            let detail = child.evolutionDetails.first
+            // may list several entries (one per game); prefer the one PokeNotch can
+            // honour for real (friendship / time of day / level), else the first.
+            let detail = primaryDetail(child.evolutionDetails)
+            let time = detail?.timeOfDay.flatMap { $0.isEmpty ? nil : $0 }
             return EvolutionOption(
                 toSpeciesName: child.species.name,
                 toSpeciesID: child.species.id,
                 minLevel: detail?.minLevel,
                 trigger: detail?.trigger?.name,
-                requiresItem: detail?.item != nil,
-                minHappiness: detail?.minHappiness
+                requiresItem: detail?.item != nil || detail?.heldItem != nil,
+                minHappiness: detail?.minHappiness,
+                timeOfDay: time,
+                minAffection: detail?.minAffection
             )
         }
         nodes.append(Node(
@@ -63,6 +71,14 @@ nonisolated struct EvolutionGraph: Sendable {
         for child in link.evolvesTo {
             walk(link: child, stage: stage + 1, into: &nodes)
         }
+    }
+
+    /// The detail entry PokeNotch should follow for one evolution.
+    static func primaryDetail(_ details: [EvolutionChainDTO.EvolutionDetail]) -> EvolutionChainDTO.EvolutionDetail? {
+        let levelUp = details.filter { $0.trigger?.name == "level-up" }
+        if let bond = levelUp.first(where: { $0.minHappiness != nil || $0.minAffection != nil }) { return bond }
+        if let leveled = levelUp.first(where: { ($0.minLevel ?? 0) > 0 }) { return leveled }
+        return details.first
     }
 
     func node(forSpeciesName name: String) -> Node? {

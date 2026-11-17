@@ -61,6 +61,7 @@ struct BoxView: View {
                 Image(systemName: "chevron.left").font(.system(size: 10, weight: .black))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Previous box")
             Text("BOX \(box + 1)")
                 .font(.system(size: 12, weight: .black).italic())
                 .foregroundStyle(Color(hex: 0x111111))
@@ -75,6 +76,7 @@ struct BoxView: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .black))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Next box")
 
             SearchField(text: $query, prompt: "Name or #")
                 .frame(maxWidth: 120)
@@ -102,6 +104,9 @@ struct BoxView: View {
                 if index < slice.count {
                     let mon = slice[index]
                     BoxSlot(mon: mon, selected: mon.uuid == selected?.uuid)
+                        .accessibilityElement()
+                        .accessibilityLabel("\(mon.displayName), level \(mon.level)\(mon.isShiny ? ", shiny" : "")\(mon.inTeam ? ", in team" : "")")
+                        .accessibilityAddTraits(mon.uuid == selected?.uuid ? [.isButton, .isSelected] : .isButton)
                         .onTapGesture { selectedID = mon.uuid }
                         .onTapGesture(count: 2) { game.setActive(mon) }
                         .contextMenu {
@@ -211,6 +216,7 @@ private struct DetailPanel: View {
                             .foregroundStyle(mon.favorite ? Color(hex: 0xFACC15) : .secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(mon.favorite ? "Unfavorite" : "Favorite")
                     .help(mon.favorite ? "Unfavorite" : "Favorite (protects from transfer)")
                 }
                 PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 60)
@@ -245,7 +251,19 @@ private struct DetailPanel: View {
                             .buttonStyle(.game(Color(hex: 0xCA8A04), compact: true))
                     }
                 }
-                if game.canTransfer(mon) {
+                if game.isInDayCare(mon) {
+                    Button { Task { await game.withdrawFromDayCare(mon) } } label: {
+                        Label("At the Day Care · Take back", systemImage: "house.fill")
+                    }
+                    .buttonStyle(.gameSecondary(compact: true))
+                } else if game.dayCareBlockReason(mon) == nil {
+                    Button { Task { await game.depositInDayCare(mon) } } label: {
+                        Label("Leave at Day Care", systemImage: "house.fill")
+                    }
+                    .buttonStyle(.gameSecondary(compact: true))
+                    .help("Two compatible Pokémon at the Day Care may find an Egg while you type")
+                }
+                if game.canTransfer(mon), !game.isInDayCare(mon) {
                     Button { game.transfer(mon) } label: {
                         Text("Transfer · +\(CandyRules.transferValue(level: mon.level)) candy")
                     }

@@ -14,6 +14,8 @@ struct SpriteImage: View {
     /// Crop the sprite's transparent padding so the creature itself fills `size`
     /// (tight spots like the collapsed notch, where every point of height counts).
     var trimmed = false
+    /// Draw only the outline-filled shape (Pokédex "seen", unknown opponents).
+    var silhouette = false
 
     @State private var image: NSImage?
 
@@ -28,10 +30,19 @@ struct SpriteImage: View {
     var body: some View {
         ZStack {
             if let image = image ?? cacheKey.flatMap({ Self.cache.object(forKey: $0) }) {
-                Image(nsImage: image)
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
+                if silhouette {
+                    Image(nsImage: image)
+                        .renderingMode(.template)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(Color(white: 0.16))
+                } else {
+                    Image(nsImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                }
             } else {
                 PlaceholderSprite()
             }

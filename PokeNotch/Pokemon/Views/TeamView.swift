@@ -23,6 +23,7 @@ struct TeamView: View {
                     BenchPicker()
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                NurserySection()
                 BoostsDisclosure(expanded: $showBoosts)
             }
             .padding(.horizontal, 14)

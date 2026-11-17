@@ -100,19 +100,30 @@ nonisolated enum BattleSide: String, Sendable, Equatable {
     var other: BattleSide { self == .player ? .opponent : .player }
 }
 
-nonisolated struct Combatant: Sendable, Equatable, Identifiable {
-    let id: String
+/// What a combatant becomes when it Mega Evolves mid-battle.
+nonisolated struct MegaTransform: Sendable, Equatable {
     let name: String
     let types: [String]
-    let level: Int
     let stats: BattleStats
     let spritePath: String?
+}
+
+nonisolated struct Combatant: Sendable, Equatable, Identifiable {
+    let id: String
+    private(set) var name: String
+    private(set) var types: [String]
+    let level: Int
+    private(set) var stats: BattleStats
+    private(set) var spritePath: String?
     /// Up to four real moves (see MoveCatalog). Falls back to type-matched moves.
     let moves: [BattleMove]
     var hp: Int
+    /// Its Mega form, if it holds the stone (one Mega Evolution per side per battle).
+    let mega: MegaTransform?
+    private(set) var hasMegaEvolved = false
 
     init(id: String, name: String, types: [String], level: Int, stats: BattleStats, spritePath: String?,
-         moves: [BattleMove]? = nil) {
+         moves: [BattleMove]? = nil, mega: MegaTransform? = nil) {
         self.id = id
         self.name = name
         self.types = types
@@ -122,6 +133,19 @@ nonisolated struct Combatant: Sendable, Equatable, Identifiable {
         let known = moves ?? []
         self.moves = known.isEmpty ? MoveCatalog.fallback(types: types, level: level) : known
         self.hp = stats.maxHP
+        self.mega = mega
+    }
+
+    /// Becomes its Mega form, keeping its HP fraction.
+    mutating func megaEvolve() {
+        guard let mega, !hasMegaEvolved else { return }
+        let fraction = hpFraction
+        name = mega.name
+        types = mega.types
+        stats = mega.stats
+        spritePath = mega.spritePath ?? spritePath
+        hp = max(1, Int((Double(mega.stats.maxHP) * fraction).rounded()))
+        hasMegaEvolved = true
     }
 
     var isFainted: Bool { hp <= 0 }
@@ -133,6 +157,7 @@ nonisolated enum BattleEvent: Sendable, Equatable {
                 effectiveness: Double, critical: Bool, special: Bool)
     case faint(side: BattleSide, index: Int)
     case switchIn(side: BattleSide, index: Int)
+    case megaEvolve(side: BattleSide, index: Int, from: String, into: String)
     case victory(BattleSide)
 }
 
@@ -153,6 +178,8 @@ nonisolated struct BattleEngine: Sendable {
     private var rng: SeededGenerator
     /// How often the opponent picks its second-best move (0 = always optimal).
     private let opponentVariety: Double
+    /// Each side may Mega Evolve once per battle.
+    private(set) var megaUsed: Set<BattleSide> = []
 
     init(player: [Combatant], opponent: [Combatant], seed: UInt64, opponentVariety: Double = BattleEngine.secondChoiceChance) {
         self.player = player
@@ -177,6 +204,16 @@ nonisolated struct BattleEngine: Sendable {
             queue = p >= o ? [.player, .opponent] : [.opponent, .player]
         }
         let side = queue.removeFirst()
+        var events: [BattleEvent] = []
+        // Mega Evolution: the first stone-holder to take its turn transforms (once per side).
+        if !megaUsed.contains(side), team(side)[activeIndex(side)].mega != nil,
+           !team(side)[activeIndex(side)].hasMegaEvolved {
+            let index = activeIndex(side)
+            let before = team(side)[index].name
+            mutate(side) { $0[index].megaEvolve() }
+            megaUsed.insert(side)
+            events.append(.megaEvolve(side: side, index: index, from: before, into: team(side)[index].name))
+        }
         let attacker = team(side)[activeIndex(side)]
         let targetSide = side.other
         let targetIndex = activeIndex(targetSide)
@@ -191,9 +228,9 @@ nonisolated struct BattleEngine: Sendable {
         let damage = Self.damage(attacker: attacker, defender: target, move: move,
                                  critical: critical, special: special, roll: roll)
 
-        var events: [BattleEvent] = [.attack(side: side, attacker: activeIndex(side), target: targetIndex,
-                                             move: move, damage: damage, effectiveness: effectiveness,
-                                             critical: critical, special: special)]
+        events.append(.attack(side: side, attacker: activeIndex(side), target: targetIndex,
+                              move: move, damage: damage, effectiveness: effectiveness,
+                              critical: critical, special: special))
         mutate(targetSide) { $0[targetIndex].hp = max(0, $0[targetIndex].hp - damage) }
         actions += 1
 

@@ -64,6 +64,28 @@ final class GameStore: ObservableObject {
     /// The gym battle on screen, if any.
     @Published var battle: BattleSession?
 
+    // MARK: Companion life (GameStore+Companion.swift)
+    /// Mood inputs: last keystroke, typing rate, celebrations.
+    var companionClock = CompanionClock()
+    /// Bumps when the partner should hop (commit, pet, waking up).
+    @Published var hopTick = 0
+    /// Bumps on every pet (heart burst on the Partner screen).
+    @Published var petTick = 0
+    /// True while a calendar meeting is in progress (the partner keeps quiet).
+    @Published var inMeeting = false
+    /// Every evolution the partner qualifies for right now (branching species).
+    @Published var evolutionChoices: [EvolutionCandidate] = []
+    let cries = CryService()
+    let cryPlayer = CryPlayer()
+    /// Bumps when the partner Mega Evolves (rainbow burst on the Partner screen).
+    @Published var megaFlashTick = 0
+    /// A short-lived headline for the Partner screen (stone found, egg found…).
+    @Published var news: GameNews?
+    /// An egg that's ready to hatch (takes over the notch when it's opened).
+    @Published var pendingHatch: Egg?
+    /// Calendar events for today (set by the app; empty in tests).
+    var meetingProvider: () -> [MeetingWindow] = { [] }
+
     init(context: ModelContext, repository: PokemonRepository = PokemonRepository(),
          extras: GameExtrasStore = GameExtrasStore(), defaults: UserDefaults = .standard) {
         self.context = context
@@ -97,6 +119,7 @@ final class GameStore: ObservableObject {
         liveTodayCharacters += count
         keyTick &+= count
         lastKeystrokeAt = Date()
+        noteCompanionInput(count)
         recordActivityForBreaks()
         comboTracker.record(count, at: Date().timeIntervalSinceReferenceDate)
     }
@@ -114,6 +137,8 @@ final class GameStore: ObservableObject {
         }
         handleAward(outcome)
         applyRaidDamage(chars: count, commits: 0)
+        nurseryTick(characters: count)
+        fillMegaGauge(characters: count)
         liveTodayCharacters = todayActivitySnapshot()?.characterCount ?? liveTodayCharacters
     }
 
@@ -150,6 +175,8 @@ final class GameStore: ObservableObject {
     func awardCommitXP(metadata: String? = nil) {
         handleAward(xp.awardCommit(metadata: metadata))
         applyRaidDamage(chars: 0, commits: 1)
+        fillMegaGauge(commits: 1)
+        celebrateCommit()
     }
 
     /// Awards a generic bonus and checks for a resulting evolution.
@@ -159,6 +186,10 @@ final class GameStore: ObservableObject {
 
     private func handleAward(_ outcome: XPAwardOutcome) {
         if outcome.xpApplied > 0 { xpPulse &+= 1 }
+        if outcome.didLevelUp {
+            bondForLevelUp(levels: outcome.levelsGained)
+            playPartnerCry(volume: 0.3)
+        }
         autoClaimQuests()
         updateExpeditionProgress()
         objectWillChange.send()
@@ -193,14 +224,51 @@ final class GameStore: ObservableObject {
 
     func refreshEncounter() {
         currentEncounter = pendingEncounters().first
+        if let encounter = currentEncounter { markSeen(encounter.speciesID) }
+    }
+
+    /// Night, events, Mega types and (for commit encounters) your repo's language.
+    func encounterContext(forCommits: Bool, now: Date = Date()) -> EncounterContext {
+        var ctx = EncounterContext(timeOfDay: TimeOfDay.at(now), events: SeasonalEvents.active(on: now))
+        if let form = activeMegaForm(now: now) { ctx.megaTypes = form.types }
+        if forCommits, let language = habitatLanguage() {
+            ctx.habitatTypes = LanguageHabitat.types(for: language)
+            ctx.habitatLabel = language
+        }
+        return ctx
+    }
+
+    func encounterNote(for encounter: PendingEncounter) -> String? {
+        extras.state.encounterNotes[encounter.uuid.uuidString]
+    }
+
+    /// The Partner screen's line for an active seasonal event (nil if none).
+    func eventStatusLine(now: Date = Date()) -> CompanionStatus? {
+        guard let event = SeasonalEvents.active(on: now).first else { return nil }
+        if event.id.hasPrefix("community"), let featured = event.featuredSpecies.first {
+            let name = SeasonalEvents.communityDayNames[featured] ?? "A special Pokémon"
+            return CompanionStatus(icon: event.icon, title: "It's Community Day! \(name) is appearing everywhere today — and shinies are far more common.")
+        }
+        return CompanionStatus(icon: event.icon, title: event.detail)
+    }
+
+    /// Registers a species as SEEN in the Pokédex.
+    func markSeen(_ speciesID: Int) {
+        guard speciesID > 0, !extras.state.seenSpecies.contains(speciesID) else { return }
+        extras.update { $0.seenSpecies.insert(speciesID) }
     }
 
     /// Generates encounters for any productivity milestones just crossed.
     func processEncounters() async {
+        encounters.noteSink = { [weak self] id, note in
+            self?.extras.update { $0.encounterNotes[id.uuidString] = note }
+        }
         await encounters.processMilestones(progress: xp.playerProgress(),
                                            settings: xp.gameSettings(),
                                            teamBonus: xp.teamBonus(),
-                                           context: context)
+                                           context: context,
+                                           flavor: encounterContext(forCommits: false),
+                                           commitFlavor: encounterContext(forCommits: true))
         refreshEncounter()
     }
 
@@ -238,8 +306,12 @@ final class GameStore: ObservableObject {
         save()
         extras.update { state in
             state.caughtSpecies.insert(mon.speciesID)
+            state.seenSpecies.insert(mon.speciesID)
             state.catchesToday += 1
+            state.bond.affection[mon.uuid] = BondRules.caughtAffection
+            state.log { $0.catches += 1 }
         }
+        playCry(pokemonID: mon.pokemonID, volume: 0.35)
         autoClaimQuests()
         currentEncounter = nil
         refresh()
@@ -356,9 +428,16 @@ final class GameStore: ObservableObject {
 
     /// Refreshes `pendingEvolution` from the active companion's eligibility.
     func checkEvolution() async {
-        guard let mon = activePokemon() else { pendingEvolution = nil; return }
-        let eligible = await evolution.eligibleCandidates(for: mon)
+        guard let mon = activePokemon() else { pendingEvolution = nil; evolutionChoices = []; return }
+        let eligible = await evolution.eligibleCandidates(for: mon, affection: affection(of: mon))
+        evolutionChoices = eligible
         pendingEvolution = eligible.first
+    }
+
+    /// Picks which branch to evolve into (Eevee & co.).
+    func chooseEvolution(_ candidate: EvolutionCandidate) {
+        guard evolutionChoices.contains(candidate) else { return }
+        pendingEvolution = candidate
     }
 
     /// Confirms the pending evolution (user tapped "Evolve").
@@ -368,13 +447,17 @@ final class GameStore: ObservableObject {
         defer { isBusy = false }
         await evolution.evolve(mon, to: candidate, in: context)
         registerInDex(mon.speciesID)
+        markSeen(mon.speciesID)
         pendingEvolution = nil
+        evolutionChoices = []
+        playCry(pokemonID: mon.pokemonID, volume: 0.4)
         refresh()
     }
 
     /// Dismisses the pending evolution (user tapped "Later"). Can re-appear later.
     func dismissEvolution() {
         pendingEvolution = nil
+        evolutionChoices = []
     }
 
     // MARK: - Queries

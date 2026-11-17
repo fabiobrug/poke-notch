@@ -80,6 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // they don't run in the background for a feature that can't be seen.
         keyboardController.startIfEnabled()
         github.start()
+        let calendarService = calendar
+        gameStore.meetingProvider = { [weak calendarService] in
+            guard let calendarService else { return [] }
+            return calendarService.events(on: Date()).map { event in
+                let calendarTitle = event.calendarTitle.lowercased()
+                return MeetingWindow(start: event.startDate, end: event.endDate, isAllDay: event.isAllDay,
+                                     isHoliday: CalendarService.holidayKeywords.contains { calendarTitle.contains($0) })
+            }
+        }
         didStartServices = true
     }
 

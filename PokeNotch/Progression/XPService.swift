@@ -26,6 +26,8 @@ final class XPService {
     var keyboardPerkMultiplier: () -> Double = { 1 }
     /// Extra commit-only multiplier (gym badges). Defaults to 1.
     var commitPerkMultiplier: () -> Double = { 1 }
+    /// Extra days that count as active for the streak (meeting-heavy days). Empty by default.
+    var extraActiveDays: () -> Set<Date> = { [] }
 
     init(context: ModelContext, levels: LevelService = LevelService()) {
         self.context = context
@@ -230,6 +232,7 @@ final class XPService {
     func streakDays(now: Date = Date()) -> Int {
         let days = (try? context.fetch(FetchDescriptor<DailyActivity>()))?.map(\.date) ?? []
         var set = Set(days)
+        set.formUnion(extraActiveDays())
         set.insert(Calendar.current.startOfDay(for: now))
         return ProductivityStreak.streak(activeDays: set, today: now)
     }

@@ -22,6 +22,10 @@ extension GameStore {
         if !owned.isSubset(of: extras.state.caughtSpecies) {
             extras.update { $0.caughtSpecies.formUnion(owned) }
         }
+        // Everything caught was obviously seen too.
+        if !extras.state.caughtSpecies.isSubset(of: extras.state.seenSpecies) {
+            extras.update { $0.seenSpecies.formUnion($0.caughtSpecies) }
+        }
         xp.perkMultiplier = { [weak self] in self?.perkXPMultiplier() ?? 1 }
         xp.keyboardPerkMultiplier = { [weak self] in
             guard let self else { return 1 }
@@ -31,7 +35,11 @@ extension GameStore {
             guard let self else { return 1 }
             return 1 + GymCatalog.badgeBonus(.commit, badges: self.extras.state.badges)
         }
+        xp.extraActiveDays = { [weak self] in self?.meetingStreakDays() ?? [] }
         setUpBattles()
+        setUpMega()
+        checkDexRewards()
+        checkHatch()
         perksTick()
         autoClaimQuests()
     }
@@ -41,18 +49,26 @@ extension GameStore {
         refillBattleEnergy()
         checkRaidTimeout()
         autoClaimQuests()
+        bondTick(now: now)
+        meetingTick(now: now)
+        megaTick(now: now)
+        streakEggCheck(now: now)
     }
 
     /// Combined account-wide XP multiplier from perks (Pokédex + rested).
     func perkXPMultiplier(now: Date = Date()) -> Double {
-        1 + dexBonus() + (isRested(now: now) ? BreakTracker.restedBonus : 0)
+        1 + dexBonus() + (isRested(now: now) ? BreakTracker.restedBonus : 0) + megaXPBonus(now: now)
     }
 
     // MARK: - Pokédex
 
     func registerInDex(_ speciesID: Int) {
         guard !extras.state.caughtSpecies.contains(speciesID) else { return }
-        extras.update { $0.caughtSpecies.insert(speciesID) }
+        extras.update {
+            $0.caughtSpecies.insert(speciesID)
+            $0.seenSpecies.insert(speciesID)
+        }
+        checkDexRewards()
         objectWillChange.send()
     }
 
@@ -133,6 +149,7 @@ extension GameStore {
             state.fedToday += 1
         }
         xp.grant(xp: needed, to: mon)
+        addAffection(BondRules.candyGain, to: mon)
         autoClaimQuests()
         objectWillChange.send()
         if mon.isActive {

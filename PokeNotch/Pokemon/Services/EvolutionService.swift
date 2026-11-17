@@ -18,6 +18,21 @@ nonisolated struct EvolutionCandidate: Sendable, Equatable, Identifiable {
     let requiredLevel: Int
     let originalTrigger: String?
     let wasConverted: Bool
+    var minAffection: Int? = nil
+    var timeOfDay: String? = nil
+
+    var rule: EvolutionRuleResolver.ResolvedRule {
+        EvolutionRuleResolver.ResolvedRule(requiredLevel: requiredLevel, originalTrigger: originalTrigger,
+                                           wasConverted: wasConverted, minAffection: minAffection, timeOfDay: timeOfDay)
+    }
+
+    /// Short "how" line for the prompt ("Friendship · Night").
+    var requirementLabel: String? {
+        var parts: [String] = []
+        if minAffection != nil { parts.append("Friendship") }
+        if let timeOfDay, !timeOfDay.isEmpty { parts.append(timeOfDay.capitalized) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 @MainActor
@@ -45,16 +60,22 @@ final class EvolutionService {
                 toSpeciesName: option.toSpeciesName,
                 requiredLevel: rule.requiredLevel,
                 originalTrigger: rule.originalTrigger,
-                wasConverted: rule.wasConverted
+                wasConverted: rule.wasConverted,
+                minAffection: rule.minAffection,
+                timeOfDay: rule.timeOfDay
             )
         }
         .filter { $0.toSpeciesID > 0 }
     }
 
-    /// Candidates the Pokémon currently qualifies for (level high enough).
-    func eligibleCandidates(for pokemon: OwnedPokemon) async -> [EvolutionCandidate] {
+    /// Candidates the Pokémon currently qualifies for (level, friendship, time of day).
+    func eligibleCandidates(for pokemon: OwnedPokemon, affection: Int = BondRules.maxAffection,
+                            now: Date = Date()) async -> [EvolutionCandidate] {
         let all = await candidates(speciesID: pokemon.speciesID)
-        return all.filter { pokemon.level >= $0.requiredLevel }
+        let time = TimeOfDay.at(now)
+        return all.filter {
+            EvolutionRuleResolver.qualifies($0.rule, level: pokemon.level, affection: affection, timeOfDay: time)
+        }
     }
 
     /// Performs the evolution into `candidate`: resolves the new form, caches its

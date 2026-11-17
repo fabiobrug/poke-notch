@@ -92,6 +92,13 @@ struct GitHubSettingsView: View {
                 stat("Commits today", "\(github.commitsToday)")
                 stat("XP from commits", "\(github.xpFromCommitsToday)")
             }
+            HStack(spacing: 28) {
+                stat("PRs merged", "\(github.activityTotals.prs)")
+                stat("Reviews", "\(github.activityTotals.reviews)")
+                stat("Issues closed", "\(github.activityTotals.issues)")
+            }
+            Text("Merged PRs give big XP and charge the Mega Gauge, reviews train your whole team, closed issues give bonus XP. Wild Pokémon from commits match your repo's language (Rust → Steel, Swift → Flying…).")
+                .font(.caption2).foregroundStyle(.secondary)
 
             HStack(spacing: 10) {
                 Button {

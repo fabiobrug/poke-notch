@@ -12,6 +12,13 @@
 import Foundation
 
 enum AppRuntime {
+    /// True inside the unit-test host (no network side effects like cries).
+    nonisolated static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+    }
+
     static var isXcodePreview: Bool {
         let environment = ProcessInfo.processInfo.environment
 

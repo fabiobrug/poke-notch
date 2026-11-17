@@ -43,6 +43,8 @@ final class BattleSession: ObservableObject, Identifiable {
     @Published private(set) var hitColor: Color = .white
     @Published private(set) var burstTicks: [BattleSide: Int] = [.player: 0, .opponent: 0]
     @Published private(set) var burstSpecial = false
+    /// Bumps on the side that Mega Evolves (drives the rainbow burst).
+    @Published private(set) var megaTicks: [BattleSide: Int] = [.player: 0, .opponent: 0]
     @Published private(set) var floatText: FloatText?
     @Published private(set) var fainting: BattleSide?
     @Published private(set) var message = ""
@@ -65,7 +67,7 @@ final class BattleSession: ObservableObject, Identifiable {
     private let intro: [String]
 
     /// League battle (Elite Four / Champion)? Drives the special arena look.
-    var isLeague: Bool { gym.title != "Gym Leader" }
+    var isLeague: Bool { gym.title != "Gym Leader" && !gym.isTower }
     var isChampion: Bool { gym.title == "Champion" }
 
     init(gym: Gym, player: [Combatant], opponent: [Combatant], seed: UInt64,
@@ -221,6 +223,16 @@ final class BattleSession: ObservableObject, Identifiable {
             let name = engine.team(side)[index].name
             message = side == .player ? "Go, \(name)!" : "\(gym.leader) sent out \(name)!"
             await pause(800)
+
+        case let .megaEvolve(side, _, from, into):
+            message = side == .player
+                ? "\(from) is reacting to your Mega Ring!"
+                : "\(gym.leader)'s \(from) is reacting to the Key Stone!"
+            await pause(1100)
+            withAnimation(.easeOut(duration: 0.6)) { megaTicks[side, default: 0] &+= 1 }
+            await pause(500)
+            message = "\(from) has Mega Evolved into \(into)!"
+            await pause(1200)
 
         case .victory:
             break

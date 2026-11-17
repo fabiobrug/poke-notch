@@ -23,18 +23,66 @@ struct CollapsedCompanionView: View {
     var bounceTick: Int = 0
     /// Non-nil when something is waiting (encounter/evolution): shows a pulsing halo.
     var pendingGlow: Color? = nil
+    /// What the partner is doing (runs, naps, sleeps, hops…).
+    var activity: CompanionActivity = .idle
+    /// Bumped for a one-shot hop (commit, waking up).
+    var hopTick: Int = 0
+
+    private var bobAmplitude: CGFloat {
+        switch activity {
+        case .running: 1.6
+        case .napping, .sleeping: 0.5
+        default: 1
+        }
+    }
+
+    private var bobPeriod: Double {
+        switch activity {
+        case .running: 0.3
+        case .napping, .sleeping: 3.6
+        default: 2.2
+        }
+    }
+
+    /// Restart the bob when its rhythm changes.
+    private var rhythmKey: String {
+        switch activity {
+        case .running: "run"
+        case .napping, .sleeping: "rest"
+        case .busy: "still"
+        default: "idle"
+        }
+    }
 
     var body: some View {
         SpriteImage(path: spritePath, size: spriteSize, trimmed: true)
+            .saturation(activity.isResting ? 0.6 : 1)
+            .brightness(activity == .sleeping ? -0.14 : (activity == .busy ? -0.06 : 0))
+            .scaleEffect(x: 1, y: activity.isResting ? 0.95 : 1, anchor: .bottom)
+            .rotationEffect(.degrees(activity == .running ? -7 : 0), anchor: .bottom)
+            .animation(.easeInOut(duration: 0.4), value: activity)
             // Bottom-anchored idle + tap so the sprite never dips below the notch.
-            .pokemonIdle(amplitude: 1, enabled: animationsEnabled)
+            .pokemonIdle(amplitude: bobAmplitude, period: bobPeriod,
+                         enabled: animationsEnabled && activity != .busy)
+            .id(rhythmKey)
             .pokemonBounce(on: bounceTick, scale: 1.1, anchor: .bottom)
+            .pokemonHop(on: hopTick, height: 5)
             .shadow(color: .black.opacity(0.3), radius: 1.5, y: 0.5)
+            .overlay(alignment: .topTrailing) { moodMark.allowsHitTesting(false) }
+            .overlay(alignment: .leading) {
+                if activity == .running {
+                    Image(systemName: "wind")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .offset(x: -9, y: 2)
+                        .allowsHitTesting(false)
+                }
+            }
             // Glow behind the sprite (a pending encounter/evolution) — a background so
             // it never changes the sprite's position.
             .background {
                 if let pendingGlow {
-                    LoopingPhase(period: 1.8, active: animationsEnabled) { p in
+                    LoopingPhase(period: 1.8, active: animationsEnabled && activity != .busy) { p in
                         Circle()
                             .fill(RadialGradient(colors: [pendingGlow.opacity(0.25 + 0.55 * p), .clear],
                                                  center: .center, startRadius: 1, endRadius: spriteSize * 0.8))
@@ -50,6 +98,42 @@ struct CollapsedCompanionView: View {
             .padding(.bottom, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel(accessibilityText)
+    }
+
+    @ViewBuilder private var moodMark: some View {
+        switch activity {
+        case .napping, .sleeping:
+            LoopingPhase(period: 2.6, curve: .linear, active: animationsEnabled) { p in
+                Image(systemName: "zzz")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.15 + 0.7 * (1 - p)))
+                    .offset(x: 5 + 2 * p, y: -1 - 4 * p)
+            }
+        case .waking:
+            Image(systemName: "exclamationmark")
+                .font(.system(size: 8, weight: .black))
+                .foregroundStyle(Color(hex: 0xFACC15))
+                .offset(x: 4, y: -2)
+        case .busy:
+            Image(systemName: "ellipsis")
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(.white.opacity(0.5))
+                .offset(x: 4, y: 0)
+        default:
+            EmptyView()
+        }
+    }
+
+    private var accessibilityText: String {
+        switch activity {
+        case .sleeping: "Your partner is asleep"
+        case .napping: "Your partner is napping"
+        case .running: "Your partner is running"
+        case .busy: "Your partner is waiting quietly"
+        default: "Your partner"
+        }
     }
 }
 
@@ -81,17 +165,20 @@ struct MusicCompanionView: View {
     var bounceTick: Int = 0
     var animationsEnabled: Bool = true
 
-    @State private var noteFloat = false
-
     var body: some View {
         ZStack {
             if isPlaying && animationsEnabled {
-                Image(systemName: "music.note")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .offset(x: 20, y: noteFloat ? -26 : -18).opacity(noteFloat ? 0.2 : 0.8)
-                Image(systemName: "music.note")
-                    .font(.system(size: 8)).foregroundStyle(.secondary)
-                    .offset(x: -18, y: noteFloat ? -20 : -12).opacity(noteFloat ? 0.7 : 0.2)
+                LoopingPhase(period: 2.2) { p in
+                    ZStack {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .offset(x: 20, y: -18 - 8 * p).opacity(0.8 - 0.6 * p)
+                        Image(systemName: "music.note")
+                            .font(.system(size: 8)).foregroundStyle(.secondary)
+                            .offset(x: -18, y: -12 - 8 * p).opacity(0.2 + 0.5 * p)
+                    }
+                }
+                .allowsHitTesting(false)
             }
             SpriteImage(path: pokemon?.spriteLocalPath, size: spriteSize)
                 .pokemonIdle(
@@ -103,17 +190,6 @@ struct MusicCompanionView: View {
                 .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .onAppear {
-            guard isPlaying, animationsEnabled else { return }
-            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { noteFloat = true }
-        }
-        .onChange(of: isPlaying) { _, playing in
-            if playing && animationsEnabled {
-                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { noteFloat = true }
-            } else {
-                noteFloat = false
-            }
-        }
     }
 }
 
@@ -229,6 +305,25 @@ struct PokemonExpandedView: View {
     var championRegions: [String] = []
     var levels: LevelService = LevelService()
     var animationsEnabled: Bool = true
+    /// Friendship 0…255 (nil hides the hearts).
+    var affection: Int? = nil
+    var activity: CompanionActivity = .idle
+    var timeOfDay: TimeOfDay = .day
+    var petTick: Int = 0
+    var hopTick: Int = 0
+    var onPet: () -> Void = {}
+    /// Extra content under the portrait (Mega Evolution controls).
+    var accessory: AnyView? = nil
+    /// The partner's Mega form during a Mega Surge.
+    var megaForm: MegaForm? = nil
+    var megaFlashTick: Int = 0
+
+    private var shownName: String { megaForm?.displayName ?? pokemon?.displayName ?? "—" }
+    private var shownTypes: [String] { megaForm?.types ?? pokemon?.types ?? [] }
+    private var shownSprite: String? {
+        guard let megaForm else { return pokemon?.spriteLocalPath }
+        return (pokemon?.isShiny == true ? megaForm.shinySpritePath : nil) ?? megaForm.spritePath ?? pokemon?.spriteLocalPath
+    }
 
     private var tint: Color { pokemon?.typeColor ?? PokeColors.primary }
 
@@ -254,7 +349,7 @@ struct PokemonExpandedView: View {
         VStack(spacing: 2) {
             HStack(spacing: 4) {
                 PokeballView(size: 11)
-                Text(pokemon?.displayName ?? "—")
+                Text(shownName)
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if let pokemon, pokemon.isShiny {
@@ -267,9 +362,31 @@ struct PokemonExpandedView: View {
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(Color.black.opacity(0.4)))
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
-            PokemonStage(path: pokemon?.spriteLocalPath, types: pokemon?.types ?? [], size: 80,
-                         idle: animationsEnabled)
+            PokemonStage(path: shownSprite, types: shownTypes, size: 80,
+                         idle: animationsEnabled && !activity.isResting)
+                .overlay { MegaBurst(tick: megaFlashTick, size: 80).allowsHitTesting(false) }
+                .saturation(activity.isResting ? 0.7 : 1)
                 .pokemonBounce(on: bounceTick, anchor: .bottom)
+                .pokemonHop(on: hopTick, height: 9)
+                .overlay(alignment: .top) { HeartBurst(tick: petTick).allowsHitTesting(false) }
+                .overlay(alignment: .topTrailing) {
+                    if activity.isResting {
+                        Image(systemName: "zzz")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .offset(x: -14, y: 10)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onPet)
+                .help("Pet \(pokemon?.displayName ?? "your partner")")
+                .accessibilityLabel("\(pokemon?.displayName ?? "Partner"), level \(pokemon?.level ?? 1). Pet it")
+                .accessibilityAddTraits(.isButton)
+            if let affection {
+                FriendshipHearts(affection: affection, timeOfDay: timeOfDay)
+            }
+            if let accessory { accessory }
         }
         .frame(width: 128)
     }
@@ -285,7 +402,7 @@ struct PokemonExpandedView: View {
                     .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
             }
             SummaryRow(label: "Type") {
-                HStack(spacing: 3) { ForEach(pokemon?.types ?? [], id: \.self) { TypeChip(type: $0) } }
+                HStack(spacing: 3) { ForEach(shownTypes, id: \.self) { TypeChip(type: $0) } }
             }
             SummaryRow(label: "Level") {
                 HStack(spacing: 6) {
@@ -392,5 +509,53 @@ struct ChampionRibbon: View {
             .font(.system(size: size, weight: .bold))
             .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xD97706)], startPoint: .top, endPoint: .bottom))
             .help("Champion Ribbon — Hall of Fame: \(Array(Set(regions)).sorted().joined(separator: ", "))")
+    }
+}
+
+
+/// Five small hearts: the partner's friendship (affection / 51), plus the time of day.
+struct FriendshipHearts: View {
+    let affection: Int
+    var timeOfDay: TimeOfDay = .day
+
+    var body: some View {
+        let hearts = BondRules.hearts(affection)
+        HStack(spacing: 2) {
+            ForEach(0..<5, id: \.self) { i in
+                Image(systemName: i < hearts ? "heart.fill" : "heart")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(i < hearts ? Color(hex: 0xF0A3C4).opacity(0.9) : Color.white.opacity(0.25))
+            }
+            Image(systemName: timeOfDay.symbol)
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(.white.opacity(0.45))
+                .padding(.leading, 3)
+        }
+        .help("Friendship \(affection)/\(BondRules.maxAffection) — \(BondRules.label(affection)) · \(timeOfDay.label)")
+        .accessibilityElement()
+        .accessibilityLabel("Friendship \(hearts) of 5 hearts. \(BondRules.label(affection))")
+    }
+}
+
+/// Little hearts floating up when you pet your partner.
+struct HeartBurst: View {
+    let tick: Int
+    @State private var progress: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<3, id: \.self) { i in
+                Image(systemName: "heart.fill")
+                    .font(.system(size: i == 1 ? 11 : 8, weight: .bold))
+                    .foregroundStyle(Color(hex: 0xF0A3C4))
+                    .offset(x: CGFloat(i - 1) * 14, y: -progress * (22 + CGFloat(i % 2) * 8))
+                    .opacity(Double(1 - progress))
+            }
+        }
+        .onChange(of: tick) { _, _ in
+            progress = 0
+            withAnimation(.easeOut(duration: reduceMotion ? 0.3 : 0.9)) { progress = 1 }
+        }
     }
 }

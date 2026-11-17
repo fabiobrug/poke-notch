@@ -87,6 +87,67 @@ nonisolated struct GitHubCommitSearch: Codable, Sendable {
 
 /// A commit PokeNotch may award XP for. Committed date is approximated by the
 /// event time (the events feed doesn't carry per-commit timestamps).
+/// `search/issues` results (pull requests and issues).
+nonisolated struct GitHubIssueSearch: Codable, Sendable {
+    let totalCount: Int
+    let items: [Item]
+
+    enum CodingKeys: String, CodingKey {
+        case totalCount = "total_count"
+        case items
+    }
+
+    nonisolated struct Item: Codable, Sendable {
+        let id: Int
+        let number: Int
+        let title: String
+        let repositoryURL: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, number, title
+            case repositoryURL = "repository_url"
+        }
+
+        /// "owner/repo" from ".../repos/owner/repo".
+        var repository: String? {
+            guard let url = repositoryURL, let range = url.range(of: "/repos/") else { return nil }
+            return String(url[range.upperBound...])
+        }
+    }
+}
+
+nonisolated struct GitHubRepository: Codable, Sendable {
+    let fullName: String
+    let language: String?
+
+    enum CodingKeys: String, CodingKey {
+        case language
+        case fullName = "full_name"
+    }
+}
+
+/// The kinds of GitHub work PokeNotch rewards beyond commits.
+nonisolated enum GitHubActivityKind: String, Sendable, CaseIterable {
+    case pullRequestMerged = "pr"
+    case review = "review"
+    case issueClosed = "issue"
+
+    func key(itemID: Int) -> String { "\(rawValue):\(itemID)" }
+
+    /// GitHub search query for this kind since `sinceDay` (YYYY-MM-DD).
+    func queries(username: String, sinceDay: String) -> [String] {
+        switch self {
+        case .pullRequestMerged:
+            ["type:pr author:\(username) is:merged merged:>=\(sinceDay)"]
+        case .review:
+            ["type:pr reviewed-by:\(username) -author:\(username) updated:>=\(sinceDay)"]
+        case .issueClosed:
+            ["type:issue is:closed assignee:\(username) closed:>=\(sinceDay)",
+             "type:issue is:closed author:\(username) closed:>=\(sinceDay)"]
+        }
+    }
+}
+
 nonisolated struct GitHubCommit: Sendable, Equatable {
     let sha: String
     let repository: String

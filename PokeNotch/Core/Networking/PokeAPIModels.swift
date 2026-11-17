@@ -138,6 +138,19 @@ nonisolated struct PokemonBattleDTO: Codable, Sendable {
     }
 }
 
+/// Slug + cry URLs of `/pokemon/{id}/` (own cache key).
+nonisolated struct PokemonCriesDTO: Codable, Sendable {
+    let id: Int
+    let name: String
+    let species: NamedAPIResource
+    let cries: Cries?
+
+    nonisolated struct Cries: Codable, Sendable {
+        let latest: String?
+        let legacy: String?
+    }
+}
+
 // MARK: - /pokemon-species/{id-or-name}/
 
 nonisolated struct PokemonSpeciesDTO: Codable, Sendable {
@@ -188,6 +201,119 @@ nonisolated struct PokemonSpeciesDTO: Codable, Sendable {
     ]
 }
 
+/// The extra species facts newer features need (Day Care, Pokédex entries, Mega
+/// forms). Own cache key so the older `PokemonSpeciesDTO` cache stays valid.
+nonisolated struct PokemonSpeciesDetailsDTO: Codable, Sendable {
+    let id: Int
+    let name: String
+    let isLegendary: Bool
+    let isMythical: Bool
+    let isBaby: Bool
+    let baseHappiness: Int?
+    let hatchCounter: Int?
+    let eggGroups: [NamedAPIResource]
+    let genera: [Genus]
+    let flavorTextEntries: [FlavorText]
+    let varieties: [Variety]
+    let evolutionChain: PokemonSpeciesDTO.EvolutionChainRef?
+    let names: [PokemonSpeciesDTO.Name]
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, genera, varieties, names
+        case isLegendary = "is_legendary"
+        case isMythical = "is_mythical"
+        case isBaby = "is_baby"
+        case baseHappiness = "base_happiness"
+        case hatchCounter = "hatch_counter"
+        case eggGroups = "egg_groups"
+        case flavorTextEntries = "flavor_text_entries"
+        case evolutionChain = "evolution_chain"
+    }
+
+    nonisolated struct Genus: Codable, Sendable {
+        let genus: String
+        let language: NamedAPIResource
+    }
+
+    nonisolated struct FlavorText: Codable, Sendable {
+        let flavorText: String
+        let language: NamedAPIResource
+        let version: NamedAPIResource?
+
+        enum CodingKeys: String, CodingKey {
+            case language, version
+            case flavorText = "flavor_text"
+        }
+    }
+
+    nonisolated struct Variety: Codable, Sendable {
+        let isDefault: Bool
+        let pokemon: NamedAPIResource
+
+        enum CodingKeys: String, CodingKey {
+            case pokemon
+            case isDefault = "is_default"
+        }
+    }
+
+    func localizedName(language code: String = "en") -> String {
+        names.first { $0.language.name == code }?.name ?? name.capitalized
+    }
+
+    /// "Seed Pokémon".
+    var genus: String? { genera.first { $0.language.name == "en" }?.genus }
+
+    /// The newest English Pokédex entry, cleaned of the games' line breaks.
+    var latestFlavorText: String? {
+        guard let entry = flavorTextEntries.last(where: { $0.language.name == "en" }) else { return nil }
+        return entry.flavorText
+            .replacingOccurrences(of: "\u{0C}", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\u{AD} ", with: "")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Mega / Primal varieties ("charizard-mega-x", "kyogre-primal").
+    var megaVarieties: [NamedAPIResource] {
+        varieties.map(\.pokemon).filter { $0.name.contains("-mega") || $0.name.hasSuffix("-primal") }
+    }
+
+    var eggGroupNames: [String] { eggGroups.map(\.name) }
+}
+
+/// `/type/{name}/` — every Pokémon of a type (encounter flavour: night, events,
+/// language habitats).
+nonisolated struct PokemonTypeDTO: Codable, Sendable {
+    let name: String
+    let pokemon: [Entry]
+
+    nonisolated struct Entry: Codable, Sendable {
+        let pokemon: NamedAPIResource
+    }
+
+    /// Default-form species ids (alt forms are ≥ 10000 and excluded).
+    var speciesIDs: [Int] { pokemon.compactMap(\.pokemon.id).filter { $0 < 10_000 } }
+}
+
+/// `/item-category/{name}/` — used to list every Mega Stone.
+nonisolated struct ItemCategoryDTO: Codable, Sendable {
+    let name: String
+    let items: [NamedAPIResource]
+}
+
+/// Types, stats and sprites of `/pokemon/{name}/` for a Mega form (own cache key).
+nonisolated struct PokemonFormDataDTO: Codable, Sendable {
+    let id: Int
+    let name: String
+    let types: [PokemonDTO.TypeSlot]
+    let stats: [PokemonStatsDTO.StatSlot]
+    let sprites: PokemonDTO.Sprites
+
+    var typeNames: [String] { types.sorted { $0.slot < $1.slot }.map { $0.type.name } }
+    func stat(_ name: String) -> Int { stats.first { $0.stat.name == name }?.baseStat ?? 80 }
+}
+
 // MARK: - /evolution-chain/{id}/
 
 nonisolated struct EvolutionChainDTO: Codable, Sendable {
@@ -219,11 +345,15 @@ nonisolated struct EvolutionChainDTO: Codable, Sendable {
         let timeOfDay: String?
         let knownMove: NamedAPIResource?
         let gender: Int?
+        let minAffection: Int?
+        let knownMoveType: NamedAPIResource?
 
         enum CodingKeys: String, CodingKey {
             case trigger, item, gender
             case minLevel = "min_level"
             case minHappiness = "min_happiness"
+            case minAffection = "min_affection"
+            case knownMoveType = "known_move_type"
             case heldItem = "held_item"
             case timeOfDay = "time_of_day"
             case knownMove = "known_move"

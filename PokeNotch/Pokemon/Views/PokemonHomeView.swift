@@ -11,7 +11,7 @@ import SwiftUI
 struct PokemonHomeView: View {
     @EnvironmentObject var game: GameStore
 
-    enum Tab: Hashable { case companion, team, battle, box }
+    enum Tab: Hashable { case companion, team, battle, box, dex }
     @State private var tab: Tab = .companion
 
     var body: some View {
@@ -32,24 +32,39 @@ struct PokemonHomeView: View {
             Group {
                 switch tab {
                 case .companion:
-                    PokemonExpandedView(
-                        pokemon: game.activePokemon(),
-                        commitsToday: game.todayActivitySnapshot()?.commitCount ?? 0,
-                        charactersToday: game.liveTodayCharacters,
-                        bounceTick: game.keyTick,
-                        status: companionStatus,
-                        candy: game.candy,
-                        feedCost: game.activePokemon().map(game.feedCost) ?? 1,
-                        canFeed: game.activePokemon().map(game.canFeed) ?? false,
-                        onFeed: { if let mon = game.activePokemon() { game.feedCandy(mon) } },
-                        championRegions: game.activePokemon().map(game.championRegions(of:)) ?? []
-                    )
+                    // Ticks once a second so moods (napping, running…) update live.
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        let partner = game.activePokemon()
+                        PokemonExpandedView(
+                            pokemon: partner,
+                            commitsToday: game.todayActivitySnapshot()?.commitCount ?? 0,
+                            charactersToday: game.liveTodayCharacters,
+                            bounceTick: game.keyTick,
+                            status: companionStatus(now: timeline.date),
+                            candy: game.candy,
+                            feedCost: partner.map(game.feedCost) ?? 1,
+                            canFeed: partner.map(game.canFeed) ?? false,
+                            onFeed: { if let mon = game.activePokemon() { game.feedCandy(mon) } },
+                            championRegions: partner.map(game.championRegions(of:)) ?? [],
+                            affection: partner.map(game.affection(of:)),
+                            activity: game.companionActivity(now: timeline.date),
+                            timeOfDay: TimeOfDay.at(timeline.date),
+                            petTick: game.petTick,
+                            hopTick: game.hopTick,
+                            onPet: { game.pet() },
+                            accessory: AnyView(PartnerExtrasView()),
+                            megaForm: game.activeMegaForm(now: timeline.date),
+                            megaFlashTick: game.megaFlashTick
+                        )
+                    }
                 case .team:
                     TeamView()
                 case .battle:
                     BattleTabView()
                 case .box:
                     BoxView()
+                case .dex:
+                    PokedexView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -60,7 +75,7 @@ struct PokemonHomeView: View {
 
     /// The companion card's footer: the most useful thing to know right now.
     /// What the text box says on the home screen, in the games' voice.
-    private var companionStatus: CompanionStatus {
+    private func companionStatus(now: Date) -> CompanionStatus {
         let name = game.activePokemon()?.displayName ?? "Your Pokémon"
         if let raid = game.raid {
             switch raid.status {
@@ -76,6 +91,10 @@ struct PokemonHomeView: View {
             case .lost: break
             }
         }
+        if let mega = game.megaStatusLine(now: now) { return mega }
+        if let hatch = game.eggStatusLine() { return hatch }
+        if let mood = game.moodLine(now: now) { return mood }
+        if let event = game.eventStatusLine(now: now) { return event }
         if game.needsBreak() {
             return CompanionStatus(icon: "cup.and.saucer.fill",
                                    title: "\(name) looks tired after \(game.minutesWorkedInBlock()) minutes… Take a 5-minute break and come back Rested!")
@@ -108,10 +127,11 @@ private struct PokeMenuBar: View {
         (.team, "Party", "person.3.fill"),
         (.battle, "Battle", "bolt.fill"),
         (.box, "PC Box", "shippingbox.fill"),
+        (.dex, "Pokédex", "book.closed.fill"),
     ]
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             ForEach(items, id: \.0) { item in
                 let selected = tab == item.0
                 Button {

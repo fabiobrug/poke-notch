@@ -75,6 +75,18 @@ actor GitHubClient {
             as: GitHubCommitSearch.self)
     }
 
+    /// Issues / pull requests matching a search query (first page, newest first).
+    func searchIssues(query: String, perPage: Int = 50) async throws -> GitHubIssueSearch {
+        let encodedQ = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        return try await get("/search/issues?q=\(encodedQ)&sort=updated&order=desc&per_page=\(perPage)",
+                             as: GitHubIssueSearch.self)
+    }
+
+    /// A repository's metadata (its primary language drives encounter habitats).
+    func repository(fullName: String) async throws -> GitHubRepository {
+        try await get("/repos/\(fullName)", as: GitHubRepository.self)
+    }
+
     private func get<T: Decodable & Sendable>(_ path: String, as type: T.Type) async throws -> T {
         guard let url = URL(string: path, relativeTo: Self.apiBase) else {
             throw NetworkError.invalidURL(path)

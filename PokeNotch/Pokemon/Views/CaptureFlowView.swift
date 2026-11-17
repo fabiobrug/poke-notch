@@ -38,6 +38,8 @@ struct CaptureFlowView: View {
     var partnerTypes: [String] = []
     /// The Champion's legendary: one Master Ball, guaranteed catch.
     var masterBall = false
+    /// Why it showed up ("Community Day", "Found near your Rust code").
+    var note: String? = nil
 
     static let baseAttempts = 3
 
@@ -196,7 +198,8 @@ struct CaptureFlowView: View {
         switch phase {
         case .ready:
             if masterBall { return "The legendary \(name) appeared before the new Champion! Use your Master Ball!" }
-            let intro = isLegendary ? "The legendary \(name) appeared!" : "A wild \(name) appeared!"
+            let base = isLegendary ? "The legendary \(name) appeared!" : "A wild \(name) appeared!"
+            let intro = note.map { "\(base) (\($0))" } ?? base
             return queuedCount > 1 ? "\(intro) (\(queuedCount - 1) more waiting)" : "\(intro) What will you do?"
         case .throwing: return masterBall ? "You threw the Master Ball!" : "You threw a Poké Ball!"
         case .wobbling: return "…"

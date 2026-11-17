@@ -60,6 +60,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var dayLogs: [String: DayLog] = [:]
     var tower = TowerState()
     var mega = MegaState()
+    /// Why each pending encounter appeared (encounter uuid → line).
+    var encounterNotes: [String: String] = [:]
 
     init() {}
 
@@ -98,6 +100,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         dayLogs = c.value(.dayLogs, or: [:])
         tower = c.value(.tower, or: TowerState())
         mega = c.value(.mega, or: MegaState())
+        encounterNotes = c.value(.encounterNotes, or: [:])
     }
 
     /// Adds to today's activity log.

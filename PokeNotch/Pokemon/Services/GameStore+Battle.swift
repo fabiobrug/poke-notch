@@ -113,9 +113,10 @@ extension GameStore {
     func combatant(for mon: OwnedPokemon) async -> Combatant {
         let base = await baseStats(pokemonID: mon.pokemonID)
         let moves = await moveset(pokemonID: mon.pokemonID, level: mon.level, types: mon.types)
+        let mega = await battleMegaTransform(for: mon, level: mon.level)
         return Combatant(id: mon.uuid.uuidString, name: mon.displayName, types: mon.types, level: mon.level,
                          stats: BattleStats.compute(base: base, level: mon.level, prestige: mon.prestige),
-                         spritePath: mon.spriteLocalPath, moves: moves)
+                         spritePath: mon.spriteLocalPath, moves: moves, mega: mega)
     }
 
     /// Team members at home (not away) — the squad that fights and raids.
@@ -142,6 +143,7 @@ extension GameStore {
         let avgLevel = team.isEmpty ? 0 : team.reduce(0) { $0 + $1.level } / team.count
         return advantage * RaidRules.levelFactor(averageLevel: avgLevel)
             * (1 + GymCatalog.badgeBonus(.raid, badges: extras.state.badges))
+            * megaRaidBoost()
     }
 
     func raidTypeAdvantage() -> Double {
@@ -158,15 +160,22 @@ extension GameStore {
         let now = Date()
         // Ice synergy freezes the boss clock a little (longer raid window).
         let duration = RaidRules.duration * (1 + min(0.9, currentTeamBonus().expeditionSpeedup))
-        let hp = RaidRules.maxHP(stars: stars)
+        let bossName = resolved?.name ?? "#\(speciesID)"
+        // With the Mega Ring, some bosses appear in their Mega form (and drop the stone).
+        let mega = await megaRaidForm(bossSpeciesID: resolved?.speciesID ?? speciesID, name: bossName)
+        let hp = Int(Double(RaidRules.maxHP(stars: stars)) * (mega == nil ? 1 : 1.5))
         extras.update {
-            $0.raid = RaidState(bossSpeciesID: resolved?.speciesID ?? speciesID,
-                                bossName: resolved?.name ?? "#\(speciesID)",
-                                bossTypes: resolved?.types ?? ["normal"],
-                                bossSpritePath: resolved?.spriteLocalPath,
-                                stars: stars, maxHP: hp, hp: hp,
-                                startedAt: now, endsAt: now.addingTimeInterval(duration))
+            var state = RaidState(bossSpeciesID: resolved?.speciesID ?? speciesID,
+                                  bossName: mega?.displayName ?? bossName,
+                                  bossTypes: mega?.types ?? resolved?.types ?? ["normal"],
+                                  bossSpritePath: mega?.spritePath ?? resolved?.spriteLocalPath,
+                                  stars: stars, maxHP: hp, hp: hp,
+                                  startedAt: now, endsAt: now.addingTimeInterval(duration))
+            state.megaForm = mega?.formName
+            $0.raid = state
+            $0.seenSpecies.insert(resolved?.speciesID ?? speciesID)
         }
+        if let mega { announce("It's a Mega Raid! Defeat \(mega.displayName) to earn the \(mega.stoneName).", icon: "circle.hexagongrid.fill") }
         raidHit = nil
         objectWillChange.send()
         Log.pokemon.info("raid started: \(speciesID) \(stars)★")
@@ -211,9 +220,14 @@ extension GameStore {
             captureRate: resolved?.captureRate ?? CaptureService.defaultCaptureRate
         ))
         save()
+        if let formName = state.megaForm,
+           let form = cachedMegaForms(speciesID: state.bossSpeciesID)?.first(where: { $0.formName == formName }) {
+            grantMegaStone(form, reason: "The Mega Raid boss dropped something!")
+        }
         extras.update {
             $0.candy += RaidRules.rewardCandy(stars: state.stars)
             $0.raidsWon += 1
+            $0.log { $0.battlesWon += 1 }
             $0.raid = nil
             $0.raidCatchSpeciesID = resolved?.speciesID ?? state.bossSpeciesID
             $0.raidCatchBalls = state.captureBalls
@@ -287,17 +301,34 @@ extension GameStore {
         let xpEach = won ? (firstWin ? gym.winXP : gym.rematchXP) : gym.lossXP
         let candy = won ? (firstWin ? gym.firstWinCandy : gym.rematchCandy) : 0
         let ids = Set(fighters)
-        for mon in allOwned() where ids.contains(mon.uuid.uuidString) { xp.grant(xp: xpEach, to: mon) }
+        for mon in allOwned() where ids.contains(mon.uuid.uuidString) {
+            xp.grant(xp: xpEach, to: mon)
+            if won { addAffection(BondRules.battleWinGain, to: mon) }
+        }
         extras.update {
             $0.candy += candy
             if won {
                 $0.badges.insert(gym.id)
                 $0.gymWins[gym.id, default: 0] += 1
+                $0.log { $0.battlesWon += 1 }
             }
+            $0.seenSpecies.formUnion(gym.roster)
         }
         objectWillChange.send()
         Task { await checkEvolution() }
-        return Self.outcomeDialog(gym: gym, won: won, firstWin: firstWin, xpEach: xpEach, candy: candy)
+        if won { checkMegaRing() }
+        var outcome = Self.outcomeDialog(gym: gym, won: won, firstWin: firstWin, xpEach: xpEach, candy: candy)
+        // Korrina, guardian of Mega Evolution (Shalour City), entrusts you with Lucarionite.
+        if firstWin, gym.id == "kalos-korrina" {
+            outcome.pages.append("Korrina: You and your Pokémon share a real bond. Take this — Lucarionite!")
+            Task { [weak self] in
+                guard let self else { return }
+                if let form = await self.loadMegaForms(speciesID: 448, name: "Lucario").first(where: { $0.formName == "lucario-mega" }) {
+                    self.grantMegaStone(form, reason: "Korrina gave you a Mega Stone!")
+                }
+            }
+        }
+        return outcome
     }
 
     /// Post-battle dialog in the games' voice.

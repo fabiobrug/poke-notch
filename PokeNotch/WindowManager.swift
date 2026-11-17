@@ -1024,7 +1024,7 @@ final class WindowManager: NSObject {
             }
             // Same priority as FloatingNotchView.branchKey: evolution/encounter cards
             // take over before music.
-            if gameStore.pendingEvolution != nil || gameStore.currentEncounter != nil {
+            if gameStore.pendingEvolution != nil || gameStore.currentEncounter != nil || gameStore.pendingHatch != nil {
                 return CGSize(
                     width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
                     height: FloatingNotchView.pokemonEventHeight

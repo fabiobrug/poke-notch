@@ -109,6 +109,8 @@ nonisolated struct NurseryState: Codable, Sendable, Equatable {
     var charMark: Int?
     var eggs: [Egg] = []
     var hatchedTotal = 0
+    /// Day (DayKey) the last streak Mystery Egg was delivered.
+    var mysteryEggDay = ""
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -119,6 +121,7 @@ nonisolated struct NurseryState: Codable, Sendable, Equatable {
         charMark = c.value(.charMark, or: nil)
         eggs = c.value(.eggs, or: [])
         hatchedTotal = c.value(.hatchedTotal, or: 0)
+        mysteryEggDay = c.value(.mysteryEggDay, or: "")
     }
 }
 

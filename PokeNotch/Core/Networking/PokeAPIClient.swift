@@ -47,6 +47,28 @@ actor PokeAPIClient {
         try await fetch("pokemon/\(id)", cacheKey: "pokemon-battle-v2/\(id)", as: PokemonBattleDTO.self, ttl: PokeAPICache.TTL.pokemon)
     }
 
+    func pokemonCries(id: Int) async throws -> PokemonCriesDTO {
+        try await fetch("pokemon/\(id)", cacheKey: "pokemon-cries/\(id)", as: PokemonCriesDTO.self, ttl: PokeAPICache.TTL.species)
+    }
+
+    func speciesDetails(id: Int) async throws -> PokemonSpeciesDetailsDTO {
+        try await fetch("pokemon-species/\(id)", cacheKey: "species-details/\(id)", as: PokemonSpeciesDetailsDTO.self,
+                        ttl: PokeAPICache.TTL.species)
+    }
+
+    func type(_ name: String) async throws -> PokemonTypeDTO {
+        try await fetch("type/\(normalized(name))", as: PokemonTypeDTO.self, ttl: PokeAPICache.TTL.species)
+    }
+
+    func itemCategory(_ name: String) async throws -> ItemCategoryDTO {
+        try await fetch("item-category/\(normalized(name))", as: ItemCategoryDTO.self, ttl: PokeAPICache.TTL.species)
+    }
+
+    func pokemonFormData(_ name: String) async throws -> PokemonFormDataDTO {
+        try await fetch("pokemon/\(normalized(name))", cacheKey: "pokemon-form-data/\(normalized(name))",
+                        as: PokemonFormDataDTO.self, ttl: PokeAPICache.TTL.species)
+    }
+
     func species(_ idOrName: String) async throws -> PokemonSpeciesDTO {
         try await fetch("pokemon-species/\(normalized(idOrName))", as: PokemonSpeciesDTO.self, ttl: PokeAPICache.TTL.species)
     }
@@ -56,7 +78,9 @@ actor PokeAPIClient {
     }
 
     func evolutionChain(id: Int) async throws -> EvolutionChainDTO {
-        try await fetch("evolution-chain/\(id)", as: EvolutionChainDTO.self, ttl: PokeAPICache.TTL.evolution)
+        // v2 key: entries cached before friendship/time-of-day support lack those fields.
+        try await fetch("evolution-chain/\(id)", cacheKey: "evolution-chain-v2/\(id)", as: EvolutionChainDTO.self,
+                        ttl: PokeAPICache.TTL.evolution)
     }
 
     /// Convenience: resolve a Pokémon's full evolution chain in one call.

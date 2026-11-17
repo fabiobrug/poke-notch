@@ -51,7 +51,34 @@ private struct BounceOnChange<Value: Equatable>: ViewModifier {
     }
 }
 
+/// One-shot hop (a little jump) whenever `trigger` changes — commits, pets, waking.
+private struct HopOnChange<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let trigger: Value
+    var height: CGFloat = 7
+
+    @State private var up = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: up ? -height : 0)
+            .onChange(of: trigger) { _, _ in
+                guard !reduceMotion else { return }
+                withAnimation(.spring(response: 0.18, dampingFraction: 0.55)) { up = true }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(190))
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.5)) { up = false }
+                }
+            }
+    }
+}
+
 extension View {
+    /// One-shot hop whenever `trigger` changes.
+    func pokemonHop<Value: Equatable>(on trigger: Value, height: CGFloat = 7) -> some View {
+        modifier(HopOnChange(trigger: trigger, height: height))
+    }
+
     /// Continuous idle bob. Disable to fully stop the animation (locked screen, inactive).
     func pokemonIdle(amplitude: CGFloat = 2, period: Double = 2.2, enabled: Bool = true) -> some View {
         modifier(IdleBob(amplitude: amplitude, period: period, enabled: enabled))

@@ -128,6 +128,11 @@ final class GitHubService: ObservableObject {
                 game.awardCommitXP(metadata: commit.sha)
             }
             try? game.context.save()
+            if let newest = awardable.max(by: { $0.date < $1.date }) {
+                game.noteCommitRepository(newest.repository)
+            }
+            await syncRepositoryLanguages(Set(commits.map(\.repository)))
+            await syncActivity(sinceDay: sinceDay)
             lastSyncAt = Date()
             lastError = nil
             if !awardable.isEmpty {
@@ -136,6 +141,28 @@ final class GitHubService: ObservableObject {
         } catch {
             lastError = message(for: error)
             Log.github.error("sync failed: \(self.lastError ?? "", privacy: .public)")
+        }
+    }
+
+    /// Merged PRs, reviews and closed issues since the baseline (deduped by item id).
+    private func syncActivity(sinceDay: String) async {
+        for kind in GitHubActivityKind.allCases {
+            var seen = Set<Int>()
+            for query in kind.queries(username: username, sinceDay: sinceDay) {
+                guard let result = try? await client.searchIssues(query: query) else { continue }
+                for item in result.items where seen.insert(item.id).inserted {
+                    game.awardGitHubActivity(kind, itemID: item.id, repository: item.repository)
+                }
+            }
+        }
+    }
+
+    /// Looks up the primary language of repos we haven't seen yet (a few per sync).
+    private func syncRepositoryLanguages(_ repos: Set<String>) async {
+        let unknown = repos.filter { game.extras.state.gitHub.repoLanguages[$0] == nil }.sorted().prefix(6)
+        for repo in unknown {
+            let language = (try? await client.repository(fullName: repo))?.language ?? ""
+            game.extras.update { $0.gitHub.repoLanguages[repo] = language }
         }
     }
 
@@ -157,6 +184,12 @@ final class GitHubService: ObservableObject {
         fmt.locale = Locale(identifier: "en_US_POSIX")
         fmt.dateFormat = "yyyy-MM-dd"
         return fmt.string(from: start)
+    }
+
+    /// Lifetime PRs merged / reviews / issues closed (for the settings UI).
+    var activityTotals: (prs: Int, reviews: Int, issues: Int) {
+        let state = game.extras.state.gitHub
+        return (state.prsMerged, state.reviews, state.issuesClosed)
     }
 
     /// Commits recorded today and their XP (for the settings UI).

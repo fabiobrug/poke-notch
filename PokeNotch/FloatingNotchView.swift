@@ -935,9 +935,22 @@ struct FloatingNotchView: View {
                 candidate: game.pendingEvolution,
                 isBusy: game.isBusy,
                 onEvolve: { Task { await game.confirmEvolution() } },
-                onLater: { game.dismissEvolution(); appState.collapse() }
+                onLater: { game.dismissEvolution(); appState.collapse() },
+                choices: game.evolutionChoices,
+                onChoose: { game.chooseEvolution($0) }
             )
             .padding(.top, Self.pokemonTopInset)
+        case "expanded-hatch":
+            if let egg = game.pendingHatch {
+                HatchView(egg: egg) { hatched in
+                    if hatched { game.finishHatch() } else { game.dismissHatch() }
+                    if game.pendingHatch == nil, game.currentEncounter == nil, game.pendingEvolution == nil {
+                        appState.collapse()
+                    }
+                }
+                .id(egg.id)
+                .padding(.top, Self.pokemonTopInset)
+            }
         case "expanded-encounter":
             CaptureFlowView(
                 encounter: game.currentEncounter,
@@ -954,7 +967,8 @@ struct FloatingNotchView: View {
                 maxAttempts: game.captureAttempts(),
                 partnerPath: game.activePokemon()?.spriteLocalPath,
                 partnerTypes: game.activePokemon()?.types ?? [],
-                masterBall: game.isChampionPrize(game.currentEncounter)
+                masterBall: game.isChampionPrize(game.currentEncounter),
+                note: game.currentEncounter.flatMap { game.encounterNote(for: $0) }
             )
             // Fresh capture state (attempts, phase) for each encounter in the queue.
             .id(game.currentEncounter?.persistentModelID)
@@ -1003,14 +1017,23 @@ struct FloatingNotchView: View {
         case "collapsed-bare":
             // With a wild encounter waiting, the notch shows the Pokémon you'll try to
             // catch (cyan halo); otherwise the active companion (gold halo if it can evolve).
-            CollapsedCompanionView(
-                spritePath: game.currentEncounter?.spriteLocalPath ?? game.activePokemon()?.spriteLocalPath,
-                spriteSize: Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)),
-                bounceTick: game.keyTick,
-                pendingGlow: game.currentEncounter != nil ? PokeColors.encounterGlow
-                    : (game.pendingEvolution != nil ? PokeColors.evolutionGlow
-                    : (game.raid?.status == .won ? PokeColors.sparkle : nil))
-            )
+            // Ticks once a second so the partner's mood (napping, running, asleep at
+            // night, quiet in meetings) follows what you're doing.
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let showingWild = game.currentEncounter != nil
+                CollapsedCompanionView(
+                    spritePath: game.currentEncounter?.spriteLocalPath ?? game.collapsedPartnerSpritePath(),
+                    spriteSize: Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)),
+                    bounceTick: game.keyTick,
+                    pendingGlow: showingWild ? PokeColors.encounterGlow
+                        : (game.pendingEvolution != nil ? PokeColors.evolutionGlow
+                        : (game.hatchReady ? PokeColors.lavender
+                        : (game.megaReady ? PokeColors.megaGlow
+                        : (game.raid?.status == .won ? PokeColors.sparkle : nil)))),
+                    activity: showingWild ? .idle : game.companionActivity(now: timeline.date),
+                    hopTick: game.hopTick
+                )
+            }
         case "collapsed-music":
             if let track = nowPlaying.track {
                 NowPlayingCollapsedView(
@@ -1123,6 +1146,7 @@ struct FloatingNotchView: View {
             // it — they never force it open (you might be busy). A collapsed badge
             // signals they're waiting.
             if game.pendingEvolution != nil { return "expanded-evolution" }
+            if game.pendingHatch != nil { return "expanded-hatch" }
             if game.currentEncounter != nil { return "expanded-encounter" }
             if countdown.isDetailPresented, countdown.trackedEvent != nil {
                 return "expanded-event-detail"
@@ -1244,7 +1268,7 @@ struct FloatingNotchView: View {
                 let h = max(CGFloat(settings.expandedHeight), CalendarNotchMetrics.expandedSize.height, Self.pokemonExpandedHeight)
                 return CGSize(width: w + extra, height: h)
             }
-            if key == "expanded-evolution" || key == "expanded-encounter" {
+            if key == "expanded-evolution" || key == "expanded-encounter" || key == "expanded-hatch" {
                 // Compact card right under the hardware notch, where the companion sits.
                 let w = max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width)
                 return CGSize(width: w + extra, height: Self.pokemonEventHeight)

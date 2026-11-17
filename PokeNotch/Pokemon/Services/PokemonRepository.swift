@@ -25,8 +25,8 @@ nonisolated struct ResolvedPokemon: Sendable, Equatable {
 }
 
 actor PokemonRepository {
-    private let api: PokeAPIClient
-    private let sprites: SpriteCache
+    let api: PokeAPIClient
+    let sprites: SpriteCache
 
     init(api: PokeAPIClient = PokeAPIClient(), sprites: SpriteCache = SpriteCache()) {
         self.api = api

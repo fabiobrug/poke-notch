@@ -8,13 +8,14 @@
 import SwiftUI
 
 struct BattleTabView: View {
-    enum Mode: Hashable { case raid, gyms }
+    enum Mode: Hashable { case raid, gyms, tower }
     @State private var mode: Mode = .raid
 
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 14) {
-                ForEach([(Mode.raid, "Raid", "flame.circle.fill"), (Mode.gyms, "Gyms", "rosette")], id: \.0) { item in
+                ForEach([(Mode.raid, "Raid", "flame.circle.fill"), (Mode.gyms, "Gyms", "rosette"),
+                         (Mode.tower, "Tower", "building.columns.fill")], id: \.0) { item in
                     let selected = mode == item.0
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { mode = item.0 }
@@ -32,6 +33,7 @@ struct BattleTabView: View {
             switch mode {
             case .raid: RaidView()
             case .gyms: GymsView()
+            case .tower: TowerView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

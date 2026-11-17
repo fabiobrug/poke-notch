@@ -143,6 +143,7 @@ struct BattleArenaView: View {
                         y: (lunging ? -14 * dir : 0) + (fainting ? 36 : 0))
                 .opacity(fainting ? 0 : 1)
                 .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+                .overlay { MegaBurst(tick: session.megaTicks[side] ?? 0, size: size).allowsHitTesting(false) }
                 .id(c.id)
                 .transition(.scale(scale: 0.2, anchor: .bottom).combined(with: .opacity))
         }

@@ -15,6 +15,9 @@ import os
 final class EncounterService {
     private let repository: PokemonRepository
 
+    /// Receives the flavour line of each spawned encounter ("Found near your Rust code").
+    var noteSink: ((UUID, String) -> Void)?
+
     init(repository: PokemonRepository) {
         self.repository = repository
     }
@@ -28,7 +31,8 @@ final class EncounterService {
     /// Generates encounters for every per-source milestone newly crossed. Idempotent
     /// across restarts (dedupe via the persisted per-source counts).
     func processMilestones(progress: PlayerProgress, settings: GameSettings,
-                           teamBonus: TeamBonus = .none, context: ModelContext) async {
+                           teamBonus: TeamBonus = .none, context: ModelContext,
+                           flavor: EncounterContext = .neutral, commitFlavor: EncounterContext? = nil) async {
         let pool = PokemonPool(maxGeneration: settings.maxGeneration)
         // Ghost/Dark shiny luck lowers the 1-in-N denominator (better odds).
         let baseOdds = settings.shinyEnabled ? settings.shinyOdds : 0
@@ -38,11 +42,11 @@ final class EncounterService {
 
         // Each milestone encounter has an `encounterRateBonus` chance to spawn a
         // bonus extra encounter (team "encounter rate" buff).
-        func spawnMilestone(_ milestone: Int) async {
-            await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context)
+        func spawnMilestone(_ milestone: Int, flavor ctx: EncounterContext) async {
+            await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context, flavor: ctx)
             if teamBonus.encounterRateBonus > 0,
                Double.random(in: 0..<1) < min(0.9, teamBonus.encounterRateBonus) {
-                await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context)
+                await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context, flavor: ctx)
             }
         }
 
@@ -64,8 +68,11 @@ final class EncounterService {
         progress.encountersUnlocked += claimed
         try? context.save()
 
-        for milestone in commitMilestones + characterMilestones {
-            await spawnMilestone(milestone)
+        for milestone in commitMilestones {
+            await spawnMilestone(milestone, flavor: commitFlavor ?? flavor)
+        }
+        for milestone in characterMilestones {
+            await spawnMilestone(milestone, flavor: flavor)
         }
         // Legendary benchmarks: a rare legendary at big total-XP milestones.
         for milestone in legendaryMilestones {
@@ -89,17 +96,36 @@ final class EncounterService {
     }
 
     private func spawn(milestoneXP: Int, pool: PokemonPool, shinyOdds: Int,
-                       context: ModelContext, forceLegendary: Bool = false) async {
-        let speciesID: Int = {
+                       context: ModelContext, forceLegendary: Bool = false,
+                       flavor ctx: EncounterContext = .neutral) async {
+        var speciesID: Int = {
             if forceLegendary, let legendary = pool.pickLegendary(indexRoll: Double.random(in: 0..<1)) {
                 return legendary
             }
             return pool.pick(rarityRoll: Double.random(in: 0..<1), indexRoll: Double.random(in: 0..<1))
         }()
-        let isShiny = shinyOdds > 0 && Int.random(in: 1...shinyOdds) == 1
+        var odds = shinyOdds
+        var note: String?
+        if !forceLegendary {
+            switch EncounterBias.flavor(ctx, roll: Double.random(in: 0..<1), pickRoll: Double.random(in: 0..<1)) {
+            case let .species(id, label, boost) where id <= pool.lastSpeciesID:
+                speciesID = id
+                note = label
+                if odds > 0 { odds = max(1, odds / max(1, boost)) }
+            case let .type(type, label):
+                if let list = await repository.typeSpecies(type),
+                   let id = EncounterBias.pickSpecies(from: list, pool: pool, roll: Double.random(in: 0..<1)) {
+                    speciesID = id
+                    note = label
+                }
+            default:
+                break
+            }
+        }
+        let isShiny = odds > 0 && Int.random(in: 1...odds) == 1
 
         if let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: isShiny) {
-            context.insert(PendingEncounter(
+            let encounter = PendingEncounter(
                 pokemonID: resolved.pokemonID,
                 speciesID: resolved.speciesID,
                 name: resolved.name,
@@ -109,7 +135,9 @@ final class EncounterService {
                 types: resolved.types,
                 milestoneXP: milestoneXP,
                 captureRate: resolved.captureRate
-            ))
+            )
+            context.insert(encounter)
+            if let note { noteSink?(encounter.uuid, note) }
             Log.pokemon.info("wild encounter: \(resolved.name, privacy: .public) shiny=\(isShiny) @\(milestoneXP)XP")
         } else {
             // Offline: keep the milestone as a lightweight pending encounter so it

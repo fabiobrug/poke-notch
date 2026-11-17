@@ -32,6 +32,8 @@ nonisolated struct RaidState: Codable, Sendable, Equatable {
     var totalDamage = 0
     var captureBalls = 0
     var captureSpawned = false
+    /// Mega Raid: the boss is in this Mega form and drops its stone.
+    var megaForm: String?
 
     var hpFraction: Double { Double(max(0, hp)) / Double(max(1, maxHP)) }
     var isShielded: Bool { shieldCommitsLeft > 0 }
@@ -205,6 +207,8 @@ nonisolated struct Gym: Identifiable, Sendable, Equatable {
     var title: String = "Gym Leader"
     /// League members use a fixed level instead of ace level + region offset.
     var fixedLevel: Int? = nil
+    /// Battle Tower opponent (plain arena, not the League's gold one).
+    var isTower = false
 
     /// Unique id, e.g. "kanto-brock".
     var id: String {

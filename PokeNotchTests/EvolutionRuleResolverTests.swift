@@ -34,9 +34,11 @@ struct EvolutionRuleResolverTests {
         #expect(rule.originalTrigger == "item")
     }
 
-    @Test func friendshipConvertsToLevel() {
+    @Test func friendshipIsRealNow() {
         let rule = resolver.resolve(option(trigger: "level-up", minHappiness: 220))
-        #expect(rule.requiredLevel == 25)
+        #expect(rule.requiredLevel == 1)
+        #expect(rule.minAffection == BondRules.evolutionThreshold)
+        #expect(rule.wasConverted == false)
         #expect(rule.originalTrigger == "friendship")
     }
 

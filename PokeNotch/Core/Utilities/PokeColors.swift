@@ -26,6 +26,9 @@ nonisolated enum PokeColors {
     static let success = violet
     /// Sparkle / shiny accent.
     static let sparkle = lilac
+    /// Mega Evolution accents (rainbow-ish keystone gradient, kept muted).
+    static let megaGlow = Color(hex: 0xF5C2E7)
+    static let mega = [Color(hex: 0xF0A3C4), Color(hex: 0xA5B4FC), Color(hex: 0x99F6E4)]
 }
 
 extension Color {
