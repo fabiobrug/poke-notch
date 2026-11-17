@@ -107,14 +107,6 @@ extension GameStore {
     /// Renders the card and asks where to save it. Returns a status line.
     func exportTrainerCard() -> String {
         let data = trainerCardData()
-        for path in ([data.partner?.spritePath] + data.party.map(\.spritePath)).compactMap({ $0 }) {
-            SpriteImage.preload(path)
-        }
-        for id in data.caseGyms {
-            if let art = GymCatalog.all.first(where: { $0.id == id })?.badgeArtID, let path = BadgeArt.cachedPath(art) {
-                SpriteImage.preload(path)
-            }
-        }
         let renderer = ImageRenderer(content: TrainerCardView(data: data).environment(\.colorScheme, .dark))
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
@@ -248,7 +240,7 @@ struct TrainerCardView: View {
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.card.opacity(0.35))
                 Ellipse().fill(Color.black.opacity(0.18)).frame(width: 110, height: 18).padding(.bottom, 14)
-                SpriteImage(path: data.partner?.spritePath, size: 128).padding(.bottom, 10)
+                CardSprite(path: data.partner?.spritePath, size: 128).padding(.bottom, 10)
                 if data.partner?.shiny == true {
                     Image(systemName: "sparkles").font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Color(hex: 0xFFE27A)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -282,7 +274,11 @@ struct TrainerCardView: View {
                     Circle().fill(Color.black.opacity(0.25))
                     Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
                     if let gym = GymCatalog.all.first(where: { $0.id == id }), data.caseEarned[index] {
-                        BadgeIcon(gym: gym, earned: true, size: 26)
+                        if let art = gym.badgeArtID, let path = BadgeArt.cachedPath(art) {
+                            CardSprite(path: path, size: 26)
+                        } else {
+                            BadgeMedallion(type: gym.type, earned: true, size: 26)
+                        }
                     }
                 }
                 .frame(width: 34, height: 34)
@@ -301,7 +297,7 @@ struct TrainerCardView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: 0xF7F5EE))
                     RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(p.dark.opacity(0.5), lineWidth: 1.5)
                     if i < data.party.count {
-                        SpriteImage(path: data.party[i].spritePath, size: 40)
+                        CardSprite(path: data.party[i].spritePath, size: 40)
                     } else {
                         PokeballView(size: 14).opacity(0.25)
                     }
@@ -309,6 +305,25 @@ struct TrainerCardView: View {
                 .frame(height: 46)
             }
         }
+    }
+}
+
+/// A sprite read straight from disk while the card is drawn. The card is rendered
+/// off-screen in one pass (no `.task`), and the app's shared sprite cache can evict
+/// entries at any time when the PC Box has filled it — so it must not depend on it.
+private struct CardSprite: View {
+    let path: String?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let path, let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image).interpolation(.none).resizable().scaledToFit()
+            } else {
+                PokeballView(size: size * 0.35).opacity(0.25)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
