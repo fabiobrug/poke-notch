@@ -50,9 +50,9 @@ nonisolated enum Persistence {
         AppPaths.applicationSupport.appendingPathComponent("PokeNotch.store")
     }
 
-    /// Where unreadable stores are moved instead of being deleted.
-    static var storeBackupsURL: URL {
-        AppPaths.applicationSupport.appendingPathComponent("StoreBackups", isDirectory: true)
+    /// Where an unreadable store is moved instead of being deleted (next to the store).
+    static func storeBackupsURL(for store: URL = storeURL) -> URL {
+        store.deletingLastPathComponent().appendingPathComponent("StoreBackups", isDirectory: true)
     }
 
     /// Builds a container. `inMemory` is used by tests/previews.
@@ -87,7 +87,7 @@ nonisolated enum Persistence {
         let fm = FileManager.default
         let files = [url.path, url.path + "-wal", url.path + "-shm"].filter { fm.fileExists(atPath: $0) }
         guard !files.isEmpty else { return nil }
-        let folder = storeBackupsURL.appendingPathComponent(Self.timestamp(now), isDirectory: true)
+        let folder = storeBackupsURL(for: url).appendingPathComponent(Self.timestamp(now), isDirectory: true)
         AppPaths.ensureDirectory(folder)
         for path in files {
             let target = folder.appendingPathComponent((path as NSString).lastPathComponent)

@@ -128,6 +128,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
 final class GameExtrasStore {
     private(set) var state: GameExtrasState
     private let url: URL
+    /// Folder holding extras.json — backups are written next to it (tests use a temp folder).
+    var directory: URL { url.deletingLastPathComponent() }
 
     nonisolated init(url: URL = AppPaths.applicationSupport.appendingPathComponent("extras.json")) {
         self.url = url

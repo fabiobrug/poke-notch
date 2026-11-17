@@ -67,6 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !AppRuntime.isXcodePreview else { return }
+        // Unit tests run inside this app as their host. Don't start the real game
+        // (notch, GitHub sync, timers): it would play and save into the user's
+        // actual Application Support data while tests run.
+        guard !AppRuntime.isRunningTests else { return }
         NSApp.setActivationPolicy(.accessory)
         windowManager.start()
         hud.start()

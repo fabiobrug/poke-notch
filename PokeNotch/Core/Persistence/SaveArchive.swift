@@ -221,7 +221,7 @@ extension GameStore {
     /// A safety copy written automatically before an import replaces everything.
     @discardableResult
     func writeAutomaticBackup(reason: String, now: Date = Date()) -> URL? {
-        let folder = AppPaths.applicationSupport.appendingPathComponent("SaveBackups", isDirectory: true)
+        let folder = extras.directory.appendingPathComponent("SaveBackups", isDirectory: true)
         AppPaths.ensureDirectory(folder)
         let url = folder.appendingPathComponent("\(reason)-\(Persistence.timestamp(now)).\(SaveArchive.fileExtension)")
         do {

@@ -67,7 +67,8 @@ struct SaveSafetyTests {
         let url = dir.appendingPathComponent("PokeNotch.store")
         try Data("garbage".utf8).write(to: url)
         let folder = try #require(Persistence.moveStoreAside(at: url))
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(folder.path.hasPrefix(dir.path)) // never the real Application Support
         #expect(!FileManager.default.fileExists(atPath: url.path))
         let kept = try Data(contentsOf: folder.appendingPathComponent("PokeNotch.store"))
         #expect(String(decoding: kept, as: UTF8.self) == "garbage")
