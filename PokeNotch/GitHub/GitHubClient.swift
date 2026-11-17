@@ -1,0 +1,97 @@
+//
+//  GitHubClient.swift
+//  PokeNotch
+//
+//  Minimal async client for the GitHub REST API. Auth is a Personal Access Token
+//  (kept in the Keychain by GitHubService; this client only holds it in memory).
+//  Transport is injectable so tests never hit real GitHub.
+//
+
+import Foundation
+
+nonisolated protocol GitHubTransport: Sendable {
+    func data(for request: URLRequest) async throws -> Data
+}
+
+extension NetworkClient: GitHubTransport {}
+
+actor GitHubClient {
+    static let apiBase = URL(string: "https://api.github.com")!
+
+    private let transport: GitHubTransport
+    private let decoder: JSONDecoder
+    private var token: String?
+
+    init(transport: GitHubTransport = NetworkClient(), token: String? = nil) {
+        self.transport = transport
+        self.token = token
+        self.decoder = Self.makeDecoder()
+    }
+
+    /// A decoder tolerant of GitHub's mixed date formats: plain internet dates
+    /// (events: `...Z`) and fractional-second dates (search commits:
+    /// `...T15:14:54.000-03:00`). The stock `.iso8601` strategy rejects the latter.
+    nonisolated static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        decoder.dateDecodingStrategy = .custom { d in
+            let raw = try d.singleValueContainer().decode(String.self)
+            if let date = withFraction.date(from: raw) ?? plain.date(from: raw) {
+                return date
+            }
+            throw DecodingError.dataCorruptedError(
+                in: try d.singleValueContainer(),
+                debugDescription: "Unparseable ISO8601 date: \(raw)")
+        }
+        return decoder
+    }
+
+    func setToken(_ token: String?) {
+        self.token = token
+    }
+
+    func currentUser() async throws -> GitHubUser {
+        try await get("/user", as: GitHubUser.self)
+    }
+
+    /// Recent events for a user; PushEvents carry the commits we award XP for.
+    func events(username: String, perPage: Int = 100) async throws -> [GitHubEvent] {
+        try await get("/users/\(username)/events?per_page=\(perPage)", as: [GitHubEvent].self)
+    }
+
+    /// Commits authored by `author`, newest first, optionally bounded to on/after
+    /// `sinceDay` (YYYY-MM-DD). Includes private repos the token can read. This is
+    /// the source of truth for commit XP — the events feed omits the commit list.
+    func searchCommits(author: String, sinceDay: String? = nil,
+                       page: Int = 1, perPage: Int = 100) async throws -> GitHubCommitSearch {
+        var q = "author:\(author)"
+        if let sinceDay { q += " author-date:>=\(sinceDay)" }
+        let encodedQ = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        return try await get(
+            "/search/commits?q=\(encodedQ)&sort=author-date&order=desc&per_page=\(perPage)&page=\(page)",
+            as: GitHubCommitSearch.self)
+    }
+
+    private func get<T: Decodable & Sendable>(_ path: String, as type: T.Type) async throws -> T {
+        guard let url = URL(string: path, relativeTo: Self.apiBase) else {
+            throw NetworkError.invalidURL(path)
+        }
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue("PokeNotch", forHTTPHeaderField: "User-Agent")
+        if let token, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        let data = try await transport.data(for: request)
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw NetworkError.decoding("\(T.self): \(error)")
+        }
+    }
+}

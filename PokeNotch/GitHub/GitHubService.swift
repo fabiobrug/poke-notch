@@ -1,0 +1,199 @@
+//
+//  GitHubService.swift
+//  PokeNotch
+//
+//  Grants XP for the user's commits. Each commit is processed exactly once (SHA
+//  dedup via ProcessedCommit). The token lives only in the Keychain. Polls every
+//  10 minutes; a manual "Sync Now" is also exposed.
+//
+
+import Combine
+import Foundation
+import SwiftData
+import os
+
+@MainActor
+final class GitHubService: ObservableObject {
+    private let keychain = KeychainService()
+    private let client = GitHubClient()
+    private let game: GameStore
+    private var pollTimer: Timer?
+
+    static let pollInterval: TimeInterval = 600 // 10 minutes
+
+    @Published private(set) var isConnected = false
+    @Published private(set) var username = ""
+    @Published private(set) var avatarURL = ""
+    @Published private(set) var isSyncing = false
+    @Published private(set) var lastSyncAt: Date?
+    @Published private(set) var lastError: String?
+
+    init(game: GameStore) {
+        self.game = game
+        let settings = game.xp.gameSettings()
+        username = settings.githubUsername
+        avatarURL = settings.githubAvatarURL
+        isConnected = keychain.has(.githubToken) && !username.isEmpty
+    }
+
+    func start() {
+        guard isConnected else { return }
+        Task {
+            await client.setToken(keychain.get(.githubToken))
+            await syncNow()
+        }
+        startPolling()
+    }
+
+    func stop() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
+    /// Connects using a Personal Access Token entered by the user in the app.
+    /// The token is written to the Keychain and never leaves the device.
+    func connect(token: String) async {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        keychain.set(trimmed, for: .githubToken)
+        await client.setToken(trimmed)
+
+        do {
+            let user = try await client.currentUser()
+            let settings = game.xp.gameSettings()
+            settings.githubUsername = user.login
+            settings.githubAvatarURL = user.avatarURL ?? ""
+            settings.githubTrackingEnabled = true
+            try? game.context.save()
+            username = user.login
+            avatarURL = user.avatarURL ?? ""
+            isConnected = true
+            lastError = nil
+            await syncNow()
+            startPolling()
+            Log.github.info("connected as \(user.login, privacy: .public)")
+        } catch {
+            keychain.delete(.githubToken)
+            await client.setToken(nil)
+            isConnected = false
+            lastError = message(for: error)
+            Log.github.error("connect failed: \(self.lastError ?? "", privacy: .public)")
+        }
+    }
+
+    func disconnect() {
+        stop()
+        keychain.delete(.githubToken)
+        Task { await client.setToken(nil) }
+        let settings = game.xp.gameSettings()
+        settings.githubUsername = ""
+        settings.githubAvatarURL = ""
+        settings.githubTrackingEnabled = false
+        try? game.context.save()
+        username = ""
+        avatarURL = ""
+        isConnected = false
+        lastError = nil
+    }
+
+    /// Fetches the user's commits via search and awards XP for any not seen before
+    /// (idempotent, deduped by SHA). Bounded to commits on/after the baseline day so
+    /// connecting never back-fills years of history in one flood.
+    func syncNow() async {
+        guard isConnected, !username.isEmpty else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        do {
+            let sinceDay = Self.baselineSinceDay()
+            var commits: [GitHubCommit] = []
+            var page = 1
+            while page <= Self.maxSearchPages {
+                let result = try await client.searchCommits(author: username, sinceDay: sinceDay, page: page)
+                commits += GitHubCommitProcessor.commits(fromSearch: result.items)
+                if result.items.count < Self.searchPageSize { break }
+                page += 1
+            }
+
+            let processed = existingProcessedSHAs()
+            let awardable = GitHubCommitProcessor.newAwardable(commits: commits, processedSHAs: processed)
+
+            for commit in awardable {
+                game.context.insert(ProcessedCommit(
+                    sha: commit.sha,
+                    repository: commit.repository,
+                    author: commit.authorName,
+                    committedAt: commit.date
+                ))
+                game.awardCommitXP(metadata: commit.sha)
+            }
+            try? game.context.save()
+            lastSyncAt = Date()
+            lastError = nil
+            if !awardable.isEmpty {
+                Log.github.info("awarded \(awardable.count) new commit(s)")
+            }
+        } catch {
+            lastError = message(for: error)
+            Log.github.error("sync failed: \(self.lastError ?? "", privacy: .public)")
+        }
+    }
+
+    static let searchPageSize = 100
+    static let maxSearchPages = 3
+    /// Trailing window (in days) of commits counted. A moving lower bound rather than
+    /// a fixed one: dedup by SHA means each commit is awarded exactly once, and the
+    /// full history is never dumped in a single flood. Includes private repos the
+    /// token can read.
+    static let baselineLookbackDays = 7
+
+    /// Lower bound (YYYY-MM-DD) for counted commits: start of the day
+    /// `baselineLookbackDays` ago.
+    static func baselineSinceDay(now: Date = Date()) -> String {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: cal.date(byAdding: .day, value: -baselineLookbackDays, to: now) ?? now)
+        let fmt = DateFormatter()
+        fmt.calendar = Calendar(identifier: .gregorian)
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.dateFormat = "yyyy-MM-dd"
+        return fmt.string(from: start)
+    }
+
+    /// Commits recorded today and their XP (for the settings UI).
+    var commitsToday: Int {
+        game.todayActivitySnapshot()?.commitCount ?? 0
+    }
+
+    var xpFromCommitsToday: Int {
+        commitsToday * game.xp.gameSettings().xpPerCommit
+    }
+
+    private func existingProcessedSHAs() -> Set<String> {
+        let all = (try? game.context.fetch(FetchDescriptor<ProcessedCommit>())) ?? []
+        return Set(all.map(\.sha))
+    }
+
+    private func startPolling() {
+        pollTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { await self.syncNow() }
+            }
+        }
+        pollTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func message(for error: Error) -> String {
+        if let netError = error as? NetworkError {
+            if case .http(let status) = netError {
+                if status == 401 { return "Invalid or expired token." }
+                if status == 403 { return "Rate limited or insufficient scope." }
+                if status == 404 { return "User not found." }
+            }
+            return netError.errorDescription ?? "Network error"
+        }
+        return error.localizedDescription
+    }
+}
