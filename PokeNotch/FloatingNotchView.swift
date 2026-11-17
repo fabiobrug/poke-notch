@@ -1031,7 +1031,8 @@ struct FloatingNotchView: View {
                         : (game.megaReady ? PokeColors.megaGlow
                         : (game.raid?.status == .won ? PokeColors.sparkle : nil)))),
                     activity: showingWild ? .idle : game.companionActivity(now: timeline.date),
-                    hopTick: game.hopTick
+                    hopTick: game.hopTick,
+                    petTick: game.petTick
                 )
             }
         case "collapsed-music":
@@ -1039,7 +1040,8 @@ struct FloatingNotchView: View {
                 NowPlayingCollapsedView(
                     track: track,
                     isHovering: shouldShowCollapsedMusicMarquee(for: key),
-                    morphNamespace: morph
+                    morphNamespace: morph,
+                    partner: game.activePokemonID == nil ? nil : AnyView(musicWingPartner)
                 )
             } else {
                 CollapsedNotchContent(isHovering: appState.isHovering)
@@ -1085,6 +1087,20 @@ struct FloatingNotchView: View {
             CollapsedNotchContent(isHovering: appState.isHovering)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 6)
+        }
+    }
+
+    /// The partner in the music pill's right wing: dances while music plays, and
+    /// still runs, naps and emotes like in the bare notch.
+    private var musicWingPartner: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            PartnerSprite(path: game.collapsedPartnerSpritePath(now: timeline.date),
+                          size: max(18, Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)) - 4),
+                          activity: game.companionActivity(now: timeline.date),
+                          bounceTick: game.keyTick, hopTick: game.hopTick, petTick: game.petTick,
+                          balloonSize: 10, paceDistance: 3)
+                .padding(.top, 3)
+                .allowsHitTesting(false)
         }
     }
 

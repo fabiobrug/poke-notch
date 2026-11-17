@@ -20,7 +20,7 @@ extension GameStore {
         let mon = activePokemon()
         return CompanionMoodEngine.activity(clock: companionClock, now: now, timeOfDay: TimeOfDay.at(now),
                                             nocturnal: CompanionMoodEngine.isNocturnal(types: mon?.types ?? []),
-                                            inMeeting: inMeeting)
+                                            inMeeting: inMeeting, musicPlaying: isMusicPlaying)
     }
 
     /// Typing reached the partner (called per keystroke batch from the tap).
@@ -165,6 +165,8 @@ extension GameStore {
             return CompanionStatus(icon: "exclamationmark", title: "\(name) woke up! It's happy you're back.")
         case .celebrating:
             return CompanionStatus(icon: "arrow.triangle.branch", title: "\(name) jumped for joy at your commit!")
+        case .dancing:
+            return CompanionStatus(icon: "music.note", title: "\(name) is dancing to your music!")
         case .idle, .typing:
             if TimeOfDay.at(now).isNight, !CompanionMoodEngine.isNocturnal(types: mon.types),
                let idle = secondsSinceInput(now: now), idle < 60 {

@@ -72,6 +72,8 @@ nonisolated enum CompanionActivity: String, Sendable, Equatable {
     case sleeping
     /// You're in a calendar meeting — it waits quietly.
     case busy
+    /// Music is playing — it sways to the beat.
+    case dancing
 
     var isResting: Bool { self == .napping || self == .sleeping }
 }
@@ -126,10 +128,10 @@ nonisolated struct CompanionClock: Sendable, Equatable {
 
 nonisolated enum CompanionMoodEngine {
     /// Away this long → the partner dozes off (nocturnal types nap sooner by day).
-    static let napAfter: TimeInterval = 5 * 60
+    static let napAfter: TimeInterval = 4 * 60
     static let nocturnalDayNapAfter: TimeInterval = 2 * 60
     /// Typing this fast (chars/second) → running.
-    static let runRate = 5.0
+    static let runRate = 3.5
     /// Typed within this long → "typing".
     static let typingWindow: TimeInterval = 3
     static let wakeDuration: TimeInterval = 2.5
@@ -140,17 +142,18 @@ nonisolated enum CompanionMoodEngine {
     }
 
     static func activity(clock: CompanionClock, now: Date, timeOfDay: TimeOfDay,
-                         nocturnal: Bool, inMeeting: Bool) -> CompanionActivity {
+                         nocturnal: Bool, inMeeting: Bool, musicPlaying: Bool = false) -> CompanionActivity {
         if let until = clock.celebratingUntil, now < until { return .celebrating }
         if let woke = clock.wokeAt, now.timeIntervalSince(woke) < wakeDuration { return .waking }
         if inMeeting { return .busy }
 
         let idle = now.timeIntervalSince(clock.lastInputAt ?? clock.startedAt)
         if idle < typingWindow {
-            return clock.rate(at: now) >= runRate ? .running : .typing
+            if clock.rate(at: now) >= runRate { return .running }
+            return musicPlaying ? .dancing : .typing
         }
         let napThreshold = (nocturnal && !timeOfDay.isNight) ? nocturnalDayNapAfter : napAfter
-        guard idle >= napThreshold else { return .idle }
+        guard idle >= napThreshold else { return musicPlaying ? .dancing : .idle }
         if timeOfDay.isNight { return nocturnal ? .idle : .sleeping }
         return .napping
     }

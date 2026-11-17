@@ -27,59 +27,13 @@ struct CollapsedCompanionView: View {
     var activity: CompanionActivity = .idle
     /// Bumped for a one-shot hop (commit, waking up).
     var hopTick: Int = 0
-
-    private var bobAmplitude: CGFloat {
-        switch activity {
-        case .running: 1.6
-        case .napping, .sleeping: 0.5
-        default: 1
-        }
-    }
-
-    private var bobPeriod: Double {
-        switch activity {
-        case .running: 0.3
-        case .napping, .sleeping: 3.6
-        default: 2.2
-        }
-    }
-
-    /// Restart the bob when its rhythm changes.
-    private var rhythmKey: String {
-        switch activity {
-        case .running: "run"
-        case .napping, .sleeping: "rest"
-        case .busy: "still"
-        default: "idle"
-        }
-    }
+    /// Bumped on each pet (heart balloon).
+    var petTick: Int = 0
 
     var body: some View {
-        SpriteImage(path: spritePath, size: spriteSize, trimmed: true)
-            .saturation(activity.isResting ? 0.6 : 1)
-            .brightness(activity == .sleeping ? -0.14 : (activity == .busy ? -0.06 : 0))
-            .scaleEffect(x: 1, y: activity.isResting ? 0.95 : 1, anchor: .bottom)
-            .rotationEffect(.degrees(activity == .running ? -7 : 0), anchor: .bottom)
-            .animation(.easeInOut(duration: 0.4), value: activity)
-            // Bottom-anchored idle + tap so the sprite never dips below the notch.
-            .pokemonIdle(amplitude: bobAmplitude, period: bobPeriod,
-                         enabled: animationsEnabled && activity != .busy)
-            .id(rhythmKey)
-            .pokemonBounce(on: bounceTick, scale: 1.1, anchor: .bottom)
-            .pokemonHop(on: hopTick, height: 5)
-            .shadow(color: .black.opacity(0.3), radius: 1.5, y: 0.5)
-            .overlay(alignment: .topTrailing) { moodMark.allowsHitTesting(false) }
-            .overlay(alignment: .leading) {
-                if activity == .running {
-                    Image(systemName: "wind")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.45))
-                        .offset(x: -9, y: 2)
-                        .allowsHitTesting(false)
-                }
-            }
-            // Glow behind the sprite (a pending encounter/evolution) — a background so
-            // it never changes the sprite's position.
+        PartnerSprite(path: spritePath, size: spriteSize, activity: activity, bounceTick: bounceTick,
+                      hopTick: hopTick, petTick: petTick, animationsEnabled: animationsEnabled,
+                      balloonSize: 11, paceDistance: 5)
             .background {
                 if let pendingGlow {
                     LoopingPhase(period: 1.8, active: animationsEnabled && activity != .busy) { p in
@@ -102,36 +56,13 @@ struct CollapsedCompanionView: View {
             .accessibilityLabel(accessibilityText)
     }
 
-    @ViewBuilder private var moodMark: some View {
-        switch activity {
-        case .napping, .sleeping:
-            LoopingPhase(period: 2.6, curve: .linear, active: animationsEnabled) { p in
-                Image(systemName: "zzz")
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.15 + 0.7 * (1 - p)))
-                    .offset(x: 5 + 2 * p, y: -1 - 4 * p)
-            }
-        case .waking:
-            Image(systemName: "exclamationmark")
-                .font(.system(size: 8, weight: .black))
-                .foregroundStyle(Color(hex: 0xFACC15))
-                .offset(x: 4, y: -2)
-        case .busy:
-            Image(systemName: "ellipsis")
-                .font(.system(size: 7, weight: .bold))
-                .foregroundStyle(.white.opacity(0.5))
-                .offset(x: 4, y: 0)
-        default:
-            EmptyView()
-        }
-    }
-
     private var accessibilityText: String {
         switch activity {
         case .sleeping: "Your partner is asleep"
         case .napping: "Your partner is napping"
         case .running: "Your partner is running"
         case .busy: "Your partner is waiting quietly"
+        case .dancing: "Your partner is dancing"
         default: "Your partner"
         }
     }
@@ -370,14 +301,16 @@ struct PokemonExpandedView: View {
                 .pokemonHop(on: hopTick, height: 9)
                 .overlay(alignment: .top) { HeartBurst(tick: petTick).allowsHitTesting(false) }
                 .overlay(alignment: .topTrailing) {
-                    if activity.isResting {
-                        Image(systemName: "zzz")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .offset(x: -14, y: 10)
-                            .allowsHitTesting(false)
+                    if let emote = EmoteKind.for(activity) {
+                        LoopingPhase(period: 1.6, curve: .linear, active: animationsEnabled) { phase in
+                            EmoteBalloon(kind: emote, size: 20, phase: phase)
+                        }
+                        .offset(x: -10, y: 4)
+                        .transition(.scale(scale: 0.2, anchor: .bottomLeading).combined(with: .opacity))
+                        .allowsHitTesting(false)
                     }
                 }
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: activity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onPet)
                 .help("Pet \(pokemon?.displayName ?? "your partner")")

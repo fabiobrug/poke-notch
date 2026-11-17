@@ -43,6 +43,23 @@ struct CompanionMoodTests {
                                              nocturnal: false, inMeeting: false) == .running)
     }
 
+    @Test func dancesToMusic() {
+        let now = at(hour: 14)
+        var clock = CompanionClock(startedAt: now)
+        #expect(CompanionMoodEngine.activity(clock: clock, now: now.addingTimeInterval(10), timeOfDay: .day,
+                                             nocturnal: false, inMeeting: false, musicPlaying: true) == .dancing)
+        clock.recordInput(1, at: now.addingTimeInterval(20), wasResting: false)
+        #expect(CompanionMoodEngine.activity(clock: clock, now: now.addingTimeInterval(21), timeOfDay: .day,
+                                             nocturnal: false, inMeeting: false, musicPlaying: true) == .dancing)
+        // Away long enough, it still falls asleep — music or not.
+        #expect(CompanionMoodEngine.activity(clock: clock, now: now.addingTimeInterval(20 + CompanionMoodEngine.napAfter + 1),
+                                             timeOfDay: .day, nocturnal: false, inMeeting: false, musicPlaying: true) == .napping)
+        #expect(EmoteKind.for(.dancing) == .music)
+        #expect(EmoteKind.for(.sleeping) == .sleep)
+        #expect(EmoteKind.for(.waking) == .exclaim)
+        #expect(EmoteKind.for(.idle) == nil)
+    }
+
     @Test func dozesOffWhenAwayAndSleepsAtNight() {
         let now = at(hour: 14)
         var clock = CompanionClock()

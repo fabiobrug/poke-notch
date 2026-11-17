@@ -25,7 +25,8 @@ nonisolated struct TrainerCardData: Sendable, Equatable {
     var weekEnd: Date
     var partner: Member?
     var partnerTypes: [String]
-    var team: [Member]
+    /// The whole party, partner first (up to 6).
+    var party: [Member]
     var characters: Int
     var commits: Int
     var xp: Int
@@ -33,12 +34,21 @@ nonisolated struct TrainerCardData: Sendable, Equatable {
     var dexCaught: Int
     var dexSeen: Int
     var badges: Int
-    var badgeGymIDs: [String]
+    /// The badge case shown on the card: one region's 8 gyms and which are earned.
+    var caseRegion: String
+    var caseGyms: [String]
+    var caseEarned: [Bool]
     var champions: Int
     var towerBest: Int
     var streak: Int
     var hatched: Int
     var hasMegaRing: Bool
+    var hasDiploma: Bool
+
+    /// Stars, like the games' card: each one changes the card's colour.
+    var stars: Int {
+        [champions > 0, hasDiploma, towerBest >= 21, badges >= GymCatalog.all.count].filter { $0 }.count
+    }
 
     /// Five-digit trainer ID derived from the save's creation date (stable, local).
     static func idNumber(from created: Date) -> String {
@@ -59,35 +69,48 @@ extension GameStore {
         func member(_ mon: OwnedPokemon) -> TrainerCardData.Member {
             .init(name: mon.displayName, level: mon.level, spritePath: mon.spriteLocalPath, shiny: mon.isShiny)
         }
-        let earned = GymCatalog.all.filter { extras.state.badges.contains($0.id) }
+        let earned = extras.state.badges
+        // Badge case: the region you're furthest into (latest region on ties).
+        let regions = GymRegion.allCases
+        let caseRegion = regions.max { a, b in
+            let ca = GymCatalog.all.filter { $0.region == a && earned.contains($0.id) }.count
+            let cb = GymCatalog.all.filter { $0.region == b && earned.contains($0.id) }.count
+            return ca == cb ? (regions.firstIndex(of: a)! < regions.firstIndex(of: b)!) : ca < cb
+        } ?? .kanto
+        let caseGyms = GymCatalog.all.filter { $0.region == caseRegion }
+        let partner = activePokemon()
+        let party = ([partner].compactMap { $0 } + teamMembers().filter { !$0.isActive }).prefix(6)
         return TrainerCardData(
             trainerName: settings.githubUsername.isEmpty ? "Trainer" : settings.githubUsername,
             idNumber: TrainerCardData.idNumber(from: progress.createdAt),
             startedAt: progress.createdAt, weekStart: start, weekEnd: end,
-            partner: activePokemon().map(member), partnerTypes: activePokemon()?.types ?? [],
-            team: teamMembers().filter { !$0.isActive }.prefix(5).map(member),
+            partner: partner.map(member), partnerTypes: partner?.types ?? [],
+            party: party.map(member),
             characters: activity.reduce(0) { $0 + $1.characterCount },
             commits: activity.reduce(0) { $0 + $1.commitCount },
             xp: activity.reduce(0) { $0 + $1.xpEarned },
             week: week,
             dexCaught: extras.state.caughtSpecies.count,
             dexSeen: extras.state.seenSpecies.union(extras.state.caughtSpecies).count,
-            badges: earned.count,
-            badgeGymIDs: Array(earned.suffix(8).map(\.id)),
+            badges: GymCatalog.all.filter { earned.contains($0.id) }.count,
+            caseRegion: caseRegion.name,
+            caseGyms: caseGyms.map(\.id),
+            caseEarned: caseGyms.map { earned.contains($0.id) },
             champions: extras.state.champions.count,
             towerBest: extras.state.tower.best,
             streak: productivityStreak(),
             hatched: extras.state.nursery.hatchedTotal,
-            hasMegaRing: hasMegaRing)
+            hasMegaRing: hasMegaRing,
+            hasDiploma: PokedexRegion.allCases.contains(where: hasDiploma))
     }
 
     /// Renders the card and asks where to save it. Returns a status line.
     func exportTrainerCard() -> String {
         let data = trainerCardData()
-        for path in ([data.partner?.spritePath] + data.team.map(\.spritePath)).compactMap({ $0 }) {
+        for path in ([data.partner?.spritePath] + data.party.map(\.spritePath)).compactMap({ $0 }) {
             SpriteImage.preload(path)
         }
-        for id in data.badgeGymIDs {
+        for id in data.caseGyms {
             if let art = GymCatalog.all.first(where: { $0.id == id })?.badgeArtID, let path = BadgeArt.cachedPath(art) {
                 SpriteImage.preload(path)
             }
@@ -113,88 +136,191 @@ extension GameStore {
     }
 }
 
+/// The card, drawn like the games' Trainer Card: a coloured card (its colour rises
+/// with your stars), a ruled ID sheet, your partner in a window, the badge case and
+/// your party in Poké Ball slots.
 struct TrainerCardView: View {
     let data: TrainerCardData
 
-    private let gold = LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xB45309)], startPoint: .top, endPoint: .bottom)
+    private struct Palette {
+        let card: Color
+        let dark: Color
+        let ink: Color
+        let name: String
+    }
+
+    /// Blue → green → bronze → silver → gold, muted.
+    private var palette: Palette {
+        switch data.stars {
+        case 0: Palette(card: Color(hex: 0x5B7FB0), dark: Color(hex: 0x34507A), ink: Color(hex: 0x23385A), name: "BLUE")
+        case 1: Palette(card: Color(hex: 0x5E9A72), dark: Color(hex: 0x37664A), ink: Color(hex: 0x244833), name: "GREEN")
+        case 2: Palette(card: Color(hex: 0xA97A55), dark: Color(hex: 0x6E4A30), ink: Color(hex: 0x4A3020), name: "BRONZE")
+        case 3: Palette(card: Color(hex: 0x9AA3AE), dark: Color(hex: 0x5D6672), ink: Color(hex: 0x3A414B), name: "SILVER")
+        default: Palette(card: Color(hex: 0xC6A94E), dark: Color(hex: 0x86702C), ink: Color(hex: 0x56461A), name: "GOLD")
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("TRAINER CARD").font(.system(size: 18, weight: .black).italic()).foregroundStyle(gold)
-                Spacer()
-                Text("IDNo. \(data.idNumber)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+        let p = palette
+        VStack(spacing: 10) {
+            header(p)
+            HStack(alignment: .top, spacing: 12) {
+                idSheet(p)
+                portrait(p)
             }
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(data.trainerName).font(.system(size: 22, weight: .heavy, design: .rounded)).lineLimit(1)
-                    Text("Adventure started \(data.startedAt.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
-                    Text("Week of \(data.weekStart.formatted(date: .abbreviated, time: .omitted)) – \(data.weekEnd.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
-                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-                        GridRow { stat("Keystrokes", data.characters.formatted()); stat("Commits", "\(data.commits)") }
-                        GridRow { stat("PRs merged", "\(data.week.prsMerged)"); stat("Reviews", "\(data.week.reviews)") }
-                        GridRow { stat("Caught", "\(data.week.catches)"); stat("Hatched", "\(data.week.hatches)") }
-                        GridRow { stat("Battles won", "\(data.week.battlesWon)"); stat("Exp. Points", data.xp.formatted()) }
-                    }
-                    .padding(.top, 6)
-                }
-                Spacer(minLength: 0)
-                if let partner = data.partner {
-                    VStack(spacing: 2) {
-                        PokemonStage(path: partner.spritePath, types: data.partnerTypes, size: 96, idle: false)
-                        Text("\(partner.name)  Lv \(partner.level)").font(.system(size: 11, weight: .heavy))
-                    }
-                }
-            }
-            HStack(spacing: 6) {
-                ForEach(Array(data.team.enumerated()), id: \.offset) { _, member in
-                    VStack(spacing: 0) {
-                        SpriteImage(path: member.spritePath, size: 40)
-                        Text("Lv \(member.level)").font(.system(size: 8, weight: .bold).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
-                    }
-                }
-                Spacer()
-                ForEach(data.badgeGymIDs, id: \.self) { id in
-                    if let gym = GymCatalog.all.first(where: { $0.id == id }) {
-                        BadgeIcon(gym: gym, earned: true, size: 20)
-                    }
-                }
-            }
-            Divider().overlay(Color.white.opacity(0.15))
-            HStack(spacing: 14) {
-                footer("Pokédex", "\(data.dexCaught) caught · \(data.dexSeen) seen")
-                footer("Badges", "\(data.badges)")
-                if data.champions > 0 { footer("Champion", "\(data.champions) region\(data.champions == 1 ? "" : "s")") }
-                if data.towerBest > 0 { footer("Tower best", "\(data.towerBest)") }
-                footer("Streak", "\(data.streak) day\(data.streak == 1 ? "" : "s")")
-                if data.hasMegaRing { footer("Mega Ring", "Yes") }
+            badgeCase(p)
+            partyRow(p)
+        }
+        .padding(14)
+        .frame(width: 640, height: 420)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p.card)
+                StripeTexture().fill(Color.black.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
         }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(width: 640, height: 360, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x1C1917), Color(hex: 0x0C0A09)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        )
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(gold, lineWidth: 3))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1).padding(6))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(p.dark, lineWidth: 5))
+        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.white.opacity(0.55), lineWidth: 2).padding(6))
     }
 
-    private func stat(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 6) {
-            Text(label.uppercased()).font(.system(size: 8, weight: .black)).foregroundStyle(.white.opacity(0.55))
-                .frame(width: 72, alignment: .leading)
-            Text(value).font(.system(size: 12, weight: .heavy, design: .rounded).monospacedDigit())
+    // MARK: Parts
+
+    private func header(_ p: Palette) -> some View {
+        HStack {
+            Text("TRAINER CARD")
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .shadow(color: p.dark, radius: 0, x: 2, y: 2)
+            Spacer()
+            HStack(spacing: 3) {
+                ForEach(0..<4, id: \.self) { i in
+                    Image(systemName: i < data.stars ? "star.fill" : "star")
+                        .font(.system(size: 15, weight: .black))
+                        .foregroundStyle(i < data.stars ? Color(hex: 0xFFF3B0) : Color.white.opacity(0.4))
+                        .shadow(color: p.dark, radius: 0, x: 1, y: 1)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.dark.opacity(0.85)))
+    }
+
+    private func idSheet(_ p: Palette) -> some View {
+        let rows: [(String, String)] = [
+            ("IDNo.", data.idNumber),
+            ("NAME", data.trainerName.uppercased()),
+            ("POKéDEX", "\(data.dexCaught)"),
+            ("BADGES", "\(data.badges)"),
+            ("STREAK", "\(data.streak) DAY\(data.streak == 1 ? "" : "S")"),
+            ("THIS WEEK", "\(data.characters.formatted()) KEYS"),
+            ("", "\(data.commits) COMMITS · \(data.week.prsMerged) PRs"),
+            ("STARTED", data.startedAt.formatted(.dateTime.day().month(.abbreviated).year()).uppercased()),
+        ]
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack {
+                    Text(row.0)
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundStyle(p.ink.opacity(0.75))
+                    Spacer(minLength: 8)
+                    Text(row.1)
+                        .font(.system(size: 14, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color(hex: 0x1E2126))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .frame(height: 25)
+                .overlay(alignment: .bottom) {
+                    if index < rows.count - 1, !(rows[index + 1].0.isEmpty) {
+                        Rectangle().fill(p.card.opacity(0.45)).frame(height: 1.5)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: 0xF7F5EE)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.dark.opacity(0.6), lineWidth: 2))
+    }
+
+    private func portrait(_ p: Palette) -> some View {
+        VStack(spacing: 4) {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.card.opacity(0.35))
+                Ellipse().fill(Color.black.opacity(0.18)).frame(width: 110, height: 18).padding(.bottom, 14)
+                SpriteImage(path: data.partner?.spritePath, size: 128).padding(.bottom, 10)
+                if data.partner?.shiny == true {
+                    Image(systemName: "sparkles").font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color(hex: 0xFFE27A)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(8)
+                }
+            }
+            .frame(width: 190, height: 160)
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.dark.opacity(0.6), lineWidth: 2))
+            if let partner = data.partner {
+                HStack(spacing: 6) {
+                    Text(partner.name.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
+                    Text("Lv\(partner.level)").font(.system(size: 12, weight: .heavy, design: .rounded).monospacedDigit())
+                }
+                .foregroundStyle(Color(hex: 0x1E2126))
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .background(Capsule().fill(Color(hex: 0xF7F5EE)))
+                .overlay(Capsule().strokeBorder(p.dark.opacity(0.6), lineWidth: 1.5))
+            }
         }
     }
 
-    private func footer(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label.uppercased()).font(.system(size: 7, weight: .black)).foregroundStyle(.white.opacity(0.5))
-            Text(value).font(.system(size: 10, weight: .bold))
+    private func badgeCase(_ p: Palette) -> some View {
+        HStack(spacing: 8) {
+            Text("\(data.caseRegion.uppercased())\nBADGES")
+                .font(.system(size: 9, weight: .black, design: .rounded))
+                .foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(.leading)
+                .frame(width: 58, alignment: .leading)
+            ForEach(Array(data.caseGyms.enumerated()), id: \.offset) { index, id in
+                ZStack {
+                    Circle().fill(Color.black.opacity(0.25))
+                    Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
+                    if let gym = GymCatalog.all.first(where: { $0.id == id }), data.caseEarned[index] {
+                        BadgeIcon(gym: gym, earned: true, size: 26)
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .frame(maxWidth: .infinity)
+            }
         }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.dark.opacity(0.85)))
+    }
+
+    private func partyRow(_ p: Palette) -> some View {
+        HStack(spacing: 8) {
+            ForEach(0..<6, id: \.self) { i in
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: 0xF7F5EE))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(p.dark.opacity(0.5), lineWidth: 1.5)
+                    if i < data.party.count {
+                        SpriteImage(path: data.party[i].spritePath, size: 40)
+                    } else {
+                        PokeballView(size: 14).opacity(0.25)
+                    }
+                }
+                .frame(height: 46)
+            }
+        }
+    }
+}
+
+/// The fine horizontal stripes of the games' card.
+private struct StripeTexture: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        var y = rect.minY
+        while y < rect.maxY {
+            p.addRect(CGRect(x: rect.minX, y: y, width: rect.width, height: 2))
+            y += 6
+        }
+        return p
     }
 }

@@ -42,6 +42,8 @@ struct NowPlayingCollapsedView: View {
     let track: NowPlayingService.Track
     var isHovering: Bool = false
     var morphNamespace: Namespace.ID? = nil
+    /// PokeNotch: the partner dancing in the right wing (replaces the EQ bars).
+    var partner: AnyView? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,16 +59,22 @@ struct NowPlayingCollapsedView: View {
 //                    )
 //                    .matchedGeometry(id: "music-eq", in: morphNamespace)
 //                    .padding(.trailing, NowPlayingMetrics.collapsedSidePadding + 2)
-                EQBarsView(
-                    isAnimating: track.isPlaying,
-                    primaryColor: track.artwork?.waveAccentColor() ?? .white
-                )
-                .frame(
-                    width: NowPlayingMetrics.collapsedBarsSize.width,
-                    height: NowPlayingMetrics.collapsedBarsSize.height
-                )
-                .matchedGeometry(id: "music-eq", in: morphNamespace)
-                .padding(.trailing, NowPlayingMetrics.collapsedSidePadding + 2)
+                if let partner {
+                    partner
+                        .frame(width: NowPlayingMetrics.collapsedBarsSize.width + 6)
+                        .padding(.trailing, NowPlayingMetrics.collapsedSidePadding - 2)
+                } else {
+                    EQBarsView(
+                        isAnimating: track.isPlaying,
+                        primaryColor: track.artwork?.waveAccentColor() ?? .white
+                    )
+                    .frame(
+                        width: NowPlayingMetrics.collapsedBarsSize.width,
+                        height: NowPlayingMetrics.collapsedBarsSize.height
+                    )
+                    .matchedGeometry(id: "music-eq", in: morphNamespace)
+                    .padding(.trailing, NowPlayingMetrics.collapsedSidePadding + 2)
+                }
             }
             .frame(maxWidth: .infinity)
 
