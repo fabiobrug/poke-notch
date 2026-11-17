@@ -278,21 +278,8 @@ struct PokemonExpandedView: View {
     /// Name plate + partner on its platform.
     private var portrait: some View {
         VStack(spacing: 2) {
-            HStack(spacing: 4) {
-                PokeballView(size: 11)
-                Text(shownName)
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                if let pokemon, pokemon.isShiny {
-                    Image(systemName: "sparkles").font(.system(size: 9)).foregroundStyle(.yellow)
-                }
-                if !championRegions.isEmpty {
-                    ChampionRibbon(regions: championRegions)
-                }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(Color.black.opacity(0.4)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+            PartnerNamePlate(name: shownName, typeColor: TypePalette.color(shownTypes.first ?? "normal"),
+                             shiny: pokemon?.isShiny == true, championRegions: championRegions)
             PokemonStage(path: shownSprite, types: shownTypes, size: 80,
                          idle: animationsEnabled && !activity.isResting)
                 .overlay { MegaBurst(tick: megaFlashTick, size: 80).allowsHitTesting(false) }
@@ -433,15 +420,108 @@ struct StatCard: View {
 }
 
 /// The Champion Ribbon, earned by Pokémon on a Hall of Fame team.
+/// The Champion Ribbon: a small flat rosette with two tails, drawn like the games'
+/// ribbon icons (solid colours, dark outline — no gradients).
 struct ChampionRibbon: View {
     let regions: [String]
-    var size: CGFloat = 11
+    var size: CGFloat = 12
 
     var body: some View {
-        Image(systemName: "rosette")
-            .font(.system(size: size, weight: .bold))
-            .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xD97706)], startPoint: .top, endPoint: .bottom))
-            .help("Champion Ribbon — Hall of Fame: \(Array(Set(regions)).sorted().joined(separator: ", "))")
+        RibbonMark()
+            .frame(width: size * 0.8, height: size)
+            .help("Champion Ribbon — Hall of Fame: \(Array(Set(regions)).sorted().map(\.capitalized).joined(separator: ", "))")
+            .accessibilityLabel("Champion Ribbon")
+    }
+}
+
+struct RibbonMark: View {
+    private let outline = Color(hex: 0x2A1F0E)
+    private let gold = Color(hex: 0xE7B93E)
+    private let goldLight = Color(hex: 0xF6DA7A)
+    private let red = Color(hex: 0xC2412D)
+    private let redDark = Color(hex: 0x8E2A1C)
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let d = min(w, h * 0.62)
+            ZStack(alignment: .top) {
+                // Tails
+                RibbonTail().fill(redDark).frame(width: d * 0.42, height: h * 0.5)
+                    .rotationEffect(.degrees(18), anchor: .top).offset(x: d * 0.14, y: d * 0.55)
+                RibbonTail().fill(red).frame(width: d * 0.42, height: h * 0.5)
+                    .rotationEffect(.degrees(-18), anchor: .top).offset(x: -d * 0.14, y: d * 0.55)
+                // Rosette
+                Circle().fill(gold).overlay(Circle().strokeBorder(outline, lineWidth: max(0.8, d * 0.1)))
+                    .frame(width: d, height: d)
+                Circle().fill(goldLight).frame(width: d * 0.42, height: d * 0.42).offset(y: d * 0.29)
+            }
+            .frame(width: w, height: h, alignment: .top)
+        }
+    }
+}
+
+/// A ribbon tail with the classic V notch at the bottom.
+private struct RibbonTail: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - rect.width * 0.45))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The partner's name, on the same slanted white plate as the PC Box's "BOX 1"
+/// and the region plates (game Summary screen style): Poké Ball, name in heavy
+/// italic, a type-coloured underline, shiny star and Champion Ribbon.
+struct PartnerNamePlate: View {
+    let name: String
+    let typeColor: Color
+    var shiny = false
+    var championRegions: [String] = []
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name)
+                .font(.system(size: 13, weight: .black).italic())
+                .foregroundStyle(Color(hex: 0x111111))
+                .lineLimit(1).minimumScaleFactor(0.6)
+            if shiny {
+                ShinyStar().fill(Color(hex: 0xE0A21B)).frame(width: 9, height: 9)
+                    .accessibilityLabel("Shiny")
+            }
+            if !championRegions.isEmpty {
+                ChampionRibbon(regions: championRegions, size: 13)
+            }
+        }
+        .padding(.leading, 18).padding(.trailing, 12)
+        .frame(height: 21)
+        .background(SlantedShape(slant: 0.45).fill(Color(hex: 0xF4F4F5)))
+        .overlay(alignment: .bottom) { SlantedShape(slant: 0.45).fill(typeColor).frame(height: 3) }
+        .overlay(alignment: .leading) { PokeballView(size: 13).offset(x: -3) }
+        .frame(maxWidth: 124)
+    }
+}
+
+/// The games' four-point shiny star.
+struct ShinyStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2
+        let inner = r * 0.32
+        var p = Path()
+        for i in 0..<8 {
+            let angle = Double(i) * .pi / 4 - .pi / 2
+            let radius = i.isMultiple(of: 2) ? r : inner
+            let point = CGPoint(x: c.x + CGFloat(cos(angle)) * radius, y: c.y + CGFloat(sin(angle)) * radius)
+            if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+        }
+        p.closeSubpath()
+        return p
     }
 }
 
