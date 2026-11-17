@@ -1,11 +1,11 @@
 //
 //  LiveActivityControllerTests.swift
-//  NotchLandTests
+//  PokeNotchTests
 //
 
 import Foundation
 import Testing
-@testable import NotchLand
+@testable import PokeNotch
 
 @MainActor
 struct LiveActivityControllerTests {

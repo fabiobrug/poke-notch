@@ -1,12 +1,12 @@
 //
 //  SmokeTests.swift
-//  NotchLandTests
+//  PokeNotchTests
 //
 //  Verifies the test target links against the app module.
 //
 
 import Testing
-@testable import NotchLand
+@testable import PokeNotch
 
 struct SmokeTests {
     @Test func smoke() {
