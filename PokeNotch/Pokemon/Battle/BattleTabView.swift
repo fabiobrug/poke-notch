@@ -9,7 +9,11 @@ import SwiftUI
 
 struct BattleTabView: View {
     enum Mode: Hashable { case raid, gyms, tower }
-    @State private var mode: Mode = .raid
+    @State private var mode: Mode
+
+    init(initialMode: Mode = .raid) {
+        _mode = State(initialValue: initialMode)
+    }
 
     var body: some View {
         VStack(spacing: 8) {

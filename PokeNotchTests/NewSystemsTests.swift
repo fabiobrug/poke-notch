@@ -252,6 +252,19 @@ struct NewSystemsStoreTests {
         #expect(store.dayCareBlockReason(partner) != nil)
     }
 
+    @Test func choosingADayCareResidentTakesItBack() throws {
+        let (store, ctx) = try makeStore()
+        let partner = addMon(ctx, speciesID: 1)
+        store.setActive(partner)
+        let a = addMon(ctx, speciesID: 4)
+        let b = addMon(ctx, speciesID: 7)
+        store.extras.update { $0.nursery.dayCare = [a.uuid, b.uuid] }
+        store.setActive(a)
+        #expect(!store.isInDayCare(a))
+        #expect(store.setInTeam(b, true))
+        #expect(!store.isInDayCare(b))
+    }
+
     @Test func gitHubActivityIsRewardedOnce() throws {
         let (store, _) = try makeStore()
         let candy = store.candy

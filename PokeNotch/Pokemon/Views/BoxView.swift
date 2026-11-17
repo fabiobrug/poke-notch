@@ -204,22 +204,34 @@ private struct DetailPanel: View {
     let mon: OwnedPokemon?
 
     var body: some View {
-        VStack(spacing: 5) {
+        // Scrolls instead of overflowing if a long name/ribbons ever make it taller.
+        ScrollView(.vertical, showsIndicators: false) {
+            content
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .gamePanel(tint: mon?.typeColor ?? PokeColors.primary, glow: UnitPoint(x: 0.5, y: 0.35), radius: 10, strength: 0.8)
+    }
+
+    private var content: some View {
+        VStack(spacing: 4) {
             if let mon {
-                HStack(spacing: 4) {
-                    Text(String(format: "No.%03d", mon.speciesID))
-                        .font(.system(size: 8, weight: .bold).monospacedDigit()).foregroundStyle(.secondary)
-                    Spacer()
-                    Button { game.toggleFavorite(mon) } label: {
-                        Image(systemName: mon.favorite ? "star.fill" : "star")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(mon.favorite ? Color(hex: 0xFACC15) : .secondary)
+                // Number and favorite sit on the stage's corners so the panel stays short.
+                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 50)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topLeading) {
+                        Text(String(format: "No.%03d", mon.speciesID))
+                            .font(.system(size: 8, weight: .bold).monospacedDigit()).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(mon.favorite ? "Unfavorite" : "Favorite")
-                    .help(mon.favorite ? "Unfavorite" : "Favorite (protects from transfer)")
-                }
-                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 60)
+                    .overlay(alignment: .topTrailing) {
+                        Button { game.toggleFavorite(mon) } label: {
+                            Image(systemName: mon.favorite ? "star.fill" : "star")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(mon.favorite ? Color(hex: 0xFACC15) : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(mon.favorite ? "Unfavorite" : "Favorite")
+                        .help(mon.favorite ? "Unfavorite" : "Favorite (protects from transfer)")
+                    }
                 HStack(spacing: 4) {
                     Text(mon.displayName).font(.system(size: 12, weight: .black).italic()).lineLimit(1).minimumScaleFactor(0.7)
                     if mon.isShiny { Image(systemName: "sparkles").font(.system(size: 8)).foregroundStyle(.yellow) }
@@ -236,9 +248,17 @@ private struct DetailPanel: View {
                             .font(.system(size: 8, weight: .bold)).foregroundStyle(.yellow)
                     }
                 }
+                // Two compact rows of actions: the panel must never grow taller than the
+                // notch (an overflowing child pushes the whole tab up and clips the bottom).
                 HStack(spacing: 4) {
                     if mon.isActive {
                         GameChip(text: "Partner", icon: "heart.fill", color: PokeColors.lilac, filled: true)
+                    } else if game.isInDayCare(mon) {
+                        Button { Task { await game.withdrawFromDayCare(mon) } } label: {
+                            Label("Take back", systemImage: "house.fill")
+                        }
+                        .buttonStyle(.game(PokeColors.lavender, compact: true))
+                        .help("\(mon.displayName) is at the Day Care. Take it back.")
                     } else {
                         Button("Partner") { game.setActive(mon) }
                             .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
@@ -251,34 +271,32 @@ private struct DetailPanel: View {
                             .buttonStyle(.game(Color(hex: 0xCA8A04), compact: true))
                     }
                 }
-                if game.isInDayCare(mon) {
-                    Button { Task { await game.withdrawFromDayCare(mon) } } label: {
-                        Label("At the Day Care · Take back", systemImage: "house.fill")
+                HStack(spacing: 4) {
+                    if !game.isInDayCare(mon), game.dayCareBlockReason(mon) == nil {
+                        Button { Task { await game.depositInDayCare(mon) } } label: {
+                            Image(systemName: "house.fill")
+                        }
+                        .buttonStyle(.gameSecondary(compact: true))
+                        .help("Leave at the Day Care — two compatible Pokémon may find an Egg while you type")
+                        .accessibilityLabel("Leave \(mon.displayName) at the Day Care")
                     }
-                    .buttonStyle(.gameSecondary(compact: true))
-                } else if game.dayCareBlockReason(mon) == nil {
-                    Button { Task { await game.depositInDayCare(mon) } } label: {
-                        Label("Leave at Day Care", systemImage: "house.fill")
+                    if game.canTransfer(mon), !game.isInDayCare(mon) {
+                        Button { game.transfer(mon) } label: {
+                            Text("Transfer · +\(CandyRules.transferValue(level: mon.level))")
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.gameSecondary(PokeGameColors.fight, compact: true))
+                        .help("Release it to the professor for \(CandyRules.transferValue(level: mon.level)) candy")
                     }
-                    .buttonStyle(.gameSecondary(compact: true))
-                    .help("Two compatible Pokémon at the Day Care may find an Egg while you type")
-                }
-                if game.canTransfer(mon), !game.isInDayCare(mon) {
-                    Button { game.transfer(mon) } label: {
-                        Text("Transfer · +\(CandyRules.transferValue(level: mon.level)) candy")
-                    }
-                    .buttonStyle(.gameSecondary(PokeGameColors.fight, compact: true))
-                    .help("Release it to the professor for candy")
                 }
             } else {
                 Text("Your Box is empty.\nWild Pokémon appear as you stay productive.")
                     .font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .frame(maxHeight: .infinity)
+                    .padding(.top, 40)
             }
         }
         .padding(8)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .gamePanel(tint: mon?.typeColor ?? PokeColors.primary, glow: UnitPoint(x: 0.5, y: 0.35), radius: 10, strength: 0.8)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 }
 

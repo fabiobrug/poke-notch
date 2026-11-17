@@ -12,7 +12,11 @@ struct PokemonHomeView: View {
     @EnvironmentObject var game: GameStore
 
     enum Tab: Hashable { case companion, team, battle, box, dex }
-    @State private var tab: Tab = .companion
+    @State private var tab: Tab
+
+    init(initialTab: Tab = .companion) {
+        _tab = State(initialValue: initialTab)
+    }
 
     var body: some View {
         if let session = game.battle {

@@ -140,6 +140,7 @@ private struct DexDetailPanel: View {
     var body: some View {
         let seen = game.isSeen(speciesID)
         let caught = game.isCaught(speciesID)
+        ScrollView(.vertical, showsIndicators: false) {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(String(format: "No.%04d", speciesID))
@@ -150,9 +151,9 @@ private struct DexDetailPanel: View {
             if seen, let entry {
                 Group {
                     if caught {
-                        PokemonStage(path: entry.spritePath, types: entry.types, size: 54)
+                        PokemonStage(path: entry.spritePath, types: entry.types, size: 46)
                     } else {
-                        SpriteImage(path: entry.spritePath, size: 54, silhouette: true)
+                        SpriteImage(path: entry.spritePath, size: 46, silhouette: true)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -161,16 +162,18 @@ private struct DexDetailPanel: View {
                     Text(genus).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
                 }
                 if caught {
-                    HStack(spacing: 3) { ForEach(entry.types, id: \.self) { TypeChip(type: $0, compact: true) } }
+                    HStack(spacing: 3) {
+                        ForEach(entry.types, id: \.self) { TypeChip(type: $0, compact: true) }
+                        Spacer(minLength: 2)
+                        if let h = entry.heightMeters, let w = entry.weightKilograms {
+                            Text(String(format: "%.1f m · %.1f kg", h, w))
+                                .font(.system(size: 8, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
                     if let text = entry.flavorText {
                         Text(text).font(.system(size: 8.5)).foregroundStyle(.white.opacity(0.75))
-                            .lineLimit(5).fixedSize(horizontal: false, vertical: true)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack(spacing: 8) {
-                        if let h = entry.heightMeters { Label(String(format: "%.1f m", h), systemImage: "ruler") }
-                        if let w = entry.weightKilograms { Label(String(format: "%.1f kg", w), systemImage: "scalemass") }
-                    }
-                    .font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
                 } else {
                     Text("Seen in the wild. Catch one to complete its entry.")
                         .font(.system(size: 9)).foregroundStyle(.secondary)
@@ -183,9 +186,10 @@ private struct DexDetailPanel: View {
                 Text("Not seen yet. Keep working — new Pokémon appear as you stay productive.")
                     .font(.system(size: 9)).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
         }
         .padding(8)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
         .frame(maxHeight: .infinity, alignment: .top)
         .gamePanel(tint: TypePalette.color(entry?.types.first ?? "normal"), glow: UnitPoint(x: 0.5, y: 0.3), radius: 10, strength: 0.6)
         .task(id: speciesID) {

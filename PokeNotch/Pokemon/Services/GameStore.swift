@@ -529,6 +529,7 @@ final class GameStore: ObservableObject {
     // MARK: - Companion selection
 
     func setActive(_ mon: OwnedPokemon) {
+        releaseFromDayCareIfNeeded(mon)
         activate(mon)
         refresh()
     }
@@ -652,6 +653,7 @@ final class GameStore: ObservableObject {
             guard !mon.inTeam, teamCount < unlockedTeamSlots() else { return false }
             // Enforce the single-legendary rule.
             if isLegendary(mon), teamHasLegendary { return false }
+            releaseFromDayCareIfNeeded(mon)
             mon.inTeam = true
         } else {
             guard !mon.isActive, mon.expeditionID == nil else { return false }

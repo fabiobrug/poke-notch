@@ -44,6 +44,16 @@ extension GameStore {
         await refreshPairing()
     }
 
+    /// A Pokémon picked as partner / added to the team leaves the Day Care first.
+    func releaseFromDayCareIfNeeded(_ mon: OwnedPokemon) {
+        guard isInDayCare(mon) else { return }
+        extras.update {
+            $0.nursery.dayCare.removeAll { $0 == mon.uuid }
+            $0.nursery.eggProgress = 0
+            $0.nursery.pairing = nil
+        }
+    }
+
     func withdrawFromDayCare(_ mon: OwnedPokemon) async {
         guard isInDayCare(mon) else { return }
         extras.update {
