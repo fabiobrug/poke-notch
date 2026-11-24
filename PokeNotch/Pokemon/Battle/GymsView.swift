@@ -43,12 +43,9 @@ struct GymsView: View {
         let region = league?.region ?? gym?.region ?? .kanto
         ScrollView {
             VStack(spacing: 7) {
-                RegionTabs(selected: region) { region in
-                    let gyms = GymCatalog.gyms(in: region)
-                    let target = gyms.first { !game.badges.contains($0.id) }?.id
-                        ?? (game.isChampion(region) ? gyms.first?.id : LeagueCatalog.league(for: region)?.id)
-                    select(target)
-                }
+                // One row: ◀ REGION ▶ and that region's badge case (badges + League).
+                BadgeCase(region: region, selectedID: id, nextID: nextID,
+                          onRegion: { selectRegion($0) }, onSelect: { select($0) })
                 if let league {
                     LeagueStage(league: league, rosterSprites: rosterSprites,
                                 onPrevious: { step(id, by: -1) }, onNext: { step(id, by: 1) })
@@ -56,7 +53,6 @@ struct GymsView: View {
                     VersusStage(gym: gym, rosterSprites: rosterSprites,
                                 onPrevious: { step(id, by: -1) }, onNext: { step(id, by: 1) })
                 }
-                BadgeCase(region: region, selectedID: id, nextID: nextID) { select($0) }
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
@@ -69,6 +65,14 @@ struct GymsView: View {
                 await loadRoster(gym.roster)
             }
         }
+    }
+
+    /// Jumps to a region: its next unearned gym, else its League (or first gym once champion).
+    private func selectRegion(_ region: GymRegion) {
+        let gyms = GymCatalog.gyms(in: region)
+        let target = gyms.first { !game.badges.contains($0.id) }?.id
+            ?? (game.isChampion(region) ? gyms.first?.id : LeagueCatalog.league(for: region)?.id)
+        select(target)
     }
 
     private func select(_ id: String?) {
@@ -90,44 +94,6 @@ struct GymsView: View {
     }
 }
 
-// MARK: - Region tabs
-
-private struct RegionTabs: View {
-    @EnvironmentObject var game: GameStore
-    let selected: GymRegion
-    let onSelect: (GymRegion) -> Void
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(GymRegion.allCases, id: \.self) { region in
-                let gyms = GymCatalog.gyms(in: region)
-                let earned = gyms.filter { game.badges.contains($0.id) }.count
-                let isSelected = region == selected
-                Button { onSelect(region) } label: {
-                    HStack(spacing: 3) {
-                        Text(region.name).font(.system(size: 9, weight: .heavy))
-                        Text("\(earned)").font(.system(size: 8, weight: .bold).monospacedDigit())
-                            .foregroundStyle(isSelected ? Color.black.opacity(0.5)
-                                             : (earned == gyms.count ? Color(hex: 0xFACC15) : Color.white.opacity(0.4)))
-                    }
-                    .foregroundStyle(isSelected ? Color(hex: 0x111111) : .white.opacity(0.8))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 18)
-                    .background(SlantedShape(slant: 0.5).fill(isSelected ? Color(hex: 0xF4F4F5) : Color.white.opacity(0.07)))
-                    .overlay(alignment: .bottom) {
-                        if isSelected {
-                            SlantedShape(slant: 0.5).fill(PokeGameColors.fight).frame(height: 3)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("\(region.name): \(earned)/\(gyms.count) badges")
-            }
-        }
-    }
-}
-
 // MARK: - VS stage
 
 private struct VersusStage: View {
@@ -136,6 +102,8 @@ private struct VersusStage: View {
     let rosterSprites: [Int: String]
     let onPrevious: () -> Void
     let onNext: () -> Void
+    /// Pre-battle order editor shown in place of the VS stage.
+    @State private var editingOrder = false
 
     var body: some View {
         let color = TypePalette.color(gym.type)
@@ -145,71 +113,87 @@ private struct VersusStage: View {
         let matchup = matchupLabel(lineup)
 
         VStack(spacing: 0) {
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                ZStack {
-                    background(color: color, width: w, height: h)
-
-                    // Your three (left, facing right).
-                    HStack(alignment: .bottom, spacing: -8) {
-                        ForEach(lineup, id: \.uuid) { mon in
-                            PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 40, flipped: true, glow: false)
-                        }
-                        if lineup.isEmpty {
-                            Text("Add Pokémon to your team").font(.system(size: 9)).foregroundStyle(.secondary)
-                        }
-                    }
-                    .position(x: w * 0.22, y: h * 0.66)
-
-                    // Leader's team (right, facing left).
-                    HStack(alignment: .bottom, spacing: -8) {
-                        ForEach(gym.roster, id: \.self) { id in
-                            PokemonStage(path: rosterSprites[id], types: [gym.type], size: 40, glow: false)
-                        }
-                    }
-                    .position(x: w * 0.78, y: h * 0.66)
-
-                    // VS in the middle.
-                    Text("VS")
-                        .font(.system(size: 24, weight: .black).italic())
-                        .foregroundStyle(.white)
-                        .shadow(color: color.opacity(0.9), radius: 6)
-                        .shadow(color: .black, radius: 1, y: 1)
-                        .position(x: w * 0.5, y: h * 0.62)
-
-                    // Leader banner (top right) and your matchup (top left).
-                    leaderBanner(color: color, earned: earned)
-                        .position(x: w - 104, y: 20)
-                    matchupTag(matchup)
-                        .position(x: 60, y: 16)
-
-                    // ‹ › step through gyms.
-                    arrow("chevron.left", action: onPrevious).position(x: 12, y: h * 0.6)
-                    arrow("chevron.right", action: onNext).position(x: w - 12, y: h * 0.6)
+            if editingOrder {
+                BattleLineupEditor(context: .gym(gym.id), autoLabel: "the best matchup for this gym") {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { editingOrder = false }
                 }
-                .frame(width: w, height: h)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(height: 94)
+                .transition(.opacity)
+            } else {
+                GeometryReader { geo in
+                    let w = geo.size.width, h = geo.size.height
+                    ZStack {
+                        background(color: color, width: w, height: h)
+
+                        // Your three (left, facing right) — click to change the order.
+                        Button { openOrder() } label: {
+                            HStack(alignment: .bottom, spacing: -8) {
+                                ForEach(lineup, id: \.uuid) { mon in
+                                    PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 40, flipped: true, glow: false)
+                                }
+                                if lineup.isEmpty {
+                                    Text("Add Pokémon to your team").font(.poke(9)).foregroundStyle(.secondary)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(lineup.isEmpty)
+                        .help("Change who leads and the battle order")
+                        .position(x: w * 0.22, y: h * 0.66)
+
+                        // Leader's team (right, facing left).
+                        HStack(alignment: .bottom, spacing: -8) {
+                            ForEach(gym.roster, id: \.self) { id in
+                                PokemonStage(path: rosterSprites[id], types: [gym.type], size: 40, glow: false)
+                            }
+                        }
+                        .position(x: w * 0.78, y: h * 0.66)
+
+                        // VS in the middle.
+                        Text("VS")
+                            .font(.poke(26))
+                            .foregroundStyle(PokeUI.gold)
+                            .pokeTextShadow()
+                            .position(x: w * 0.5, y: h * 0.62)
+
+                        // Leader banner (top right) and your matchup (top left).
+                        leaderBanner(color: color, earned: earned)
+                            .position(x: w - 104, y: 20)
+                        matchupTag(matchup)
+                            .position(x: 60, y: 16)
+
+                        // ‹ › step through gyms.
+                        arrow("chevron.left", action: onPrevious).position(x: 12, y: h * 0.6)
+                        arrow("chevron.right", action: onNext).position(x: w - 12, y: h * 0.6)
+                    }
+                    .frame(width: w, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(PokeUI.frame.opacity(0.85), lineWidth: 2))
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .frame(height: 94)
             }
-            .frame(height: 94)
 
             // Action bar.
             HStack(spacing: 8) {
                 EnergyPips(energy: game.battleEnergy)
                 if let next = game.charactersToNextEnergy() {
                     Text("+1 in \(next.formatted()) chars or a commit")
-                        .font(.system(size: 8)).foregroundStyle(.tertiary)
+                        .font(.poke(8)).foregroundStyle(.tertiary)
                 }
                 Spacer()
                 Text(earned ? "Rematch · +\(gym.rematchCandy) candy · +\(gym.rematchXP) XP"
                             : "Win the \(gym.badgeName): +\(Int(gym.perk.amount * 100))% \(gym.perk.label)")
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    .font(.poke(9)).foregroundStyle(.secondary)
                     .lineLimit(1)
+                OrderButton(editing: editingOrder, custom: game.hasCustomLineup(.gym(gym.id))) { toggleOrder() }
+                    .disabled(lineup.isEmpty)
                 Button {
+                    editingOrder = false
                     Task { await game.startGymBattle(gym) }
                 } label: {
-                    Label(earned ? "Rematch" : "Challenge", systemImage: "bolt.fill")
+                    Text(earned ? "Rematch" : "Challenge")
                 }
                 .buttonStyle(.game(color, compact: true))
                 .disabled(blocked != nil || game.isBusy)
@@ -217,13 +201,22 @@ private struct VersusStage: View {
             }
             .padding(.top, 6)
         }
+        .onChange(of: gym.id) { editingOrder = false }
+    }
+
+    private func openOrder() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { editingOrder = true }
+    }
+
+    private func toggleOrder() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { editingOrder.toggle() }
     }
 
     /// Diagonal split: your side dark, the gym's side in its type color, with the
     /// type emblem as a big watermark.
     private func background(color: Color, width w: CGFloat, height h: CGFloat) -> some View {
         ZStack {
-            Color(hex: 0x0B0B0F)
+            PokeUI.panel
             Path { p in
                 p.move(to: CGPoint(x: w * 0.58, y: 0))
                 p.addLine(to: CGPoint(x: w, y: 0))
@@ -231,7 +224,7 @@ private struct VersusStage: View {
                 p.addLine(to: CGPoint(x: w * 0.42, y: h))
                 p.closeSubpath()
             }
-            .fill(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.12)], startPoint: .topTrailing, endPoint: .bottomLeading))
+            .fill(color.opacity(0.22))
             // Bright seam along the split.
             Path { p in
                 p.move(to: CGPoint(x: w * 0.58, y: 0))
@@ -249,38 +242,38 @@ private struct VersusStage: View {
     private func leaderBanner(color: Color, earned: Bool) -> some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("GYM LEADER").font(.system(size: 7, weight: .black)).tracking(0.8).opacity(0.7)
-                Text(gym.leader).font(.system(size: 14, weight: .black).italic()).lineLimit(1).minimumScaleFactor(0.6)
+                Text("GYM LEADER").font(.poke(8)).foregroundStyle(PokeUI.dim)
+                Text(gym.leader).font(.poke(14)).lineLimit(1).minimumScaleFactor(0.6)
             }
             Spacer(minLength: 2)
             VStack(alignment: .trailing, spacing: 1) {
                 TypeChip(type: gym.type)
-                Text("Lv \(gym.level)").font(.system(size: 9, weight: .heavy).monospacedDigit())
+                Text("Lv \(gym.level)").font(.poke(9).monospacedDigit())
             }
             BadgeIcon(gym: gym, earned: earned, size: 24)
         }
-        .foregroundStyle(Color(hex: 0x111111))
-        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 3)
+        .foregroundStyle(PokeUI.text)
+        .pokeTextShadow()
+        .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 4)
         .frame(width: 196)
-        .background(SlantedShape(slant: 0.35).fill(Color(hex: 0xF4F4F5)))
-        .overlay(alignment: .bottom) { SlantedShape(slant: 0.35).fill(color).frame(height: 3) }
-        .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+        .pokeWindow(fill: PokeUI.panel, radius: 6)
     }
 
     private func matchupTag(_ matchup: (text: String, color: Color)) -> some View {
         Text(matchup.text)
-            .font(.system(size: 8, weight: .black))
+            .font(.poke(8))
             .tracking(0.6)
-            .padding(.horizontal, 10).padding(.vertical, 3)
-            .background(SlantedShape(slant: 0.5).fill(matchup.color.opacity(0.85)))
+            .padding(.horizontal, 7).frame(height: 16)
+            .background(RoundedRectangle(cornerRadius: 3).fill(matchup.color.opacity(0.85)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PokeUI.ink.opacity(0.7), lineWidth: 1))
             .foregroundStyle(.white)
+            .pokeTextShadow()
     }
 
     private func arrow(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .black))
-                .foregroundStyle(.white.opacity(0.8))
+            PokeArrow(color: PokeUI.frame, size: 10)
+                .scaleEffect(x: symbol == "chevron.left" ? -1 : 1)
                 .frame(width: 18, height: 30)
                 .contentShape(Rectangle())
         }
@@ -325,74 +318,64 @@ private struct BadgeCase: View {
     let region: GymRegion
     let selectedID: String
     let nextID: String
+    let onRegion: (GymRegion) -> Void
     let onSelect: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(GymCatalog.gyms(in: region)) { gym in
+        let regions = GymRegion.allCases
+        let index = regions.firstIndex(of: region) ?? 0
+        let gyms = GymCatalog.gyms(in: region)
+        let earnedCount = gyms.filter { game.badges.contains($0.id) }.count
+        HStack(spacing: 4) {
+            PokePagePlate(title: region.name.uppercased(), detail: "\(earnedCount)/\(gyms.count)",
+                          accent: earnedCount == gyms.count ? PokeUI.gold : PokeUI.red, width: 128,
+                          onPrevious: { onRegion(regions[(index - 1 + regions.count) % regions.count]) },
+                          onNext: { onRegion(regions[(index + 1) % regions.count]) })
+            Spacer(minLength: 4)
+            ForEach(gyms) { gym in
                 let earned = game.badges.contains(gym.id)
-                slot(id: gym.id, label: gym.badge, sub: gym.leader, earned: earned,
+                slot(id: gym.id, earned: earned,
                      help: "\(gym.leader) · \(gym.badgeName) · \(gym.type.capitalized) · Lv \(gym.level)") {
-                    BadgeIcon(gym: gym, earned: earned, size: 28)
+                    BadgeIcon(gym: gym, earned: earned, size: 20)
                 }
             }
             if let league = LeagueCatalog.league(for: region) {
-                Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 40)
+                Rectangle().fill(PokeUI.frame.opacity(0.15)).frame(width: 1, height: 18)
                 let champion = game.isChampion(region)
-                slot(id: league.id, label: league.region == .galar ? "Cup" : "League",
-                     sub: champion ? "Champion" : league.champion.name, earned: champion,
+                slot(id: league.id, earned: champion,
                      help: game.leagueUnlocked(region) ? "\(league.name) — Elite Four and Champion \(league.champion.name)"
                                                        : "Earn all 8 \(region.name) badges to enter the League") {
                     ZStack(alignment: .bottomTrailing) {
-                        TrophyEmblem(size: 26, earned: champion)
+                        TrophyEmblem(size: 19, earned: champion)
                         if !game.leagueUnlocked(region) {
-                            Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.6))
+                            Image(systemName: "lock.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(PokeUI.text.opacity(0.7))
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        .padding(.trailing, 6)
+        .frame(height: 30)
     }
 
-    private func slot<Icon: View>(id: String, label: String, sub: String, earned: Bool, help: String,
-                                  @ViewBuilder icon: () -> Icon) -> some View {
+    /// A badge in the case: framed when selected, ▶ cursor, a red pip on the next one.
+    private func slot<Icon: View>(id: String, earned: Bool, help: String, @ViewBuilder icon: () -> Icon) -> some View {
         let isSelected = id == selectedID
         return Button { onSelect(id) } label: {
-            VStack(spacing: 2) {
-                ZStack {
-                    if isSelected {
-                        Circle().fill(Color.white.opacity(0.1)).frame(width: 36, height: 36)
-                        Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 1.5).frame(width: 36, height: 36)
+            icon()
+                .frame(width: 26, height: 26)
+                .background(RoundedRectangle(cornerRadius: 5).fill(isSelected ? PokeUI.panelAlt : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isSelected ? PokeUI.frame : .clear, lineWidth: 1.5))
+                .overlay(alignment: .topTrailing) {
+                    if id == nextID && !earned {
+                        Circle().fill(PokeUI.red).overlay(Circle().strokeBorder(PokeUI.ink, lineWidth: 0.75))
+                            .frame(width: 6, height: 6).offset(x: 1, y: -1)
                     }
-                    icon()
                 }
-                .frame(height: 36)
-                .overlay(alignment: .leading) {
-                    if isSelected { PokeCursor(size: 8).offset(x: -6) }
-                }
-                Text(label)
-                    .font(.system(size: 7.5, weight: .heavy))
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundStyle(isSelected ? .white : (earned ? Color.white.opacity(0.75) : Color.white.opacity(0.35)))
-                if id == nextID && !earned {
-                    Text("NEXT").font(.system(size: 6, weight: .black)).tracking(0.5)
-                        .padding(.horizontal, 4).padding(.vertical, 1)
-                        .background(SlantedShape(slant: 0.5).fill(PokeGameColors.fight))
-                        .foregroundStyle(.white)
-                } else {
-                    Text(sub).font(.system(size: 6.5, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .foregroundStyle(Color.white.opacity(0.35))
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .help(id == nextID && !earned ? "Next: " + help : help)
     }
 }
 
@@ -406,6 +389,7 @@ private struct LeagueStage: View {
     let rosterSprites: [Int: String]
     let onPrevious: () -> Void
     let onNext: () -> Void
+    @State private var editingOrder = false
 
     var body: some View {
         let region = league.region
@@ -414,68 +398,83 @@ private struct LeagueStage: View {
         let opponent = league.opponent(at: stage)
         let color = TypePalette.color(opponent.type)
         let unlocked = game.leagueUnlocked(region)
-        let party = game.leagueParty()
+        let party = game.leagueParty(region)
         let blocked = game.leagueBlockReason(region)
 
         VStack(spacing: 0) {
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                ZStack {
-                    LeagueBackground(color: color, width: w, height: h)
+            if editingOrder {
+                BattleLineupEditor(context: .league(region.rawValue), autoLabel: "your party order",
+                                   carriedHP: { game.carriedHP($0, region: region) }) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { editingOrder = false }
+                }
+                .frame(height: 94)
+                .transition(.opacity)
+            } else {
+                GeometryReader { geo in
+                    let w = geo.size.width, h = geo.size.height
+                    ZStack {
+                        LeagueBackground(color: color, width: w, height: h)
 
-                    // Your party with carried HP.
-                    HStack(alignment: .bottom, spacing: -4) {
-                        ForEach(party, id: \.uuid) { mon in
-                            let hp = game.carriedHP(mon, region: region)
-                            VStack(spacing: 1) {
-                                SpriteImage(path: mon.spriteLocalPath, size: 30, trimmed: true)
-                                    .scaleEffect(x: -1, y: 1)
-                                    .opacity(hp <= 0 ? 0.25 : 1)
-                                    .saturation(hp <= 0 ? 0 : 1)
-                                HPBar(fraction: hp, height: 3).frame(width: 24)
+                        // Your party with carried HP — click to change the order.
+                        Button { setEditing(true) } label: {
+                            HStack(alignment: .bottom, spacing: -4) {
+                                ForEach(party, id: \.uuid) { mon in
+                                    let hp = game.carriedHP(mon, region: region)
+                                    VStack(spacing: 1) {
+                                        SpriteImage(path: mon.spriteLocalPath, size: 30, trimmed: true, grounded: true)
+                                            .scaleEffect(x: -1, y: 1)
+                                            .opacity(hp <= 0 ? 0.25 : 1)
+                                            .saturation(hp <= 0 ? 0 : 1)
+                                        HPBar(fraction: hp, height: 3).frame(width: 24)
+                                    }
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(party.isEmpty || !unlocked)
+                        .help("Change who leads and the battle order")
+                        .position(x: w * 0.24, y: h * 0.68)
+
+                        // The opponent's team.
+                        HStack(alignment: .bottom, spacing: -8) {
+                            ForEach(opponent.roster, id: \.self) { id in
+                                SpriteImage(path: rosterSprites[id], size: 30, trimmed: true, grounded: true)
                             }
                         }
-                    }
-                    .position(x: w * 0.24, y: h * 0.68)
+                        .position(x: w * 0.77, y: h * 0.7)
 
-                    // The opponent's team.
-                    HStack(alignment: .bottom, spacing: -8) {
-                        ForEach(opponent.roster, id: \.self) { id in
-                            SpriteImage(path: rosterSprites[id], size: 30, trimmed: true)
+                        Text("VS")
+                            .font(.poke(24))
+                            .foregroundStyle(PokeUI.gold)
+                            .pokeTextShadow()
+                            .position(x: w * 0.5, y: h * 0.62)
+
+                        banner(opponent: opponent, stage: stage)
+                            .position(x: w - 104, y: 20)
+                        progress(stage: stage, running: run != nil)
+                            .position(x: 74, y: 16)
+
+                        if !unlocked {
+                            ZStack {
+                                Color.black.opacity(0.55)
+                                Label(blocked ?? "Locked", systemImage: "lock.fill")
+                                    .font(.poke(11))
+                                    .foregroundStyle(.white.opacity(0.85))
+                            }
+                            .allowsHitTesting(false)
                         }
+
+                        arrowButton("chevron.left", action: onPrevious).position(x: 12, y: h * 0.6)
+                        arrowButton("chevron.right", action: onNext).position(x: w - 12, y: h * 0.6)
                     }
-                    .position(x: w * 0.77, y: h * 0.7)
-
-                    Text("VS")
-                        .font(.system(size: 22, weight: .black).italic())
-                        .foregroundStyle(.white)
-                        .shadow(color: color.opacity(0.9), radius: 6)
-                        .position(x: w * 0.5, y: h * 0.62)
-
-                    banner(opponent: opponent, stage: stage)
-                        .position(x: w - 104, y: 20)
-                    progress(stage: stage, running: run != nil)
-                        .position(x: 74, y: 16)
-
-                    if !unlocked {
-                        ZStack {
-                            Color.black.opacity(0.55)
-                            Label(blocked ?? "Locked", systemImage: "lock.fill")
-                                .font(.system(size: 11, weight: .heavy))
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-                        .allowsHitTesting(false)
-                    }
-
-                    arrowButton("chevron.left", action: onPrevious).position(x: 12, y: h * 0.6)
-                    arrowButton("chevron.right", action: onNext).position(x: w - 12, y: h * 0.6)
+                    .frame(width: w, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(hex: 0xF59E0B).opacity(0.35), lineWidth: 1))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .frame(width: w, height: h)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(hex: 0xF59E0B).opacity(0.35), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(height: 94)
             }
-            .frame(height: 94)
 
             HStack(spacing: 8) {
                 if game.isChampion(region) {
@@ -483,7 +482,7 @@ private struct LeagueStage: View {
                 }
                 Text(run != nil ? "Your Pokémon won't be healed between battles."
                                 : "\(league.name) · \(league.members.count) battles in a row, no healing · \(LeagueRules.entryCost) energy")
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    .font(.poke(9)).foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
                 if run != nil {
@@ -491,10 +490,17 @@ private struct LeagueStage: View {
                         .buttonStyle(.gameSecondary(compact: true))
                         .help("Give up this run (the energy is not refunded)")
                 }
+                if unlocked {
+                    OrderButton(editing: editingOrder, custom: game.hasCustomLineup(.league(region.rawValue))) {
+                        setEditing(!editingOrder)
+                    }
+                    .disabled(party.isEmpty)
+                }
                 Button {
+                    editingOrder = false
                     Task { await game.startLeagueBattle(region) }
                 } label: {
-                    Label(run != nil ? "Continue" : "Enter League", systemImage: "trophy.fill")
+                    Text(run != nil ? "Continue" : "Enter League")
                 }
                 .buttonStyle(.game(Color(hex: 0xD97706), compact: true))
                 .disabled(blocked != nil || game.isBusy)
@@ -502,27 +508,31 @@ private struct LeagueStage: View {
             }
             .padding(.top, 6)
         }
+        .onChange(of: league.id) { editingOrder = false }
+    }
+
+    private func setEditing(_ editing: Bool) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { editingOrder = editing }
     }
 
     private func banner(opponent: Gym, stage: Int) -> some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(opponent.title.uppercased()).font(.system(size: 7, weight: .black)).tracking(0.8).opacity(0.7)
-                Text(opponent.leader).font(.system(size: 14, weight: .black).italic()).lineLimit(1).minimumScaleFactor(0.6)
+                Text(opponent.title.uppercased()).font(.poke(8)).foregroundStyle(PokeUI.gold.opacity(0.8))
+                Text(opponent.leader).font(.poke(14)).lineLimit(1).minimumScaleFactor(0.6)
             }
             Spacer(minLength: 2)
             VStack(alignment: .trailing, spacing: 1) {
                 TypeChip(type: opponent.type)
-                Text("Lv \(opponent.level)").font(.system(size: 9, weight: .heavy).monospacedDigit())
+                Text("Lv \(opponent.level)").font(.poke(9).monospacedDigit())
             }
             if stage == league.finalStage { TrophyEmblem(size: 20) }
         }
-        .foregroundStyle(Color(hex: 0x111111))
-        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 3)
+        .foregroundStyle(PokeUI.text)
+        .pokeTextShadow()
+        .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 4)
         .frame(width: 196)
-        .background(SlantedShape(slant: 0.35).fill(Color(hex: 0xF4F4F5)))
-        .overlay(alignment: .bottom) { SlantedShape(slant: 0.35).fill(Color(hex: 0xF59E0B)).frame(height: 3) }
-        .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+        .pokeWindow(fill: Color(hex: 0x2A2214), radius: 6)
     }
 
     /// One pip per member; the Champion is a crown.
@@ -541,15 +551,15 @@ private struct LeagueStage: View {
                 .foregroundStyle(done ? Color(hex: 0xF59E0B) : (current ? .white : Color.white.opacity(0.25)))
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(SlantedShape(slant: 0.5).fill(Color.black.opacity(0.55)))
+        .padding(.horizontal, 8).frame(height: 18)
+        .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.ink.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.frame.opacity(0.25), lineWidth: 1))
     }
 
     private func arrowButton(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .black))
-                .foregroundStyle(.white.opacity(0.8))
+            PokeArrow(color: PokeUI.frame, size: 10)
+                .scaleEffect(x: symbol == "chevron.left" ? -1 : 1)
                 .frame(width: 18, height: 30)
                 .contentShape(Rectangle())
         }
@@ -566,7 +576,7 @@ private struct LeagueBackground: View {
     var body: some View {
         let w = width, h = height
         ZStack {
-            LinearGradient(colors: [Color(hex: 0x1A1408), Color(hex: 0x0B0B0F)], startPoint: .top, endPoint: .bottom)
+            Color(hex: 0x1C1A16)
             Path { p in
                 p.move(to: CGPoint(x: w * 0.58, y: 0))
                 p.addLine(to: CGPoint(x: w, y: 0))
@@ -574,7 +584,7 @@ private struct LeagueBackground: View {
                 p.addLine(to: CGPoint(x: w * 0.42, y: h))
                 p.closeSubpath()
             }
-            .fill(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.1)], startPoint: .topTrailing, endPoint: .bottomLeading))
+            .fill(color.opacity(0.2))
             Path { p in
                 p.move(to: CGPoint(x: w * 0.58, y: 0))
                 p.addLine(to: CGPoint(x: w * 0.42, y: h))
@@ -586,5 +596,28 @@ private struct LeagueBackground: View {
                 .position(x: w * 0.82, y: h * 0.5)
         }
         .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Order button
+
+/// Opens the pre-battle order editor ("Order"); a dot marks a custom order.
+struct OrderButton: View {
+    let editing: Bool
+    let custom: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Order", systemImage: "arrow.left.arrow.right")
+        }
+        .buttonStyle(GameButtonStyle(tint: PokeGameColors.pokemon, prominent: editing, compact: true))
+        .overlay(alignment: .topTrailing) {
+            if custom && !editing {
+                Circle().fill(Color(hex: 0xFACC15)).frame(width: 5, height: 5).offset(x: -2, y: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(custom ? "Battle order (custom) — change who leads" : "Change who leads and the battle order")
     }
 }

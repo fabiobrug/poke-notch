@@ -2,29 +2,29 @@
 //  IdleAnimations.swift
 //  PokeNotch
 //
-//  Small, low-cost SwiftUI animations for the companion. Idle is a gentle vertical
-//  bob; reactions are one-shot. All animations respect Reduce Motion and pause when
+//  Small, low-cost SwiftUI animations for the companion. Idle is a gentle breath
+//  anchored at the feet; reactions are one-shot. All animations respect Reduce Motion and pause when
 //  disabled, to protect battery.
 //
 
 import SwiftUI
 
-/// A gentle, continuous vertical bob for the idle companion.
-private struct IdleBob: ViewModifier {
+/// Idle "breathing": a slight squash-and-stretch anchored at the feet, so the
+/// Pokémon stays planted on its platform (a vertical bob made them look like they
+/// were floating). Clock-driven (`LoopingPhase`), never `repeatForever`.
+private struct IdleBreath: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var amplitude: CGFloat = 2
     var period: Double = 2.2
     var enabled: Bool = true
 
-    @State private var up = false
-
     func body(content: Content) -> some View {
         let active = enabled && !reduceMotion
-        content
-            .offset(y: active ? (up ? -amplitude : amplitude) : 0)
-            .animation(active ? .easeInOut(duration: period).repeatForever(autoreverses: true) : .default, value: up)
-            .onAppear { if active { up = true } }
-            .onChange(of: active) { _, isActive in up = isActive }
+        // `amplitude` used to be points of bob; map it to a few % of stretch.
+        let k = min(max(amplitude, 0), 4) * 0.012
+        LoopingPhase(period: period, active: active) { p in
+            content.scaleEffect(x: 1 - k * 0.5 * p, y: 1 + k * p, anchor: .bottom)
+        }
     }
 }
 
@@ -81,7 +81,7 @@ extension View {
 
     /// Continuous idle bob. Disable to fully stop the animation (locked screen, inactive).
     func pokemonIdle(amplitude: CGFloat = 2, period: Double = 2.2, enabled: Bool = true) -> some View {
-        modifier(IdleBob(amplitude: amplitude, period: period, enabled: enabled))
+        modifier(IdleBreath(amplitude: amplitude, period: period, enabled: enabled))
     }
 
     /// One-shot bounce whenever `trigger` changes.

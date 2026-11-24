@@ -156,6 +156,8 @@ nonisolated enum BattleEvent: Sendable, Equatable {
     case attack(side: BattleSide, attacker: Int, target: Int, move: BattleMove, damage: Int,
                 effectiveness: Double, critical: Bool, special: Bool)
     case faint(side: BattleSide, index: Int)
+    /// The trainer called its Pokémon back (a voluntary switch; `.switchIn` follows).
+    case recall(side: BattleSide, index: Int)
     case switchIn(side: BattleSide, index: Int)
     case megaEvolve(side: BattleSide, index: Int, from: String, into: String)
     case victory(BattleSide)
@@ -180,6 +182,10 @@ nonisolated struct BattleEngine: Sendable {
     private let opponentVariety: Double
     /// Each side may Mega Evolve once per battle.
     private(set) var megaUsed: Set<BattleSide> = []
+    /// The player's Pokémon fainted and they still have two or more left: they pick
+    /// who comes out next (free, like the games) via `sendReplacement`. `step()`
+    /// falls back to the next one in party order.
+    private(set) var awaitingPlayerReplacement = false
 
     init(player: [Combatant], opponent: [Combatant], seed: UInt64, opponentVariety: Double = BattleEngine.secondChoiceChance) {
         self.player = player
@@ -193,15 +199,47 @@ nonisolated struct BattleEngine: Sendable {
     func activeIndex(_ side: BattleSide) -> Int { side == .player ? playerIndex : opponentIndex }
     var isOver: Bool { winner != nil }
 
+    /// Can the player send in party member `index` right now (a switch, or the pick
+    /// after a faint)?
+    func canSwitch(to index: Int) -> Bool {
+        guard winner == nil, player.indices.contains(index), !player[index].isFainted else { return false }
+        return awaitingPlayerReplacement || index != playerIndex
+    }
+
+    /// Sends out the player's pick after a faint. Free — it doesn't use a turn.
+    mutating func sendReplacement(_ index: Int) -> [BattleEvent] {
+        guard awaitingPlayerReplacement, canSwitch(to: index) else { return [] }
+        awaitingPlayerReplacement = false
+        playerIndex = index
+        return [.switchIn(side: .player, index: index)]
+    }
+
     /// Plays exactly one action (one attack plus its consequences). `playerSpecial`
     /// powers up the player's attack if it's the player's turn; the returned events
     /// say whether it was used.
-    mutating func step(playerSpecial: Bool = false) -> [BattleEvent] {
+    ///
+    /// `playerSwitch` asks to switch to that party member. Like the games, a switch
+    /// is the player's action for the round and goes before any attack: it happens
+    /// on this step if the player hasn't acted yet this round (the opponent then
+    /// attacks the newcomer), otherwise at the start of the next round.
+    mutating func step(playerSpecial: Bool = false, playerSwitch: Int? = nil) -> [BattleEvent] {
         guard winner == nil else { return [] }
+        if awaitingPlayerReplacement {
+            let pick = playerSwitch.flatMap { canSwitch(to: $0) ? $0 : nil }
+                ?? player.firstIndex { !$0.isFainted } ?? playerIndex
+            return sendReplacement(pick)
+        }
         if queue.isEmpty {
             let p = player[playerIndex].stats.speed
             let o = opponent[opponentIndex].stats.speed
             queue = p >= o ? [.player, .opponent] : [.opponent, .player]
+        }
+        if let target = playerSwitch, canSwitch(to: target), queue.contains(.player) {
+            queue.removeAll { $0 == .player }
+            let from = playerIndex
+            playerIndex = target
+            actions += 1
+            return [.recall(side: .player, index: from), .switchIn(side: .player, index: target)] + endIfTooLong()
         }
         let side = queue.removeFirst()
         var events: [BattleEvent] = []
@@ -237,22 +275,29 @@ nonisolated struct BattleEngine: Sendable {
         if team(targetSide)[targetIndex].isFainted {
             events.append(.faint(side: targetSide, index: targetIndex))
             queue.removeAll { $0 == targetSide } // a fainted Pokémon doesn't act this round
-            if let next = team(targetSide).firstIndex(where: { !$0.isFainted }) {
-                if targetSide == .player { playerIndex = next } else { opponentIndex = next }
-                events.append(.switchIn(side: targetSide, index: next))
-            } else {
+            let usable = team(targetSide).indices.filter { !team(targetSide)[$0].isFainted }
+            if usable.isEmpty {
                 winner = side
                 events.append(.victory(side))
                 return events
+            } else if targetSide == .player, usable.count > 1 {
+                awaitingPlayerReplacement = true // the player chooses who's next
+            } else {
+                if targetSide == .player { playerIndex = usable[0] } else { opponentIndex = usable[0] }
+                events.append(.switchIn(side: targetSide, index: usable[0]))
             }
         }
 
-        if actions >= Self.maxActions {
-            let winnerSide: BattleSide = remainingHP(.player) >= remainingHP(.opponent) ? .player : .opponent
-            winner = winnerSide
-            events.append(.victory(winnerSide))
-        }
-        return events
+        return events + endIfTooLong()
+    }
+
+    /// Safety valve: past `maxActions`, the side with more HP left wins.
+    private mutating func endIfTooLong() -> [BattleEvent] {
+        guard actions >= Self.maxActions, winner == nil else { return [] }
+        let winnerSide: BattleSide = remainingHP(.player) >= remainingHP(.opponent) ? .player : .opponent
+        winner = winnerSide
+        awaitingPlayerReplacement = false
+        return [.victory(winnerSide)]
     }
 
     /// Plays the battle to the end (used by "Skip" and tests).

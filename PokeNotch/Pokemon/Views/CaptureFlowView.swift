@@ -99,12 +99,11 @@ struct CaptureFlowView: View {
                     .position(wild)
                     .allowsHitTesting(false)
                 }
-                SpriteImage(path: encounter?.spriteLocalPath, size: 76)
+                SpriteImage(path: encounter?.spriteLocalPath, size: 76, grounded: true)
                     .pokemonIdle(amplitude: 1.5, period: 1.8)
                     .scaleEffect(wildVisible ? 1 : 0.05, anchor: .center)
                     .opacity(wildVisible ? 1 : 0)
                     .offset(x: wildFlee ? 70 : 0)
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
                     .position(wild)
 
                 // The Poké Ball's flight from your side to the wild Pokémon.
@@ -132,10 +131,9 @@ struct CaptureFlowView: View {
                 BattlePlatform(color: partnerColor, width: 100)
                     .position(x: hand.x, y: h * 0.95)
                 if let partnerPath {
-                    SpriteImage(path: partnerPath, size: 58)
+                    SpriteImage(path: partnerPath, size: 58, grounded: true)
                         .scaleEffect(x: -1, y: 1)
                         .pokemonIdle(amplitude: 1.2, period: 1.4)
-                        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
                         .position(x: hand.x, y: h * 0.78)
                 }
 
@@ -146,9 +144,9 @@ struct CaptureFlowView: View {
                     .position(x: w - 70, y: h - 20)
             }
             .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -156,12 +154,12 @@ struct CaptureFlowView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 if isLegendary { Image(systemName: "crown.fill").font(.system(size: 8)).foregroundStyle(PokeColors.lilac) }
-                Text(name).font(.system(size: 12, weight: .heavy, design: .rounded)).lineLimit(1)
+                Text(name).font(.poke(12)).lineLimit(1)
                 if encounter?.isShiny == true { Image(systemName: "sparkles").font(.system(size: 9)).foregroundStyle(.yellow) }
                 ForEach(encounter?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
                 Spacer(minLength: 2)
                 if isNewSpecies {
-                    Text("NEW").font(.system(size: 8, weight: .black, design: .rounded))
+                    Text("NEW").font(.poke(8))
                         .padding(.horizontal, 4).padding(.vertical, 1)
                         .background(Capsule().fill(PokeGameColors.fight))
                         .foregroundStyle(.white)
@@ -170,14 +168,13 @@ struct CaptureFlowView: View {
                 }
             }
             HStack(spacing: 4) {
-                Text("CATCH").font(.system(size: 7, weight: .heavy)).foregroundStyle(Color(hex: 0xCA8A04))
-                GameBar(fraction: probability, colors: [Color(hex: 0xA16207), Color(hex: 0xCA8A04)], height: 5)
-                Text("\(chancePercent)%").font(.system(size: 8, weight: .bold).monospacedDigit()).foregroundStyle(.secondary)
+                Text("CATCH").font(.poke(8)).foregroundStyle(PokeUI.gold)
+                GameBar(fraction: probability, colors: [PokeUI.gold], height: 5)
+                Text("\(chancePercent)%").font(.poke(8).monospacedDigit()).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
     private var ballsCard: some View {
@@ -186,9 +183,8 @@ struct CaptureFlowView: View {
                 PokeballView(size: 11, master: masterBall).opacity(index < attemptsLeft ? 1 : 0.2)
             }
         }
-        .padding(.horizontal, 7).padding(.vertical, 4)
-        .background(Capsule().fill(.ultraThinMaterial))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .pokeWindow(fill: PokeUI.panel, radius: 6)
         .help("\(attemptsLeft) Poké Balls left")
     }
 
@@ -372,6 +368,5 @@ struct PokeballView: View {
             Circle().stroke(.black, lineWidth: size * 0.07)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
     }
 }

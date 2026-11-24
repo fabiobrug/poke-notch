@@ -28,9 +28,9 @@ struct PokemonHomeView: View {
     }
 
     private var home: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
             PokeMenuBar(tab: $tab)
-                .padding(.top, 8)
+                .padding(.top, 2)
                 .padding(.horizontal, 14)
 
             Group {
@@ -72,6 +72,10 @@ struct PokemonHomeView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Every tab stops above the notch's rounded bottom edge, so nothing
+            // (lists, grids, panels) ever looks sliced off by it.
+            .padding(.bottom, 14)
+            .clipped()
         }
         // Pin the whole thing to the top so the tabs never shift between Companion/Box.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -121,56 +125,87 @@ struct PokemonHomeView: View {
     }
 }
 
-/// The home menu in Sword/Shield style: dark pills; the selected one is the white
-/// pill with a red slanted tab and the › cursor.
+/// The home menu: words in the game font, the ▶ cursor and a framed box on the
+/// screen you're on — like a handheld game's menu, not an icon toolbar.
 private struct PokeMenuBar: View {
     @Binding var tab: PokemonHomeView.Tab
 
-    /// (tab, full label, short label, icon)
-    private let items: [(PokemonHomeView.Tab, String, String, String)] = [
-        (.companion, "Partner", "Partner", "heart.fill"),
-        (.team, "Party", "Party", "person.3.fill"),
-        (.battle, "Battle", "Battle", "bolt.fill"),
-        (.box, "PC Box", "Box", "shippingbox.fill"),
-        (.dex, "Pokédex", "Dex", "book.closed.fill"),
+    private let items: [PokeTabBar<PokemonHomeView.Tab>.Item] = [
+        .init(id: .companion, title: "Partner", short: "Partner"),
+        .init(id: .team, title: "Party", short: "Party"),
+        .init(id: .battle, title: "Battle", short: "Battle"),
+        .init(id: .box, title: "PC Box", short: "Box"),
+        .init(id: .dex, title: "Pokédex", short: "Dex"),
     ]
 
-    private enum Density { case full, short, iconsWhenIdle }
+    var body: some View {
+        PokeTabBar(items: items, selection: $tab)
+    }
+}
+
+/// A row of game-menu tabs. Falls back to short labels when space is tight
+/// (labels never truncate).
+struct PokeTabBar<ID: Hashable>: View {
+    struct Item {
+        let id: ID
+        let title: String
+        var short: String? = nil
+    }
+
+    let items: [Item]
+    @Binding var selection: ID
+    var size: CGFloat = 12
 
     var body: some View {
-        // Five tabs don't always fit the notch: fall back to shorter labels, then to
-        // icons for the tabs you're not on. Labels never get truncated.
         ViewThatFits(in: .horizontal) {
-            bar(.full, spacing: 12)
-            bar(.short, spacing: 10)
-            bar(.iconsWhenIdle, spacing: 10)
+            bar(short: false)
+            bar(short: true)
         }
     }
 
-    private func bar(_ density: Density, spacing: CGFloat) -> some View {
-        HStack(spacing: spacing) {
-            ForEach(items, id: \.0) { item in
-                let selected = tab == item.0
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = item.0 }
-                } label: {
-                    switch density {
-                    case .full: Label(item.1, systemImage: item.3)
-                    case .short: Label(item.2, systemImage: item.3)
-                    case .iconsWhenIdle:
-                        if selected { Label(item.2, systemImage: item.3) } else { Image(systemName: item.3) }
-                    }
+    private func bar(short: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(items, id: \.id) { item in
+                PokeTab(title: short ? (item.short ?? item.title) : item.title,
+                        selected: selection == item.id, size: size) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection = item.id }
                 }
-                .buttonStyle(GameButtonStyle(tint: selected ? PokeGameColors.fight : Color.white.opacity(0.25),
-                                             prominent: selected, compact: true))
-                .fixedSize()
-                .help(item.1)
-                .accessibilityLabel(item.1)
-                .overlay(alignment: .leading) {
-                    if selected { PokeCursor(size: 9).offset(x: -10).allowsHitTesting(false) }
-                }
+                .help(item.title)
+                .accessibilityLabel(item.title)
             }
         }
-        .padding(.leading, 10)
+        .fixedSize()
+    }
+}
+
+private struct PokeTab: View {
+    let title: String
+    let selected: Bool
+    var size: CGFloat = 12
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                PokeArrow(size: 7)
+                    .opacity(selected ? 1 : (hovering ? 0.55 : 0))
+                Text(title).font(.poke(size))
+                    .foregroundStyle(selected ? PokeUI.text : (hovering ? PokeUI.text.opacity(0.85) : PokeUI.dim))
+                    .pokeTextShadow()
+            }
+            .padding(.leading, 7).padding(.trailing, 11)
+            .frame(height: 22)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 5).fill(PokeUI.panelAlt)
+                    RoundedRectangle(cornerRadius: 5).strokeBorder(PokeUI.frame, lineWidth: 1.5)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -357,7 +357,10 @@ nonisolated enum GymCatalog {
     }
 
     /// Picks the best 3 fighters: level weighted by type matchup vs the gym type.
-    static func lineup<T>(from candidates: [T], vsType: String, types: (T) -> [String], level: (T) -> Int, size: Int = 3) -> [T] {
+    /// How many of your Pokémon fight a gym.
+    static let lineupSize = 3
+
+    static func lineup<T>(from candidates: [T], vsType: String, types: (T) -> [String], level: (T) -> Int, size: Int = lineupSize) -> [T] {
         let scored = candidates.enumerated().map { offset, mon -> (T, Double, Int) in
             let attack = TypeChart.bestMove(attackerTypes: types(mon), defender: [vsType]).multiplier
             let defense = TypeChart.effectiveness(attack: vsType, defender: types(mon))

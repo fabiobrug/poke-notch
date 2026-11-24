@@ -27,8 +27,9 @@ extension GameStore {
         return run
     }
 
-    /// The League's party: everyone at home on the team (up to six), in team order.
-    func leagueParty() -> [OwnedPokemon] { Array(homeTeam().prefix(TeamBonusCalculator.maxTeamSize)) }
+    /// The League's party: everyone at home on the team (up to six), in team order
+    /// or the battle order you set for this League.
+    func leagueParty(_ region: GymRegion) -> [OwnedPokemon] { battleLineup(.league(region.rawValue)) }
 
     /// HP fraction a party member carries in the current run (1 = full).
     func carriedHP(_ mon: OwnedPokemon, region: GymRegion) -> Double {
@@ -41,7 +42,7 @@ extension GameStore {
             let have = GymCatalog.gyms(in: region).filter { badges.contains($0.id) }.count
             return "Earn all 8 \(region.name) badges (\(have)/8)"
         }
-        if leagueParty().isEmpty { return "Add Pokémon to your team" }
+        if leagueParty(region).isEmpty { return "Add Pokémon to your team" }
         if leagueRun(for: region) == nil, battleEnergy < LeagueRules.entryCost {
             return "Needs \(LeagueRules.entryCost) energy to enter"
         }
@@ -63,7 +64,7 @@ extension GameStore {
         guard let run = leagueRun(for: region) else { return }
 
         var party: [Combatant] = []
-        for mon in leagueParty() { party.append(await combatant(for: mon)) }
+        for mon in leagueParty(region) { party.append(await combatant(for: mon)) }
         let players = LeagueRules.applyCarriedHP(party, carried: run.carriedHP)
         guard !players.isEmpty else {
             extras.update { $0.leagueRun = nil }
@@ -150,7 +151,7 @@ extension GameStore {
 
         // Champion defeated: Hall of Fame.
         let firstTitle = !isChampion(league.region)
-        let partyMons = leagueParty()
+        let partyMons = leagueParty(league.region)
         let party = partyMons.map { "\($0.displayName) Lv \($0.level)" }
         let candy = firstTitle ? LeagueRules.championCandy : LeagueRules.defenseCandy
         extras.update {

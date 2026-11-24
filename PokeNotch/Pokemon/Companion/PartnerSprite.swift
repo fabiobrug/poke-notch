@@ -136,7 +136,7 @@ struct PartnerSprite: View {
         let emote: EmoteKind? = showHeart ? .heart : EmoteKind.for(activity)
         let motion = Motion(activity: activity, t: moving ? t : 0, pace: paceDistance, size: size)
 
-        return SpriteImage(path: path, size: size, trimmed: trimmed)
+        return SpriteImage(path: path, size: size, trimmed: trimmed, grounded: true)
             // Facing the way it's running (sprites face left by default).
             .scaleEffect(x: motion.facingRight ? -1 : 1, y: 1)
             .scaleEffect(x: motion.squashX, y: motion.squashY, anchor: .bottom)

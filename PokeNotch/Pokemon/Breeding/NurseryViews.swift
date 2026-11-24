@@ -20,7 +20,7 @@ struct NurserySection: View {
                 Spacer()
                 if game.nursery.hatchedTotal > 0 {
                     Text("\(game.nursery.hatchedTotal) hatched")
-                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                        .font(.poke(9)).foregroundStyle(.secondary)
                 }
             }
             HStack(alignment: .top, spacing: 8) {
@@ -45,7 +45,7 @@ struct NurserySection: View {
     private func dayCare(_ members: [OwnedPokemon]) -> some View {
         if members.isEmpty {
             Text("Leave two Pokémon at the Day Care from your PC Box. As you type, they may find an Egg — and every keystroke helps eggs hatch.")
-                .font(.system(size: 9)).foregroundStyle(.secondary)
+                .font(.poke(9)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(alignment: .leading, spacing: 4) {
@@ -54,8 +54,8 @@ struct NurserySection: View {
                         HStack(spacing: 3) {
                             SpriteImage(path: mon.spriteLocalPath, size: 26, trimmed: true)
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(mon.displayName).font(.system(size: 9, weight: .heavy)).lineLimit(1)
-                                Text("Lv \(mon.level)").font(.system(size: 8, weight: .bold).monospacedDigit()).foregroundStyle(.secondary)
+                                Text(mon.displayName).font(.poke(9)).lineLimit(1)
+                                Text("Lv \(mon.level)").font(.poke(8).monospacedDigit()).foregroundStyle(.secondary)
                             }
                             Button { Task { await game.withdrawFromDayCare(mon) } } label: {
                                 Image(systemName: "xmark").font(.system(size: 7, weight: .black))
@@ -68,10 +68,10 @@ struct NurserySection: View {
                     }
                 }
                 if let pairing = game.currentPairing {
-                    Text(pairing.message).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(pairing.message).font(.poke(9)).foregroundStyle(.secondary).lineLimit(2)
                     if pairing.compatible {
                         if game.nursery.eggs.count >= BreedingRules.maxEggs {
-                            Text("Your team can't carry more Eggs.").font(.system(size: 8)).foregroundStyle(.tertiary)
+                            Text("Your team can't carry more Eggs.").font(.poke(8)).foregroundStyle(.tertiary)
                         } else {
                             GameBar(fraction: Double(game.nursery.eggProgress) / Double(max(1, pairing.charactersPerEgg)),
                                     colors: [PokeColors.lavender.opacity(0.7), PokeColors.lilac], height: 3)
@@ -80,7 +80,7 @@ struct NurserySection: View {
                         }
                     }
                 } else if members.count == 1 {
-                    Text("Leave one more Pokémon to see if they get along.").font(.system(size: 9)).foregroundStyle(.secondary)
+                    Text("Leave one more Pokémon to see if they get along.").font(.poke(9)).foregroundStyle(.secondary)
                 }
             }
         }
@@ -153,7 +153,7 @@ struct HatchView: View {
             ZStack {
                 BattlePlatform(color: hatched?.typeColor ?? PokeColors.lavender, width: 90).offset(y: 36)
                 if let hatched {
-                    SpriteImage(path: hatched.spriteLocalPath, size: 68)
+                    SpriteImage(path: hatched.spriteLocalPath, size: 68, grounded: true)
                         .transition(.scale(scale: 0.3).combined(with: .opacity))
                 } else {
                     EggShape(spots: egg.isShiny ? Color(hex: 0xFACC15) : Color(hex: 0x86EFAC))

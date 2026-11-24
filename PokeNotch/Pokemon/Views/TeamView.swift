@@ -32,6 +32,14 @@ struct TeamView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: editing)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: showBoosts)
         }
+        // The list fades out at the bottom (it scrolls on to the Day Care and
+        // boosts) instead of ending on a hard, sliced-off edge.
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 18)
+            }
+        }
     }
 }
 
@@ -49,11 +57,11 @@ private struct BoostsDisclosure: View {
                 HStack(spacing: 6) {
                     SectionLabel(text: "Boosts", icon: "sparkles", color: .secondary)
                     Text(String(format: "Keys ×%.2f · Commits ×%.2f", bonus.keyboardMultiplier, bonus.commitMultiplier))
-                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                        .font(.poke(9).monospacedDigit())
                         .foregroundStyle(.secondary)
                     if !synergies.isEmpty {
                         Text("· \(synergies.count) synerg\(synergies.count == 1 ? "y" : "ies")")
-                            .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                            .font(.poke(9)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.down")
@@ -159,7 +167,7 @@ private struct TeamBonusCard: View {
             // Active type synergies (2+ of a type).
             if synergies.isEmpty {
                 Text("Add 2+ Pokémon of the same type to unlock a type buff.")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .font(.poke(10)).foregroundStyle(.tertiary)
             } else {
                 FlowRow(spacing: 5) {
                     ForEach(synergies) { syn in
@@ -169,7 +177,7 @@ private struct TeamBonusCard: View {
             }
             if bonus.legendaryBoosted {
                 Text("A legendary is amplifying all buffs ×\(String(format: "%.1f", TeamBonusCalculator.legendaryBoost)).")
-                    .font(.system(size: 9)).foregroundStyle(PokeColors.sparkle)
+                    .font(.poke(9)).foregroundStyle(PokeColors.sparkle)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,9 +220,9 @@ private struct TeamBonusCard: View {
                 .foregroundStyle(PokeColors.lilac)
                 .frame(width: 20, height: 20)
                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.06)))
-            Text(label.uppercased()).font(.system(size: 8, weight: .bold)).tracking(0.4).foregroundStyle(.secondary)
+            Text(label.uppercased()).font(.poke(8)).tracking(0.4).foregroundStyle(.secondary)
             Spacer(minLength: 2)
-            Text(value).font(.system(size: 12, weight: .heavy).monospacedDigit())
+            Text(value).font(.poke(12).monospacedDigit())
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .frame(maxWidth: .infinity)
@@ -230,9 +238,9 @@ private struct SynergyChip: View {
         HStack(spacing: 4) {
             Image(systemName: TypePalette.icon(synergy.type)).font(.system(size: 8, weight: .bold))
             Text("\(synergy.type.uppercased()) ×\(synergy.count)")
-                .font(.system(size: 8, weight: .heavy))
+                .font(.poke(8))
             Text("→ \(synergy.category.label)")
-                .font(.system(size: 8, weight: .medium)).opacity(0.85)
+                .font(.poke(8)).opacity(0.85)
         }
         .padding(.horizontal, 7).padding(.vertical, 3)
         .background(Capsule().fill(TypePalette.color(synergy.type).opacity(boosted ? 0.2 : 0.14)))
@@ -279,14 +287,14 @@ private struct SquadSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 SectionLabel(text: "Your team", icon: "shield.lefthalf.filled")
-                Text("\(team.count)/\(slots)").font(.system(size: 9, weight: .bold).monospacedDigit()).foregroundStyle(.tertiary)
+                Text("\(team.count)/\(slots)").font(.poke(9).monospacedDigit()).foregroundStyle(.tertiary)
                 Spacer()
                 GameChip(text: "\(game.candy) candy", icon: "birthday.cake.fill", color: PokeColors.lilac, filled: true)
                     .help("Tap +1 Lv under a Pokémon to feed it a level")
                 Button {
                     editing.toggle()
                 } label: {
-                    Label(editing ? "Done" : "Manage", systemImage: editing ? "checkmark" : "slider.horizontal.3")
+                    Text(editing ? "Done" : "Manage")
                 }
                 .buttonStyle(editing ? .game(compact: true) : .gameSecondary(compact: true))
             }
@@ -331,12 +339,12 @@ private struct SquadSection: View {
             if editing {
                 Label("Drag to reorder — the order is who steps up first in raids and dances first.",
                       systemImage: "hand.draw")
-                    .font(.system(size: 9)).foregroundStyle(.tertiary)
+                    .font(.poke(9)).foregroundStyle(.tertiary)
             }
             if editing, let next = game.nextSlotUnlockLevel() {
                 Label("Next slot unlocks at Lv. \(next) — your highest is Lv. \(game.highestOwnedLevel())",
                       systemImage: "lock.open")
-                    .font(.system(size: 9)).foregroundStyle(.tertiary)
+                    .font(.poke(9)).foregroundStyle(.tertiary)
             }
         }
         .padding(10)
@@ -397,7 +405,7 @@ private struct BenchPicker: View {
 
             if filtered.isEmpty {
                 Text(benched.isEmpty ? "Every Pokémon you own is on the team." : "No Pokémon match “\(query)”")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .font(.poke(10)).foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
             }
 
@@ -457,7 +465,7 @@ private struct BenchCell: View {
                 ZStack(alignment: .topTrailing) {
                     ZStack(alignment: .bottom) {
                         BattlePlatform(color: mon.typeColor, width: 34).offset(y: 3)
-                        SpriteImage(path: mon.spriteLocalPath, size: 32)
+                        SpriteImage(path: mon.spriteLocalPath, size: 32, grounded: true)
                     }
                     .frame(maxWidth: .infinity)
                     if isLegendary {
@@ -466,8 +474,8 @@ private struct BenchCell: View {
                             .foregroundStyle(PokeColors.sparkle)
                     }
                 }
-                Text(mon.displayName).font(.system(size: 8, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                Text("Lv \(mon.level)").font(.system(size: 7, weight: .semibold)).foregroundStyle(.secondary)
+                Text(mon.displayName).font(.poke(8)).lineLimit(1).minimumScaleFactor(0.7)
+                Text("Lv \(mon.level)").font(.poke(7)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(4)
@@ -491,7 +499,7 @@ struct SearchField: View {
             Image(systemName: "magnifyingglass").font(.system(size: 9)).foregroundStyle(.secondary)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 10))
+                .font(.poke(10))
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 9)).foregroundStyle(.secondary)
@@ -499,8 +507,9 @@ struct SearchField: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.secondary.opacity(0.12)))
+        .padding(.horizontal, 6).frame(height: 18)
+        .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.ink.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1))
     }
 }
 
@@ -520,53 +529,73 @@ private struct TeamSlot: View {
         return Double(mon.currentXP) / Double(max(1, levels.xpToNext(level: mon.level)))
     }
 
+    /// Every party card is the same height (feed button or not) so the row lines up.
+    static let height: CGFloat = 124
+
     var body: some View {
         VStack(spacing: 3) {
-            ZStack(alignment: .topTrailing) {
-                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 50)
-                    .frame(maxWidth: .infinity)
-                if editing {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .help("Drag to reorder")
-                }
-                if mon.isActive {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(PokeColors.lilac)
-                        .help("Your companion")
-                } else if editing, canRemove {
-                    Button(action: onRemove) {
-                        Image(systemName: "minus.circle.fill").font(.system(size: 12)).foregroundStyle(.secondary)
+            PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 48)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .topLeading) {
+                    if editing {
+                        Image(systemName: "line.3.horizontal")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(PokeUI.dim)
+                            .help("Drag to reorder")
+                    } else {
+                        VStack(spacing: 2) { ForEach(mon.types, id: \.self) { TypeChip(type: $0, compact: true) } }
                     }
-                    .buttonStyle(.plain)
-                    .help("Remove from team")
                 }
-            }
+                .overlay(alignment: .topTrailing) {
+                    if mon.isActive {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(PokeUI.gold)
+                            .help("Your partner")
+                    } else if editing, canRemove {
+                        Button(action: onRemove) {
+                            Image(systemName: "minus.circle.fill").font(.system(size: 12)).foregroundStyle(PokeUI.dim)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Remove from team")
+                    }
+                }
             HStack(spacing: 2) {
                 if isLegendary {
-                    Image(systemName: "crown.fill").font(.system(size: 7)).foregroundStyle(PokeColors.sparkle)
+                    Image(systemName: "crown.fill").font(.system(size: 7)).foregroundStyle(PokeUI.gold)
                 }
-                Text(mon.displayName).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(mon.displayName).font(.poke(11)).foregroundStyle(PokeUI.text).pokeTextShadow()
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
-            HStack(spacing: 2) {
-                ForEach(mon.types, id: \.self) { TypeChip(type: $0, compact: true) }
-                Text("Lv \(mon.level)").font(.system(size: 8, weight: .heavy).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            HStack(spacing: 3) {
+                LevelText(level: mon.level, size: 10.5)
                 if mon.prestige > 0 {
-                    Label("\(mon.prestige)", systemImage: "star.fill").labelStyle(CompactIconLabelStyle()).font(.system(size: 8, weight: .bold)).foregroundStyle(PokeColors.sparkle)
+                    HStack(spacing: 1) {
+                        Image(systemName: "star.fill").font(.system(size: 6, weight: .bold))
+                        Text("\(mon.prestige)").font(.poke(9))
+                    }
+                    .foregroundStyle(PokeUI.gold)
                 }
             }
-            GameBar(fraction: xpFraction, colors: PokeGameColors.exp, height: 3)
-                .padding(.horizontal, 4)
-            if mon.level < LevelService().maxLevel {
-                FeedCandyButton(cost: feedCost, enabled: canFeed, action: onFeed)
-                    .frame(maxWidth: .infinity)
-                    .fixedSize(horizontal: true, vertical: false)
+            GameBar(fraction: xpFraction, colors: [PokeUI.blue], height: 3)
+                .padding(.horizontal, 6)
+            Group {
+                if mon.level < LevelService().maxLevel {
+                    Button(action: onFeed) {
+                        HStack(spacing: 2) { CandyIcon(size: 8); Text("+1 · \(feedCost)") }
+                    }
+                    .buttonStyle(PokeMiniButtonStyle())
+                    .disabled(!canFeed)
+                    .help(canFeed ? "Spend \(feedCost) candy to give +1 level"
+                                  : "Needs \(feedCost) candy — earn it from daily tasks, gym and raid wins, and Box transfers")
+                } else {
+                    Text("MAX").font(.poke(9)).foregroundStyle(PokeUI.dim)
+                }
             }
+            .frame(height: 16)
         }
-        .padding(.horizontal, 4).padding(.vertical, 6)
+        .padding(.horizontal, 4).padding(.top, 6).padding(.bottom, 5)
+        .frame(height: Self.height, alignment: .top)
         .gameTile(tint: mon.typeColor, selected: mon.isActive)
     }
 }
@@ -583,15 +612,16 @@ private struct EmptySlot: View {
                 .foregroundStyle(.tertiary)
             if let requiredLevel {
                 Text("Lv. \(requiredLevel)")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.poke(8))
                     .foregroundStyle(.tertiary)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 104)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.25)))
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .frame(maxWidth: .infinity)
+        .frame(height: TeamSlot.height)
+        .background(RoundedRectangle(cornerRadius: 7).fill(PokeUI.ink.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: 7)
             .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4]))
-            .foregroundStyle(Color.secondary.opacity(locked ? 0.15 : 0.3)))
+            .foregroundStyle(PokeUI.frame.opacity(locked ? 0.15 : 0.3)))
     }
 }
 

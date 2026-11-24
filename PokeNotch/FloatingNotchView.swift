@@ -923,9 +923,14 @@ struct FloatingNotchView: View {
             }
         case "expanded-event-detail":
             if let event = countdown.trackedEvent {
-                featureWithCompanion {
-                    FocusedEventDetailView(event: event, onSkip: { countdown.skip(event.id) })
-                }
+                // The card draws the partner itself (on its platform, clear of the
+                // rounded bottom corner), so no extra companion slot here.
+                FocusedEventDetailView(
+                    event: event,
+                    partnerPath: game.activePokemon()?.spriteLocalPath,
+                    partnerTypes: game.activePokemon()?.types ?? [],
+                    onSkip: { countdown.skip(event.id) }
+                )
             } else {
                 featureWithCompanion { CalendarNotchView() }
             }

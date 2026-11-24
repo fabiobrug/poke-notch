@@ -52,13 +52,24 @@ final class BattleSession: ObservableObject, Identifiable {
     @Published private(set) var specialArmed = false
     /// Post-battle dialog pages (game-style), and which page hands over the badge.
     @Published private(set) var outcome = GymBattleOutcome(pages: [], badgePage: nil)
+    /// Party slot the player asked to switch to (happens on their next turn).
+    @Published private(set) var pendingSwitch: Int?
+    /// The player's Pokémon fainted: the party menu is open to pick the next one.
+    @Published private(set) var choosingReplacement = false
+    /// When the pick falls back to the next Pokémon in order.
+    @Published private(set) var replacementDeadline: Date?
+    /// The side whose Pokémon is being called back into its ball.
+    @Published private(set) var recalling: BattleSide?
 
     /// Applies rewards when the battle ends; returns the dialog to show.
     var onFinish: ((Bool) -> GymBattleOutcome)?
 
     static let keystrokesPerSpecial = 35.0
+    /// Seconds to pick the next Pokémon after a faint before the next in order goes.
+    static let replacementWindow: TimeInterval = 8
 
     private var runTask: Task<Void, Never>?
+    private var replacementChoice: Int?
     private var skipRequested = false
     private var floatCounter = 0
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -102,11 +113,46 @@ final class BattleSession: ObservableObject, Identifiable {
         message = "Focus Blast is ready!"
     }
 
+    /// Party slot on screen for the player (lags the engine while events animate).
+    var shownPlayerIndex: Int { shownIndex[.player] ?? 0 }
+
+    /// Can the player pick this party member now (switch, or the pick after a faint)?
+    func canSwitch(to index: Int) -> Bool {
+        guard phase == .fighting else { return false }
+        if choosingReplacement { return engine.canSwitch(to: index) }
+        return index != shownPlayerIndex && engine.canSwitch(to: index)
+    }
+
+    /// Any healthy party member left to switch to?
+    var hasSwitchTarget: Bool { engine.team(.player).indices.contains { canSwitch(to: $0) } }
+
+    /// "Pokémon" menu pick: after a faint it's sent out right away; otherwise it's
+    /// queued and swaps in on the player's next turn (tap it again to cancel).
+    func requestSwitch(to index: Int) {
+        guard phase == .fighting else { return }
+        if choosingReplacement {
+            guard engine.canSwitch(to: index) else { return }
+            replacementChoice = index
+            choosingReplacement = false
+            return
+        }
+        if pendingSwitch == index {
+            pendingSwitch = nil
+            return
+        }
+        guard canSwitch(to: index) else { return }
+        pendingSwitch = index
+        message = "\(engine.team(.player)[index].name) will go in on your next turn."
+    }
+
+    func cancelSwitch() { pendingSwitch = nil }
+
     func skip() { skipRequested = true }
 
     func forfeit() {
         guard phase != .finished(won: true), phase != .finished(won: false) else { return }
         runTask?.cancel()
+        choosingReplacement = false
         finish(won: false)
         message = "You ran from the battle."
     }
@@ -143,11 +189,47 @@ final class BattleSession: ObservableObject, Identifiable {
                 syncAfterSkip()
                 break
             }
-            let events = engine.step(playerSpecial: specialArmed)
+            if engine.awaitingPlayerReplacement {
+                let pick = await chooseReplacement()
+                guard !Task.isCancelled else { return }
+                let events = pick.map { engine.sendReplacement($0) } ?? engine.step()
+                for event in events { await animate(event) }
+                continue
+            }
+            let events = engine.step(playerSpecial: specialArmed, playerSwitch: pendingSwitch)
+            if events.contains(where: { if case .recall(.player, _) = $0 { true } else { false } }) {
+                pendingSwitch = nil
+            }
             for event in events { await animate(event) }
+            // Drop a queued switch that can no longer happen (e.g. it's already out).
+            if let queued = pendingSwitch, !engine.canSwitch(to: queued) {
+                pendingSwitch = nil
+            }
         }
         guard !Task.isCancelled else { return }
         finish(won: engine.winner == .player)
+    }
+
+    /// After a faint: a queued switch goes in right away; otherwise the party menu
+    /// opens and waits for a pick (falls back to the next in order after a while).
+    private func chooseReplacement() async -> Int? {
+        if let queued = pendingSwitch, engine.canSwitch(to: queued) {
+            pendingSwitch = nil
+            return queued
+        }
+        pendingSwitch = nil
+        guard !skipRequested else { return nil }
+        replacementChoice = nil
+        message = "Choose the Pokémon to send out next!"
+        let deadline = Date().addingTimeInterval(Self.replacementWindow)
+        replacementDeadline = deadline
+        choosingReplacement = true
+        while choosingReplacement, !skipRequested, !Task.isCancelled, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        choosingReplacement = false
+        replacementDeadline = nil
+        return replacementChoice
     }
 
     private func syncAfterSkip() {
@@ -163,11 +245,15 @@ final class BattleSession: ObservableObject, Identifiable {
         }
         lunge = nil
         hitSide = nil
+        recalling = nil
     }
 
     private func finish(won: Bool) {
         guard phase != .finished(won: won) else { return }
         specialArmed = false
+        pendingSwitch = nil
+        choosingReplacement = false
+        replacementDeadline = nil
         charge = 0
         outcome = onFinish?(won) ?? GymBattleOutcome(pages: [], badgePage: nil)
         onFinish = nil
@@ -215,9 +301,16 @@ final class BattleSession: ObservableObject, Identifiable {
             withAnimation(.easeIn(duration: 0.45)) { fainting = side }
             await pause(750)
 
+        case let .recall(side, index):
+            let name = engine.team(side)[index].name
+            message = side == .player ? "\(name), come back!" : "\(gym.leader) withdrew \(name)!"
+            withAnimation(.easeIn(duration: 0.35)) { recalling = side }
+            await pause(650)
+
         case let .switchIn(side, index):
             withAnimation(.spring(response: 0.45, dampingFraction: 0.65)) {
                 fainting = nil
+                recalling = nil
                 shownIndex[side] = index
             }
             let name = engine.team(side)[index].name

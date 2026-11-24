@@ -16,8 +16,24 @@ struct SpriteImage: View {
     var trimmed = false
     /// Draw only the outline-filled shape (Pokédex "seen", unknown opponents).
     var silhouette = false
+    /// Stand the creature on the bottom edge of the frame: PNG sprites carry
+    /// transparent space under the feet (a Geodude sits mid-canvas), which made
+    /// Pokémon look like they hover over their platform. Grounded sprites are
+    /// shifted down by exactly that empty space, keeping their relative size.
+    var grounded = false
 
     @State private var image: NSImage?
+    @State private var ground: Ground?
+
+    /// Empty space under the creature (fraction of the image height) and the
+    /// image's height/width ratio.
+    nonisolated struct Ground: Sendable, Equatable {
+        var bottomPad: CGFloat
+        var aspect: CGFloat
+    }
+
+    /// Ground metrics per sprite, measured once.
+    private static var groundCache: [String: Ground] = [:]
 
     /// Decoded sprites shared across every grid, so scrolling back (or reopening a
     /// tab) never re-reads and re-decodes the PNG.
@@ -47,15 +63,53 @@ struct SpriteImage: View {
                 PlaceholderSprite()
             }
         }
+        .offset(y: groundShift)
         .frame(width: size, height: size)
         .task(id: cacheKey) {
             if let key = cacheKey, let cached = Self.cache.object(forKey: key) {
                 image = cached
-                return
+            } else {
+                image = await Self.loadImage(path, trimmed: trimmed)
+                if let key = cacheKey, let image { Self.cache.setObject(image, forKey: key) }
             }
-            image = await Self.loadImage(path, trimmed: trimmed)
-            if let key = cacheKey, let image { Self.cache.setObject(image, forKey: key) }
+            guard grounded, let key = cacheKey as String? else { return }
+            if let cached = Self.groundCache[key] { ground = cached; return }
+            if trimmed, let image {
+                // Trimmed sprites have no padding: only the letterbox matters.
+                ground = Ground(bottomPad: 0, aspect: image.size.height / max(1, image.size.width))
+            } else if let data = await Self.loadData(path) {
+                ground = await Task.detached(priority: .utility) { Self.groundMetrics(data) }.value
+            }
+            if let ground { Self.groundCache[key] = ground }
         }
+    }
+
+    /// How far to push the sprite down so its lowest pixel meets the frame's bottom.
+    private var groundShift: CGFloat {
+        guard grounded, let g = ground ?? cacheKey.flatMap({ Self.groundCache[$0 as String] }) else { return 0 }
+        // scaledToFit: a wide sprite is letterboxed (centered) inside the square frame.
+        let shown = g.aspect >= 1 ? size : size * g.aspect
+        return ((size - shown) / 2 + g.bottomPad * shown).rounded()
+    }
+
+    /// Measures the transparent rows under the creature.
+    nonisolated static func groundMetrics(_ data: Data) -> Ground? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // Buffer rows run top → bottom: find the lowest row with an opaque pixel.
+        var lowest = -1
+        for y in stride(from: h - 1, through: 0, by: -1) {
+            if (0..<w).contains(where: { pixels[(y * w + $0) * 4 + 3] > 8 }) { lowest = y; break }
+        }
+        guard lowest >= 0 else { return nil }
+        return Ground(bottomPad: CGFloat(h - 1 - lowest) / CGFloat(h), aspect: CGFloat(h) / CGFloat(w))
     }
 
     private var cacheKey: NSString? {
@@ -98,7 +152,7 @@ struct SpriteImage: View {
         return NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
     }
 
-    private static func loadData(_ path: String?) async -> Data? {
+    fileprivate static func loadData(_ path: String?) async -> Data? {
         guard let path else { return nil }
         return await Task.detached(priority: .utility) {
             guard FileManager.default.fileExists(atPath: path) else { return nil }

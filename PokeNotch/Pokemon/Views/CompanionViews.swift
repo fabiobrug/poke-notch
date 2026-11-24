@@ -111,14 +111,13 @@ struct MusicCompanionView: View {
                 }
                 .allowsHitTesting(false)
             }
-            SpriteImage(path: pokemon?.spriteLocalPath, size: spriteSize)
+            SpriteImage(path: pokemon?.spriteLocalPath, size: spriteSize, grounded: true)
                 .pokemonIdle(
                     amplitude: isPlaying ? 3.5 : 1.5,
                     period: isPlaying ? 0.85 : 2.2,
                     enabled: animationsEnabled
                 )
                 .pokemonBounce(on: bounceTick, anchor: .bottom)
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
@@ -141,7 +140,7 @@ struct TeamDanceFloorView: View {
         HStack(spacing: 6) {
             if dancers.isEmpty {
                 Text("Add team members and they'll dance here")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                    .font(.poke(10)).foregroundStyle(.tertiary)
             } else {
                 HStack(alignment: .bottom, spacing: 4) {
                     ForEach(Array(dancers.prefix(5).enumerated()), id: \.element.uuid) { index, mon in
@@ -149,7 +148,7 @@ struct TeamDanceFloorView: View {
                             BattlePlatform(color: mon.typeColor, width: 34)
                                 .opacity(isPlaying ? 1 : 0.5)
                                 .offset(y: 2)
-                            SpriteImage(path: mon.spriteLocalPath, size: 32)
+                            SpriteImage(path: mon.spriteLocalPath, size: 32, grounded: true)
                                 .scaleEffect(x: index.isMultiple(of: 2) ? 1 : -1, y: 1) // face each other
                                 .pokemonIdle(amplitude: isPlaying ? 3 : 1,
                                              period: isPlaying ? Self.periods[index % Self.periods.count] : 2.2,
@@ -218,16 +217,17 @@ struct CompanionStatus {
     var detail: String = ""
 }
 
-/// The home "Summary" screen, like the games': the partner on its platform with a
-/// Poké Ball name plate, a Dex/Type/Level/EXP info table, and today's status in the
-/// in-game text box.
+/// The home "Summary" screen, like the games': on the left the partner's window
+/// (name, level, the Pokémon standing on its patch of ground, friendship); on the
+/// right the info table (No., Type, Exp. Points…) with the EXP bar; underneath,
+/// today's status in the in-game text box. Everything is sized to fit the notch.
 struct PokemonExpandedView: View {
     let pokemon: OwnedPokemon?
     var commitsToday: Int = 0
     var charactersToday: Int = 0
     var bounceTick: Int = 0
     var status: CompanionStatus = CompanionStatus()
-    /// Candy feeding (nil hides the button).
+    /// Candy feeding (nil hides the row).
     var candy: Int? = nil
     var feedCost: Int = 1
     var canFeed: Bool = false
@@ -243,11 +243,15 @@ struct PokemonExpandedView: View {
     var petTick: Int = 0
     var hopTick: Int = 0
     var onPet: () -> Void = {}
-    /// Extra content under the portrait (Mega Evolution controls).
+    /// Extra content in the portrait's corner (Mega Evolution controls).
     var accessory: AnyView? = nil
     /// The partner's Mega form during a Mega Surge.
     var megaForm: MegaForm? = nil
     var megaFlashTick: Int = 0
+
+    /// Fixed heights so the screen always fits under the menu bar in the notch.
+    static let windowHeight: CGFloat = 144
+    static let dialogHeight: CGFloat = 42
 
     private var shownName: String { megaForm?.displayName ?? pokemon?.displayName ?? "—" }
     private var shownTypes: [String] { megaForm?.types ?? pokemon?.types ?? [] }
@@ -255,138 +259,267 @@ struct PokemonExpandedView: View {
         guard let megaForm else { return pokemon?.spriteLocalPath }
         return (pokemon?.isShiny == true ? megaForm.shinySpritePath : nil) ?? megaForm.spritePath ?? pokemon?.spriteLocalPath
     }
-
-    private var tint: Color { pokemon?.typeColor ?? PokeColors.primary }
+    private var typeColor: Color { TypePalette.color(shownTypes.first ?? "normal") }
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 6) {
                 portrait
-                infoTable
+                    .frame(width: 200, height: Self.windowHeight)
+                infoWindow
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.windowHeight)
             }
-            .padding(10)
-            .gamePanel(tint: tint, glow: UnitPoint(x: 0.14, y: 0.6), strength: 0.8)
-
             PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
-                .frame(height: 44)
+                .frame(height: Self.dialogHeight)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// Name plate + partner on its platform.
+    // MARK: Portrait window
+
     private var portrait: some View {
-        VStack(spacing: 2) {
-            PartnerNamePlate(name: shownName, typeColor: TypePalette.color(shownTypes.first ?? "normal"),
-                             shiny: pokemon?.isShiny == true, championRegions: championRegions)
-            PokemonStage(path: shownSprite, types: shownTypes, size: 80,
-                         idle: animationsEnabled && !activity.isResting)
-                .overlay { MegaBurst(tick: megaFlashTick, size: 80).allowsHitTesting(false) }
-                .saturation(activity.isResting ? 0.7 : 1)
-                .pokemonBounce(on: bounceTick, anchor: .bottom)
-                .pokemonHop(on: hopTick, height: 9)
-                .overlay(alignment: .top) { HeartBurst(tick: petTick).allowsHitTesting(false) }
-                .overlay(alignment: .topTrailing) {
-                    if let emote = EmoteKind.for(activity) {
-                        LoopingPhase(period: 1.6, curve: .linear, active: animationsEnabled) { phase in
-                            EmoteBalloon(kind: emote, size: 20, phase: phase)
-                        }
-                        .offset(x: -10, y: 4)
-                        .transition(.scale(scale: 0.2, anchor: .bottomLeading).combined(with: .opacity))
-                        .allowsHitTesting(false)
+        ZStack {
+            PortraitBackdrop(color: typeColor, night: timeOfDay == .night)
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    PokeballView(size: 11)
+                    Text(shownName)
+                        .font(.poke(13.5))
+                        .foregroundStyle(PokeUI.text)
+                        .pokeTextShadow()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if pokemon?.isShiny == true {
+                        ShinyStar().fill(PokeUI.gold).frame(width: 9, height: 9)
+                            .accessibilityLabel("Shiny")
                     }
+                    if !championRegions.isEmpty {
+                        ChampionRibbon(regions: championRegions, size: 12)
+                    }
+                    Spacer(minLength: 2)
+                    LevelText(level: pokemon?.level ?? 1, size: 12.5)
                 }
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: activity)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onPet)
-                .help("Pet \(pokemon?.displayName ?? "your partner")")
-                .accessibilityLabel("\(pokemon?.displayName ?? "Partner"), level \(pokemon?.level ?? 1). Pet it")
-                .accessibilityAddTraits(.isButton)
-            if let affection {
-                FriendshipHearts(affection: affection, timeOfDay: timeOfDay)
+                .padding(.horizontal, 9)
+                .padding(.top, 8)
+
+                Spacer(minLength: 0)
+                partnerSprite
+                Spacer(minLength: 0)
+
+                HStack(spacing: 4) {
+                    if let affection {
+                        FriendshipHearts(affection: affection, timeOfDay: timeOfDay)
+                    }
+                    Spacer(minLength: 2)
+                    if let accessory { accessory }
+                }
+                .frame(height: 20)
+                .padding(.horizontal, 9)
+                .padding(.bottom, 6)
             }
-            if let accessory { accessory }
         }
-        .frame(width: 128)
+        .pokeWindow()
     }
 
-    private var infoTable: some View {
+    private var partnerSprite: some View {
+        PokemonStage(path: shownSprite, types: shownTypes, size: 76,
+                     idle: animationsEnabled && !activity.isResting)
+            .overlay { MegaBurst(tick: megaFlashTick, size: 76).allowsHitTesting(false) }
+            .saturation(activity.isResting ? 0.7 : 1)
+            .pokemonBounce(on: bounceTick, anchor: .bottom)
+            .pokemonHop(on: hopTick, height: 8)
+            .overlay(alignment: .top) { HeartBurst(tick: petTick).allowsHitTesting(false) }
+            .overlay(alignment: .topTrailing) {
+                if let emote = EmoteKind.for(activity) {
+                    LoopingPhase(period: 1.6, curve: .linear, active: animationsEnabled) { phase in
+                        EmoteBalloon(kind: emote, size: 18, phase: phase)
+                    }
+                    .offset(x: -4, y: 2)
+                    .transition(.scale(scale: 0.2, anchor: .bottomLeading).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                }
+            }
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: activity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onPet)
+            .help("Pet \(pokemon?.displayName ?? "your partner")")
+            .accessibilityLabel("\(pokemon?.displayName ?? "Partner"), level \(pokemon?.level ?? 1). Pet it")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    // MARK: Info window
+
+    private var infoWindow: some View {
         let level = pokemon?.level ?? 1
         let current = pokemon?.currentXP ?? 0
         let needed = max(1, levels.xpToNext(level: level))
         let isMax = level >= levels.maxLevel
-        return VStack(alignment: .leading, spacing: 3) {
-            SummaryRow(label: "No.") {
-                Text(pokemon.map { String(format: "%03d", $0.speciesID) } ?? "—")
-                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+        return VStack(spacing: 0) {
+            InfoRow(label: "No.", index: 0) {
+                Text(pokemon.map { String(format: "%03d", $0.speciesID) } ?? "—").font(.poke(12))
+                Spacer(minLength: 4)
+                if let pokemon, pokemon.prestige > 0 {
+                    HStack(spacing: 2) {
+                        Image(systemName: "star.fill").font(.system(size: 8, weight: .bold))
+                        Text("\(pokemon.prestige)").font(.poke(11))
+                    }
+                    .foregroundStyle(PokeUI.gold)
+                    .help("Prestige \(pokemon.prestige)")
+                }
             }
-            SummaryRow(label: "Type") {
+            InfoRow(label: "Type", index: 1) {
                 HStack(spacing: 3) { ForEach(shownTypes, id: \.self) { TypeChip(type: $0) } }
+                Spacer(minLength: 0)
             }
-            SummaryRow(label: "Level") {
-                HStack(spacing: 6) {
-                    Text("\(level)").font(.system(size: 11, weight: .heavy, design: .rounded).monospacedDigit())
-                    if let pokemon, pokemon.prestige > 0 {
-                        Label("\(pokemon.prestige)", systemImage: "star.fill").labelStyle(CompactIconLabelStyle())
-                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.yellow)
-                    }
+            InfoRow(label: "Exp. Points", index: 2) {
+                Text(isMax ? "MAX" : "\(current.formatted()) / \(needed.formatted())").font(.poke(12))
+                Spacer(minLength: 0)
+            }
+            InfoRow(label: "To Next Lv.", index: 3) {
+                Text(isMax ? "—" : (needed - current).formatted()).font(.poke(12))
+                Spacer(minLength: 0)
+            }
+            InfoRow(label: "Today", index: 4) {
+                Text("\(commitsToday) commit\(commitsToday == 1 ? "" : "s")").font(.poke(11.5))
+                Text("·").font(.poke(11.5)).foregroundStyle(PokeUI.dim)
+                Text("\(charactersToday.formatted()) keys").font(.poke(11.5))
+                    .contentTransition(.numericText())
+                Spacer(minLength: 0)
+            }
+            if let candy {
+                InfoRow(label: "Candy", index: 5) {
+                    CandyIcon(size: 10)
+                    Text("\(candy)").font(.poke(12))
                     Spacer(minLength: 4)
-                    if candy != nil, !isMax {
-                        FeedCandyButton(cost: feedCost, enabled: canFeed, action: onFeed)
+                    if !isMax {
+                        Button(action: onFeed) { Text("Feed +1 Lv · \(feedCost)") }
+                            .buttonStyle(PokeMiniButtonStyle())
+                            .disabled(!canFeed)
+                            .help(canFeed ? "Spend \(feedCost) candy to give +1 level"
+                                          : "Needs \(feedCost) candy — earn it from daily tasks, gym and raid wins, and Box transfers")
                     }
                 }
             }
-            SummaryRow(label: "Exp.") {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(isMax ? "MAX" : "\(current) / \(needed)")
-                            .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
-                        Spacer()
-                        if !isMax {
-                            Text("To next Lv. \(needed - current)")
-                                .font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
-                        }
-                    }
-                    GameBar(fraction: isMax ? 1 : Double(current) / Double(needed), colors: PokeGameColors.exp, height: 4)
-                }
-            }
-            SummaryRow(label: "Today") {
-                HStack(spacing: 8) {
-                    Label("\(commitsToday)", systemImage: "arrow.triangle.branch")
-                    Label("\(charactersToday.formatted())", systemImage: "keyboard")
-                        .contentTransition(.numericText())
-                    if let candy {
-                        Label("\(candy)", systemImage: "birthday.cake.fill").foregroundStyle(PokeColors.lilac)
-                    }
-                }
-                .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
-            }
+            Spacer(minLength: 0)
+            ExpStrip(fraction: isMax ? 1 : Double(current) / Double(needed), height: 5)
+                .padding(.horizontal, 9)
+                .padding(.bottom, 8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 5)
+        .pokeWindow()
     }
 }
 
-/// One row of the summary table: a label cell + value, like the games' info panes.
-private struct SummaryRow<Value: View>: View {
+/// One row of the Summary info table: a solid label cell and the value, on
+/// alternating stripes — the games' info pane.
+private struct InfoRow<Value: View>: View {
     let label: String
+    let index: Int
     @ViewBuilder var value: Value
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 5) {
             Text(label.uppercased())
-                .font(.system(size: 8, weight: .black, design: .rounded))
-                .tracking(0.5)
-                .foregroundStyle(.white.opacity(0.85))
-                .frame(width: 44, alignment: .leading)
-                .padding(.vertical, 3).padding(.leading, 6)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(PokeGameColors.run.opacity(0.35)))
-            value
-            Spacer(minLength: 0)
+                .font(.poke(9.5))
+                .foregroundStyle(PokeUI.text)
+                .pokeTextShadow()
+                .frame(width: 84, height: 18, alignment: .leading)
+                .padding(.leading, 9)
+                .background(PokeUI.cell.opacity(index.isMultiple(of: 2) ? 1 : 0.82))
+            HStack(spacing: 5) { value }
+                .foregroundStyle(PokeUI.text)
+                .pokeTextShadow()
+                .padding(.trailing, 7)
         }
-        .padding(.trailing, 6)
-        .frame(minHeight: 22)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.04)))
+        .frame(height: 18)
+        .background(index.isMultiple(of: 2) ? PokeUI.panelAlt : PokeUI.panel)
+        .padding(.horizontal, 5)
+    }
+}
+
+/// The partner window's backdrop: a flat type-tinted wall, a patch of ground and
+/// a faint Poké Ball watermark — like the Summary screen's Pokémon pane.
+private struct PortraitBackdrop: View {
+    let color: Color
+    var night = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                PokeUI.panel
+                color.opacity(night ? 0.06 : 0.11)
+                // Faint stripes, like the games' patterned panels.
+                Canvas { context, size in
+                    var x: CGFloat = -size.height
+                    while x < size.width {
+                        var p = Path()
+                        p.move(to: CGPoint(x: x, y: size.height))
+                        p.addLine(to: CGPoint(x: x + size.height, y: 0))
+                        context.stroke(p, with: .color(.white.opacity(0.025)), lineWidth: 6)
+                        x += 18
+                    }
+                }
+                PokeballOutline()
+                    .stroke(Color.white.opacity(0.05), lineWidth: 6)
+                    .frame(width: h * 0.95, height: h * 0.95)
+                    .position(x: w * 0.78, y: h * 0.42)
+                // Ground the partner stands on.
+                Rectangle().fill(color.opacity(night ? 0.14 : 0.2))
+                    .frame(height: h * 0.34)
+                    .overlay(alignment: .top) { Rectangle().fill(color.opacity(0.45)).frame(height: 1.5) }
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// A Poké Ball drawn as an outline (circle, band, button) for watermarks.
+struct PokeballOutline: Shape {
+    func path(in rect: CGRect) -> Path {
+        let r = min(rect.width, rect.height) / 2
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        var p = Path()
+        p.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+        let button = r * 0.3
+        p.move(to: CGPoint(x: c.x - r, y: c.y))
+        p.addLine(to: CGPoint(x: c.x - button, y: c.y))
+        p.move(to: CGPoint(x: c.x + button, y: c.y))
+        p.addLine(to: CGPoint(x: c.x + r, y: c.y))
+        p.addEllipse(in: CGRect(x: c.x - button, y: c.y - button, width: button * 2, height: button * 2))
+        return p
+    }
+}
+
+/// A small in-table button (Feed…): dark plate, light frame, ▶ on hover.
+struct PokeMiniButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PokeMiniButton(configuration: configuration)
+    }
+
+    private struct PokeMiniButton: View {
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+
+        var body: some View {
+            let active = (hovering || configuration.isPressed) && isEnabled
+            configuration.label
+                .font(.poke(9.5))
+                .foregroundStyle(PokeUI.text)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .frame(height: 15)
+                .background(RoundedRectangle(cornerRadius: 3).fill(active ? PokeUI.red.opacity(0.85) : PokeUI.panel))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PokeUI.frame.opacity(active ? 1 : 0.5), lineWidth: 1))
+                .overlay(alignment: .leading) { if active { PokeArrow(size: 7).offset(x: -8) } }
+                .opacity(isEnabled ? 1 : 0.4)
+                .fixedSize()
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
     }
 }
 
@@ -407,9 +540,9 @@ struct StatCard: View {
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.06)))
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(value)")
-                    .font(.system(size: 15, weight: .heavy).monospacedDigit())
+                    .font(.poke(15).monospacedDigit())
                     .contentTransition(animatesValue ? .numericText() : .identity)
-                Text(label.uppercased()).font(.system(size: 7, weight: .bold)).tracking(0.4).foregroundStyle(.secondary)
+                Text(label.uppercased()).font(.poke(7)).tracking(0.4).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
@@ -487,7 +620,7 @@ struct PartnerNamePlate: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(name)
-                .font(.system(size: 13, weight: .black).italic())
+                .font(.poke(13))
                 .foregroundStyle(Color(hex: 0x111111))
                 .lineLimit(1).minimumScaleFactor(0.6)
             if shiny {

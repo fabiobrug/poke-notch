@@ -36,12 +36,10 @@ private struct RaidPicker: View {
 
         HStack(spacing: 14) {
             ZStack {
-                Circle()
-                    .fill(RadialGradient(colors: [color.opacity(0.18), .clear], center: .center, startRadius: 4, endRadius: 70))
-                    .frame(width: 130, height: 130)
-                SpriteImage(path: preview?.spriteLocalPath, size: 104)
+                BattlePlatform(color: color, width: 112)
+                    .offset(y: 40)
+                SpriteImage(path: preview?.spriteLocalPath, size: 104, grounded: true)
                     .pokemonIdle(amplitude: 2, period: 2.4)
-                    .shadow(color: color.opacity(0.25), radius: 6)
                     .id(stars)
                     .transition(.scale.combined(with: .opacity))
             }
@@ -49,8 +47,8 @@ private struct RaidPicker: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
-                    Text("RAID").font(.system(size: 10, weight: .black)).foregroundStyle(color)
-                    Text(preview?.name ?? "Scouting…").font(.system(size: 15, weight: .bold)).lineLimit(1)
+                    Text("RAID").font(.poke(10)).foregroundStyle(PokeUI.gold).pokeTextShadow()
+                    Text(preview?.name ?? "Scouting…").font(.poke(15)).lineLimit(1)
                     ForEach(bossTypes, id: \.self) { TypeChip(type: $0) }
                 }
 
@@ -61,20 +59,17 @@ private struct RaidPicker: View {
                         } label: {
                             VStack(spacing: 1) {
                                 StarRow(stars: s, size: 5)
-                                Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.system(size: 8, weight: .semibold))
+                                Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.poke(8))
                             }
                             .padding(.horizontal, 5).padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(s == stars ? color.opacity(0.14) : Color.white.opacity(0.04)))
-                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(s == stars ? color.opacity(0.55) : .clear, lineWidth: 1))
+                            .gameTile(tint: color, selected: s == stars, radius: 5)
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
                 Text("Every character you type is a hit; each commit hits for \(Int(RaidRules.damagePerCommit)). At 50% HP a shield only commits can break. At 25% it enrages. You have 72h.")
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                    .font(.poke(9)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 6) {
@@ -87,8 +82,7 @@ private struct RaidPicker: View {
                 Button {
                     Task { await game.startRaid(stars: stars) }
                 } label: {
-                    Label("Start Raid", systemImage: "flag.checkered")
-                        .font(.system(size: 11, weight: .bold))
+                    Text("Start Raid")
                         .frame(maxWidth: 180)
                 }
                 .buttonStyle(.game(color))
@@ -97,8 +91,7 @@ private struct RaidPicker: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(LinearGradient(colors: [color.opacity(0.07), Color.black.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .gamePanel(tint: color)
         .padding(.horizontal, 14)
         .task(id: stars) {
             if previews[stars] == nil, let p = await game.raidPreview(stars: stars) {
@@ -108,18 +101,12 @@ private struct RaidPicker: View {
     }
 
     private func advantageChip(_ value: Double) -> some View {
-        let color: Color = value >= 1.25 ? .green : (value <= 0.8 ? .red : .secondary)
-        return rewardChip(String(format: "Team ×%.2f", value), "chart.line.uptrend.xyaxis", color: color)
+        let color: Color = value >= 1.25 ? PokeUI.green : (value <= 0.8 ? PokeUI.red : PokeUI.text)
+        return GameChip(text: String(format: "Team ×%.2f", value), color: color, filled: true)
     }
 
     private func rewardChip(_ text: String, _ icon: String, color: Color = .secondary) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: icon).font(.system(size: 7))
-            Text(text).font(.system(size: 8, weight: .semibold))
-        }
-        .padding(.horizontal, 5).padding(.vertical, 2)
-        .background(Capsule().fill(Color.secondary.opacity(0.12)))
-        .foregroundStyle(color)
+        GameChip(text: text, icon: icon == "birthday.cake.fill" ? icon : nil)
     }
 }
 
@@ -131,6 +118,8 @@ private struct RaidPicker: View {
 private struct RaidArena: View {
     @EnvironmentObject var game: GameStore
     let raid: RaidState
+
+    static let bossSize: CGFloat = 74
 
     @State private var attackerIndex = 0
     @State private var lunge = false
@@ -183,17 +172,19 @@ private struct RaidArena: View {
                     // invisibly over the tab bar and swallowed every click.
                     .allowsHitTesting(false)
 
-                // Boss (top-right).
-                BattlePlatform(color: bossColor, width: 120)
-                    .position(x: w * 0.74, y: h * 0.6)
+                // Boss (center-right), standing on its platform clear of your card:
+                // the raid arena is short, so it sits left of the card, not above it.
+                let bossX = w * 0.56, bossFeet = h * 0.64
+                BattlePlatform(color: bossColor, width: 116)
+                    .position(x: bossX, y: bossFeet - 3)
                 boss
-                    .position(x: w * 0.74, y: h * 0.33)
+                    .position(x: bossX, y: bossFeet - Self.bossSize / 2)
                 HitBurst(tick: burstTick, color: game.raidHit?.blocked == true ? .cyan : hitColor,
                          size: 96)
-                    .position(x: w * 0.74, y: h * 0.33)
+                    .position(x: bossX, y: bossFeet - Self.bossSize / 2)
                 if floatID > 0 {
                     FloatingLabel(id: floatID, text: floatText, color: floatColor, fontSize: 16)
-                        .position(x: w * 0.74 + 52, y: h * 0.16)
+                        .position(x: bossX + 52, y: h * 0.16)
                 }
                 bossCard
                     .frame(width: 200)
@@ -203,11 +194,10 @@ private struct RaidArena: View {
                 BattlePlatform(color: attackerColor, width: 100)
                     .position(x: w * 0.22, y: h * 0.95)
                 if let attacker {
-                    SpriteImage(path: attacker.spriteLocalPath, size: 62)
+                    SpriteImage(path: attacker.spriteLocalPath, size: 62, grounded: true)
                         .scaleEffect(x: -1, y: 1)
                         .pokemonIdle(amplitude: 1.5, period: 1.3)
                         .offset(x: lunge ? 34 : (bossLunge ? -4 : 0), y: lunge ? -18 : 0)
-                        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
                         .id(attacker.uuid)
                         .transition(.scale(scale: 0.3, anchor: .bottom).combined(with: .opacity))
                         .position(x: w * 0.22, y: h * 0.74)
@@ -226,29 +216,18 @@ private struct RaidArena: View {
 
     private func background(attackerColor: Color) -> some View {
         ZStack {
-            LinearGradient(colors: [attackerColor.opacity(0.1), Color.black.opacity(0.9), bossColor.opacity(0.14)],
-                           startPoint: .bottomLeading, endPoint: .topTrailing)
+            ArenaBackground(left: attackerColor, right: bossColor)
             if raid.enraged {
-                LoopingPhase(period: 1.6) { p in
-                    RadialGradient(colors: [Color.red.opacity(0.07 + 0.15 * p), .clear],
-                                   center: UnitPoint(x: 0.75, y: 0.45), startRadius: 10, endRadius: 200)
-                }
+                // Enraged: the field pulses red (flat, no glow).
+                LoopingPhase(period: 1.6) { p in Color.red.opacity(0.04 + 0.08 * p) }
             }
-            ForEach(0..<3, id: \.self) { i in
-                Capsule()
-                    .fill(Color.white.opacity(0.02))
-                    .frame(width: 30, height: 400)
-                    .rotationEffect(.degrees(35))
-                    .offset(x: CGFloat(i) * 120 - 120)
-            }
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5)
         }
     }
 
     private var boss: some View {
         ZStack {
-            SpriteImage(path: raid.bossSpritePath, size: 84)
+            SpriteImage(path: raid.bossSpritePath, size: Self.bossSize, grounded: true)
                 .opacity(raid.status == .won ? 0.3 : 1)
                 .saturation(raid.status == .won ? 0.2 : 1)
                 .pokemonIdle(amplitude: raid.enraged ? 2.5 : 1.5, period: raid.enraged ? 0.9 : 2.2)
@@ -276,17 +255,17 @@ private struct RaidArena: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 StarRow(stars: raid.stars, size: 6)
-                Text(raid.bossName).font(.system(size: 11, weight: .bold)).lineLimit(1)
+                Text(raid.bossName).font(.poke(11)).lineLimit(1)
                 ForEach(raid.bossTypes, id: \.self) { TypeChip(type: $0, compact: true) }
                 Spacer(minLength: 2)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(raid.remaining(now: context.date).shortCountdown)
-                        .font(.system(size: 8, weight: .semibold).monospacedDigit())
+                        .font(.poke(8).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
             HStack(spacing: 4) {
-                Text("HP").font(.system(size: 7, weight: .heavy)).foregroundStyle(Color(hex: 0xCA8A04))
+                Text("HP").font(.poke(7)).foregroundStyle(Color(hex: 0xCA8A04))
                 ZStack(alignment: .leading) {
                     HPBar(fraction: raid.hpFraction, height: 6)
                         .animation(.easeOut(duration: 0.6), value: raid.hp)
@@ -302,28 +281,27 @@ private struct RaidArena: View {
             }
             HStack {
                 Text("\(raid.hp.formatted())/\(raid.maxHP.formatted())")
-                    .font(.system(size: 8, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.poke(8).monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 if raid.isShielded {
                     Label("\(raid.shieldCommitsLeft) commit\(raid.shieldCommitsLeft == 1 ? "" : "s") to break", systemImage: "shield.lefthalf.filled")
-                        .font(.system(size: 8, weight: .bold)).foregroundStyle(.cyan.opacity(0.85))
+                        .font(.poke(8)).foregroundStyle(.cyan.opacity(0.85))
                 } else if raid.enraged {
-                    Text("ENRAGED").font(.system(size: 8, weight: .black)).foregroundStyle(.red.opacity(0.8))
+                    Text("ENRAGED").font(.poke(8)).foregroundStyle(.red.opacity(0.8))
                 }
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5))
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
     private func squadCard(team: [OwnedPokemon], attacker: OwnedPokemon?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                Text(attacker?.displayName ?? "No team").font(.system(size: 11, weight: .bold)).lineLimit(1)
+                Text(attacker?.displayName ?? "No team").font(.poke(11)).lineLimit(1)
                 ForEach(attacker?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
                 Spacer(minLength: 2)
-                Text("Lv\(attacker?.level ?? 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Lv\(attacker?.level ?? 1)").font(.poke(9)).foregroundStyle(.secondary)
             }
             HStack(spacing: 2) {
                 ForEach(Array(team.prefix(6).enumerated()), id: \.element.uuid) { index, mon in
@@ -332,13 +310,12 @@ private struct RaidArena: View {
                 }
                 Spacer()
                 Text(String(format: "×%.2f dmg", game.raidMultiplier()))
-                    .font(.system(size: 8, weight: .bold).monospacedDigit())
+                    .font(.poke(8).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5))
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
     private var messageBar: some View {

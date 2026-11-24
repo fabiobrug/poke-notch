@@ -14,8 +14,8 @@ extension GameStore {
     var tower: TowerState { extras.state.tower }
     var towerUnlocked: Bool { TowerRules.isUnlocked(champions: extras.state.champions) }
 
-    /// Your three: the first three of your party, in order.
-    func towerLineup() -> [OwnedPokemon] { Array(homeTeam().prefix(TowerRules.teamSize)) }
+    /// Your three: the first three of your party, or the order you set.
+    func towerLineup() -> [OwnedPokemon] { battleLineup(.tower) }
 
     /// Stable seed per day + run so the preview matches the fight.
     private func towerSeed(now: Date = Date()) -> UInt64 {

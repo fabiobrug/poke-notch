@@ -33,14 +33,14 @@ struct PartnerExtrasView: View {
                 HStack(spacing: 3) {
                     MegaStoneIcon(slug: form.stoneSlug, size: 10).opacity(0.5)
                     Text("Needs \(form.stoneName)")
-                        .font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.poke(7)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .help("Win Mega Raids, Battle Tower streaks, or max out your friendship to find it")
             } else if let block = game.megaBlock(for: partner, now: now) {
                 VStack(spacing: 2) {
                     MegaGaugeBar(fraction: game.megaGauge)
                     if case .weakBond = block {
-                        Text("Bond 4 hearts to Mega Evolve").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
+                        Text("Bond 4 hearts to Mega Evolve").font(.poke(7)).foregroundStyle(.secondary)
                     }
                 }
                 .help(block.message + " The gauge fills as you type, commit and merge PRs.")

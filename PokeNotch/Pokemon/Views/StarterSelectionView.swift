@@ -24,7 +24,7 @@ struct StarterSelectionView: View {
         VStack(spacing: 8) {
             VStack(spacing: 2) {
                 SectionLabel(text: "Professor's lab", icon: "flask.fill")
-                Text("Choose your partner").font(.system(size: 17, weight: .heavy))
+                Text("Choose your partner").font(.poke(17))
             }
 
             ScrollView {
@@ -79,12 +79,12 @@ private struct StarterCard: View {
                 ZStack(alignment: .bottom) {
                     BattlePlatform(color: isSelected ? PokeColors.orchid : Color.white.opacity(0.4), width: 46)
                         .offset(y: 3)
-                    SpriteImage(path: spritePath, size: 44)
+                    SpriteImage(path: spritePath, size: 44, grounded: true)
                         .scaleEffect(isSelected ? 1.1 : 1, anchor: .bottom)
                         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
                 }
                 Text(option.name)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.poke(10))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(isSelected ? .primary : .secondary)

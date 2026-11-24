@@ -10,6 +10,7 @@ import SwiftUI
 struct TowerView: View {
     @EnvironmentObject var game: GameStore
     @State private var opponentSprites: [Int: String] = [:]
+    @State private var editingOrder = false
 
     var body: some View {
         if game.towerUnlocked {
@@ -21,12 +22,9 @@ struct TowerView: View {
 
     private var locked: some View {
         VStack(spacing: 8) {
-            Image(systemName: "building.columns.fill")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.white.opacity(0.35))
-            Text("BATTLE TOWER").font(.system(size: 13, weight: .black).italic())
+            Text("BATTLE TOWER").font(.poke(14)).foregroundStyle(PokeUI.text).pokeTextShadow()
             Text("Only Champions may enter. Conquer any region's Pokémon League to unlock flat-rules battles, win streaks, Mega Stones and a guaranteed shiny at 49 wins.")
-                .font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.poke(10)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
         }
         .padding(16)
@@ -41,44 +39,54 @@ struct TowerView: View {
         let block = game.towerBlockReason()
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text("BATTLE TOWER")
-                    .font(.system(size: 11, weight: .black).italic())
-                    .foregroundStyle(Color(hex: 0x111111))
-                    .padding(.horizontal, 14).frame(height: 20)
-                    .background(SlantedShape(slant: 0.45).fill(Color(hex: 0xF4F4F5)))
-                    .overlay(alignment: .bottom) { SlantedShape(slant: 0.45).fill(Color(hex: 0x64748B)).frame(height: 3) }
-                GameChip(text: "Streak \(game.tower.streak)", icon: "flame.fill", color: PokeGameColors.fight, filled: game.tower.streak > 0)
-                GameChip(text: "Best \(game.tower.best)", icon: "trophy.fill")
+                SectionLabel(text: "Battle Tower")
+                GameChip(text: "Streak \(game.tower.streak)", color: PokeUI.gold, filled: game.tower.streak > 0)
+                GameChip(text: "Best \(game.tower.best)")
                 Spacer()
                 Text("Lv. \(TowerRules.flatLevel) flat · 3 vs 3")
-                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                    .font(.poke(9)).foregroundStyle(.secondary)
             }
 
-            HStack(alignment: .bottom, spacing: 10) {
-                side(title: "YOU", sprites: lineup.map { ($0.uuid.uuidString, $0.spriteLocalPath, $0.typeColor) }, flipped: true)
-                Text("VS").font(.system(size: 20, weight: .black).italic()).foregroundStyle(.white.opacity(0.8))
-                    .padding(.bottom, 14)
-                VStack(spacing: 2) {
-                    side(title: "\(opponent.trainerClass.uppercased()) \(opponent.name.uppercased())",
-                         sprites: opponent.roster.map { ("\($0)", game.isSeen($0) ? (opponentSprites[$0] ?? game.cachedSpeciesSprite($0)) : nil,
-                                                         Color.white.opacity(0.3)) },
-                         flipped: false, silhouette: true)
-                    if opponent.isTycoon {
-                        Label("Brings a Mega Evolution", systemImage: "circle.hexagongrid.fill")
-                            .font(.system(size: 8, weight: .bold)).foregroundStyle(PokeColors.megaGlow)
+            if editingOrder {
+                BattleLineupEditor(context: .tower, autoLabel: "your party order") { setEditing(false) }
+                    .frame(height: 76)
+                    .transition(.opacity)
+            } else {
+                HStack(alignment: .bottom, spacing: 10) {
+                    Button { setEditing(true) } label: {
+                        side(title: "YOU", sprites: lineup.map { ($0.uuid.uuidString, $0.spriteLocalPath, $0.typeColor) }, flipped: true)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(lineup.isEmpty)
+                    .help("Change who leads and the battle order")
+                    Text("VS").font(.poke(22)).foregroundStyle(PokeUI.gold).pokeTextShadow()
+                        .padding(.bottom, 14)
+                    VStack(spacing: 2) {
+                        side(title: "\(opponent.trainerClass.uppercased()) \(opponent.name.uppercased())",
+                             sprites: opponent.roster.map { ("\($0)", game.isSeen($0) ? (opponentSprites[$0] ?? game.cachedSpeciesSprite($0)) : nil,
+                                                             Color.white.opacity(0.3)) },
+                             flipped: false, silhouette: true)
+                        if opponent.isTycoon {
+                            Label("Brings a Mega Evolution", systemImage: "circle.hexagongrid.fill")
+                                .font(.poke(8)).foregroundStyle(PokeColors.megaGlow)
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
                 Text(nextRewardLine)
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.poke(9)).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
+                OrderButton(editing: editingOrder, custom: game.hasCustomLineup(.tower)) { setEditing(!editingOrder) }
+                    .disabled(lineup.isEmpty)
                 Button {
+                    editingOrder = false
                     Task { await game.startTowerBattle() }
                 } label: {
-                    Label(opponent.isTycoon ? "Face the Tycoon" : "Battle", systemImage: "bolt.fill")
+                    Text(opponent.isTycoon ? "Face the Tycoon" : "Battle")
                 }
                 .buttonStyle(.game(PokeGameColors.fight, compact: true))
                 .disabled(block != nil || game.isBusy)
@@ -93,6 +101,10 @@ struct TowerView: View {
                 if let path = await game.loadSpeciesSprite(id) { opponentSprites[id] = path }
             }
         }
+    }
+
+    private func setEditing(_ editing: Bool) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { editingOrder = editing }
     }
 
     private var nextRewardLine: String {
@@ -114,16 +126,16 @@ struct TowerView: View {
                     ZStack(alignment: .bottom) {
                         BattlePlatform(color: item.2, width: 50).offset(y: 3)
                         if let path = item.1 {
-                            SpriteImage(path: path, size: 44, silhouette: silhouette)
+                            SpriteImage(path: path, size: 44, silhouette: silhouette, grounded: true)
                                 .scaleEffect(x: flipped ? -1 : 1, y: 1)
                         } else {
-                            Text("?").font(.system(size: 18, weight: .black)).foregroundStyle(.white.opacity(0.25))
+                            Text("?").font(.poke(18)).foregroundStyle(.white.opacity(0.25))
                                 .frame(width: 44, height: 44)
                         }
                     }
                 }
             }
-            Text(title).font(.system(size: 8, weight: .black)).foregroundStyle(.secondary).lineLimit(1)
+            Text(title).font(.poke(8)).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }

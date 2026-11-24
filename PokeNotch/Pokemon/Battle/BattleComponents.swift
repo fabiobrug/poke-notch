@@ -8,24 +8,32 @@
 
 import SwiftUI
 
-/// Type tag like Sword/Shield: a slanted plate in the type color with its emblem
-/// (and name unless compact).
+/// Type tag like the games' Summary screen: a solid plate in the type color with
+/// the name in the game font (compact = just the type emblem).
 struct TypeChip: View {
     let type: String
     var compact = false
 
     var body: some View {
         let color = TypePalette.color(type)
-        HStack(spacing: 3) {
-            Image(systemName: TypePalette.icon(type)).font(.system(size: compact ? 6.5 : 7, weight: .bold))
-            if !compact { Text(type.uppercased()).font(.system(size: 7.5, weight: .heavy)) }
+        Group {
+            if compact {
+                Image(systemName: TypePalette.icon(type)).font(.system(size: 7, weight: .bold))
+                    .frame(width: 18, height: 13)
+            } else {
+                Text(type.uppercased()).font(.poke(9))
+                    .pokeTextShadow()
+                    .frame(minWidth: 44).padding(.horizontal, 4).frame(height: 14)
+            }
         }
-        .padding(.horizontal, compact ? 5 : 7).padding(.vertical, 2)
-        .background(SlantedShape(slant: 0.35).fill(color.opacity(0.85)))
-        .overlay(SlantedShape(slant: 0.35).fill(LinearGradient(colors: [Color.white.opacity(0.18), .clear],
-                                                                startPoint: .top, endPoint: .bottom)))
         .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.35), radius: 0.5, y: 0.5)
+        .background(RoundedRectangle(cornerRadius: 3).fill(color))
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.white.opacity(0.12)).frame(height: compact ? 5 : 6)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PokeUI.ink.opacity(0.75), lineWidth: 1))
+        .fixedSize()
     }
 }
 
@@ -41,16 +49,7 @@ struct HPBar: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.black.opacity(0.45))
-                Capsule()
-                    .fill(LinearGradient(colors: [color.opacity(0.85), color], startPoint: .top, endPoint: .bottom))
-                    .frame(width: max(0, geo.size.width * min(1, max(0, fraction))))
-            }
-        }
-        .frame(height: height)
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5))
+        GameBar(fraction: fraction, colors: [color], height: height)
     }
 }
 
@@ -60,11 +59,14 @@ struct BattlePlatform: View {
     var width: CGFloat
 
     var body: some View {
-        Ellipse()
-            .fill(RadialGradient(colors: [color.opacity(0.22), color.opacity(0.03)],
-                                 center: .center, startRadius: 1, endRadius: width / 2))
-            .overlay(Ellipse().strokeBorder(color.opacity(0.18), lineWidth: 1))
-            .frame(width: width, height: width * 0.22)
+        // Flat, like the games' battle bases: a solid disc with a darker rim.
+        ZStack {
+            Ellipse().fill(color.opacity(0.22))
+            Ellipse().fill(PokeUI.ink.opacity(0.35)).padding(.horizontal, width * 0.16).padding(.vertical, width * 0.04)
+                .offset(y: width * 0.015)
+            Ellipse().strokeBorder(color.opacity(0.45), lineWidth: 1)
+        }
+        .frame(width: width, height: width * 0.22)
     }
 }
 
@@ -114,7 +116,7 @@ struct FloatingLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: fontSize, weight: .heavy, design: .rounded))
+            .font(.poke(fontSize))
             .foregroundStyle(color)
             .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
             .offset(y: -rise)
@@ -205,28 +207,24 @@ struct PokeDialogBox: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Text(text.prefix(shown))
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .font(.poke(12.5))
+                .foregroundStyle(PokeUI.text)
+                .pokeTextShadow()
+                .lineSpacing(1)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.horizontal, 12).padding(.vertical, 8)
             if !typing && hasMore {
                 LoopingPhase(period: 0.9) { p in
-                    Image(systemName: "arrowtriangle.down.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(Color(hex: 0xF87171))
+                    PokeArrow(size: 8)
+                        .rotationEffect(.degrees(90))
                         .offset(y: -2 * p)
                 }
                 .padding(.trailing, 10).padding(.bottom, 7)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x1E293B), Color(hex: 0x0F172A)], startPoint: .top, endPoint: .bottom))
-        )
-        // Double border, like the in-game text boxes.
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.85), lineWidth: 2))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(hex: 0x64748B).opacity(0.6), lineWidth: 1).padding(3))
+        // The in-game text box: white frame, keyline, solid navy.
+        .pokeWindow(fill: Color(hex: 0x1A2438), radius: 8)
         .contentShape(Rectangle())
         .onTapGesture {
             if typing { shown = text.count } else { onAdvance?() }

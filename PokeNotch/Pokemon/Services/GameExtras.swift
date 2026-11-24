@@ -41,6 +41,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var raidCatchBalls = 0
     /// The player's chosen team order (drag & drop in Team → Manage).
     var teamOrder: [UUID] = []
+    /// Pre-battle send-out order per challenge (BattleLineupContext.key → party ids).
+    var battleLineups: [String: [UUID]] = [:]
     /// Pokémon League: the run in progress, regions conquered, Hall of Fame.
     var leagueRun: LeagueRun?
     var champions: Set<String> = []
@@ -88,6 +90,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         raidCatchSpeciesID = try c.decodeIfPresent(Int.self, forKey: .raidCatchSpeciesID)
         raidCatchBalls = try c.decodeIfPresent(Int.self, forKey: .raidCatchBalls) ?? 0
         teamOrder = (try? c.decodeIfPresent([UUID].self, forKey: .teamOrder)) ?? []
+        battleLineups = c.value(.battleLineups, or: [:])
         leagueRun = try? c.decodeIfPresent(LeagueRun.self, forKey: .leagueRun)
         champions = (try? c.decodeIfPresent(Set<String>.self, forKey: .champions)) ?? []
         hallOfFame = (try? c.decodeIfPresent([HallOfFameEntry].self, forKey: .hallOfFame)) ?? []

@@ -5,29 +5,45 @@
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
 //
-//  Dynamic Island-style featured event view. It uses the notch's black chrome
-//  directly, with pills only for actions.
+//  Featured calendar event in the expanded notch, in the game UI: the partner
+//  stands at the left, the meeting and its command buttons on the right.
 //
 
 import AppKit
 import SwiftUI
 
 enum EventDetailMetrics {
+    /// Card body without the partner slot (the notch adds `featureCompanionWidth`).
     nonisolated static let eventOnlySize = CGSize(width: 360, height: 190)
-    nonisolated static let eventColumnWidth: CGFloat = 330
+    /// Left column where the partner stands. It runs the full card height: the
+    /// camera housing only covers the middle of the top edge.
+    nonisolated static let partnerColumnWidth: CGFloat = 100
+    /// Text starts below the camera housing (hardware notch is ~32pt tall).
+    nonisolated static let textTopInset: CGFloat = 40
 }
 
+/// Expanded calendar card: the partner on its battle platform at the left, the
+/// meeting on the right in the game UI (status label, HP-style time bar, command
+/// buttons). Nothing sits in the top band the camera housing hides.
 struct FocusedEventDetailView: View {
     let event: CalendarService.Event
+    var partnerPath: String? = nil
+    var partnerTypes: [String] = []
     /// Optional: skip (permanently hide) this event from the countdown.
     var onSkip: (() -> Void)? = nil
 
     var body: some View {
-        EventDetailHeroView(event: event, onSkip: onSkip)
-            .frame(width: EventDetailMetrics.eventColumnWidth)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        HStack(alignment: .bottom, spacing: 0) {
+            PokemonStage(path: partnerPath, types: partnerTypes, size: 68, flipped: true)
+                .frame(width: EventDetailMetrics.partnerColumnWidth)
+                .padding(.bottom, 20)
+                .allowsHitTesting(false)
+            EventDetailHeroView(event: event, onSkip: onSkip)
+                .padding(.top, EventDetailMetrics.textTopInset)
+                .padding(.trailing, 20)
+                .padding(.bottom, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 }
 
@@ -36,72 +52,72 @@ struct EventDetailHeroView: View {
     var onSkip: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .center, spacing: 9) {
-                ZStack {
-                    Circle()
-                        .fill(accent.opacity(0.22))
-                    Image(systemName: event.isAllDay ? "calendar" : "calendar.badge.clock")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(accent)
-                }
-                .frame(width: 27, height: 27)
-
-                statusLabel
-                Spacer(minLength: 0)
-                if event.isAllDay {
-                    Text("ALL DAY")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.5))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background {
-                            Capsule(style: .continuous)
-                                .fill(Color.white.opacity(0.08))
-                        }
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                header(at: ctx.date)
             }
 
-            Text(event.title)
-                .font(.system(size: 21, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(2)
-                .minimumScaleFactor(0.76)
-                .multilineTextAlignment(.leading)
-
-            HStack(spacing: 6) {
-                Text(timeRangeText)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.78))
-                Circle()
-                    .fill(Color.white.opacity(0.28))
-                    .frame(width: 3, height: 3)
-                Text(event.calendarTitle)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
 
             actionRow
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var accent: Color {
-        Color(red: event.accent.red, green: event.accent.green, blue: event.accent.blue)
+    private func header(at now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                SectionLabel(text: statusText(at: now),
+                             icon: event.isAllDay ? "calendar" : "calendar.badge.clock",
+                             color: accent)
+                Spacer(minLength: 0)
+                if event.isAllDay {
+                    GameChip(text: "ALL DAY")
+                }
+            }
+
+            Text(event.title)
+                .font(.system(size: 18, weight: .heavy))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+
+            HStack(spacing: 6) {
+                Text(timeRangeText)
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.white.opacity(0.75))
+                    .layoutPriority(1)
+                Circle()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 3, height: 3)
+                Text(event.calendarTitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.45))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.top, 3)
+
+            if let remaining = remainingFraction(at: now) {
+                // The meeting's time left, drained like a Pokémon's HP.
+                HStack(spacing: 6) {
+                    Text("TIME")
+                        .font(.system(size: 8, weight: .black))
+                        .tracking(0.6)
+                        .foregroundStyle(Color(hex: 0xFACC15))
+                    HPBar(fraction: remaining, height: 5)
+                }
+                .padding(.top, 8)
+            }
+        }
     }
 
-    @ViewBuilder
-    private var statusLabel: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let now = ctx.date
-            Text(statusText(at: now))
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.92))
-        }
+    private var accent: Color {
+        Color(red: event.accent.red, green: event.accent.green, blue: event.accent.blue)
     }
 
     private func statusText(at now: Date) -> String {
@@ -120,6 +136,14 @@ struct EventDetailHeroView: View {
         return "Ended"
     }
 
+    /// Fraction of the meeting still left while it's running; nil otherwise.
+    private func remainingFraction(at now: Date) -> Double? {
+        guard !event.isAllDay, event.startDate <= now, now < event.endDate else { return nil }
+        let total = event.endDate.timeIntervalSince(event.startDate)
+        guard total > 0 else { return nil }
+        return event.endDate.timeIntervalSince(now) / total
+    }
+
     private var timeRangeText: String {
         if event.isAllDay { return "All-day" }
         let start = event.startDate.formatted(.dateTime.hour().minute())
@@ -133,83 +157,46 @@ struct EventDetailHeroView: View {
         let mapsURL = event.mapsURL
         let meetingURL = event.meetingURL
 
-        HStack(spacing: 6) {
-            if let location, !location.isEmpty {
-                locationButton(location: location, mapsURL: mapsURL)
-            }
+        HStack(spacing: 12) {
             if let meetingURL {
-                joinButton(url: meetingURL)
+                Button {
+                    NSWorkspace.shared.open(meetingURL)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "video.fill").font(.system(size: 10, weight: .bold))
+                        Text("Join")
+                    }
+                }
+                .buttonStyle(.game(PokeGameColors.pokemon))
+                .fixedSize()
+            }
+            if let location, !location.isEmpty {
+                Button {
+                    if let mapsURL { NSWorkspace.shared.open(mapsURL) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "mappin").font(.system(size: 9, weight: .bold))
+                        Text(location).truncationMode(.tail)
+                    }
+                    .frame(maxWidth: 104)
+                }
+                .buttonStyle(.gameSecondary(accent, compact: true))
+                .disabled(mapsURL == nil)
+                .help(location)
             }
             Spacer(minLength: 0)
             if let onSkip {
-                skipButton(action: onSkip)
+                Button(action: onSkip) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "forward.end.fill").font(.system(size: 8, weight: .bold))
+                        Text("Skip")
+                    }
+                }
+                .buttonStyle(.gameSecondary(PokeGameColors.run, compact: true))
+                .fixedSize()
+                .help("Hide this event from the notch countdown")
             }
         }
-    }
-
-    private func skipButton(action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: "forward.end.fill")
-                    .font(.system(size: 10, weight: .bold))
-                Text("Skip")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-            }
-            .foregroundStyle(Color.white.opacity(0.88))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background {
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.11))
-            }
-        }
-        .buttonStyle(.plain)
-        .help("Hide this event from the notch countdown")
-    }
-
-    private func locationButton(location: String, mapsURL: URL?) -> some View {
-        Button {
-            if let mapsURL { NSWorkspace.shared.open(mapsURL) }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "mappin.circle.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                Text(location)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .foregroundStyle(Color.white.opacity(0.88))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background {
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.11))
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(mapsURL == nil)
-    }
-
-    private func joinButton(url: URL) -> some View {
-        Button {
-            NSWorkspace.shared.open(url)
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 10, weight: .bold))
-                Text("Join")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background {
-                Capsule(style: .continuous)
-                    .fill(accent.opacity(0.92))
-            }
-        }
-        .buttonStyle(.plain)
     }
 }
 

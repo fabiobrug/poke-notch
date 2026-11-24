@@ -4,7 +4,9 @@
 //
 //  The gym battle stage: opponent top-right, your Pokémon bottom-left (facing it),
 //  game-style HP cards, lunges, type-colored impact bursts, floating damage and a
-//  typing-charged Focus Blast. Takes over the Pokémon home card while it runs.
+//  typing-charged Focus Blast. The "Pokémon" command opens your party to switch
+//  (and it opens by itself after a faint so you pick who's next). Takes over the
+//  Pokémon home card while it runs.
 //
 
 import SwiftUI
@@ -14,6 +16,8 @@ struct BattleArenaView: View {
     @ObservedObject var session: BattleSession
     /// Post-battle dialog page.
     @State private var page: Int
+    /// The "Pokémon" command's party menu is open.
+    @State private var showParty = false
 
     init(session: BattleSession, initialPage: Int = 0) {
         self.session = session
@@ -30,6 +34,10 @@ struct BattleArenaView: View {
         .padding(.bottom, 10)
         .onChange(of: game.keyTick) { old, new in
             session.addCharge(keystrokes: max(0, new &- old))
+        }
+        // The pick after a faint ended (chosen or timed out): close the menu with it.
+        .onChange(of: session.choosingReplacement) { _, choosing in
+            if !choosing { showParty = false }
         }
     }
 
@@ -88,6 +96,19 @@ struct BattleArenaView: View {
                 hpCard(player, side: .player)
                     .frame(width: 180)
                     .position(x: w - 100, y: h - 30)
+                if let next = session.pendingSwitch, session.team(.player).indices.contains(next) {
+                    switchingTag(session.team(.player)[next].name)
+                        .position(x: w - 100, y: h - 66)
+                        .transition(.opacity)
+                }
+
+                if session.phase == .fighting, showParty || session.choosingReplacement {
+                    BattlePartyMenu(session: session, onPick: { index in
+                        session.requestSwitch(to: index)
+                        showParty = false
+                    }, onClose: { showParty = false })
+                    .transition(.opacity)
+                }
 
                 if case let .finished(won) = session.phase {
                     resultOverlay(won: won)
@@ -106,26 +127,28 @@ struct BattleArenaView: View {
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .animation(.easeOut(duration: 0.18), value: showParty || session.choosingReplacement)
+            .animation(.easeOut(duration: 0.18), value: session.pendingSwitch)
         }
+    }
+
+    /// "SWITCHING TO X" over your HP card while a switch waits for your turn.
+    private func switchingTag(_ name: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 7, weight: .black))
+            Text("NEXT TURN: GO, \(name.uppercased())!").font(.poke(7.5)).tracking(0.4)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.vertical, 3)
+        .background(SlantedShape(slant: 0.5).fill(PokeGameColors.pokemon))
+        .allowsHitTesting(false)
     }
 
     private func typeColor(_ c: Combatant?) -> Color { TypePalette.color(c?.types.first ?? "normal") }
 
     private func background(player: Combatant?, opponent: Combatant?) -> some View {
-        ZStack {
-            LinearGradient(colors: [typeColor(player).opacity(0.14), Color.black.opacity(0.9), typeColor(opponent).opacity(0.14)],
-                           startPoint: .bottomLeading, endPoint: .topTrailing)
-            // Soft light beams for depth.
-            ForEach(0..<3, id: \.self) { i in
-                Capsule()
-                    .fill(Color.white.opacity(0.02))
-                    .frame(width: 30, height: 400)
-                    .rotationEffect(.degrees(35))
-                    .offset(x: CGFloat(i) * 120 - 120)
-            }
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        }
+        ArenaBackground(left: typeColor(player), right: typeColor(opponent))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5))
     }
 
     @ViewBuilder
@@ -133,16 +156,18 @@ struct BattleArenaView: View {
         let isHit = session.hitSide == side
         let lunging = session.lunge == side
         let fainting = session.fainting == side
+        let recalling = session.recalling == side
         let dir: CGFloat = side == .player ? 1 : -1
         if let c {
-            SpriteImage(path: c.spritePath, size: size)
+            SpriteImage(path: c.spritePath, size: size, grounded: true)
                 .scaleEffect(x: side == .player ? -1 : 1, y: 1)
                 .pokemonIdle(amplitude: 1.5, period: side == .player ? 1.4 : 1.7)
-                .brightness(isHit ? 0.55 : 0)
+                .brightness(isHit ? 0.55 : (recalling ? 0.8 : 0))
+                // Called back: shrinks into the Poké Ball's red beam.
+                .scaleEffect(recalling ? 0.12 : 1, anchor: .bottom)
                 .offset(x: (lunging ? 26 * dir : 0) + (isHit ? -5 * dir : 0),
                         y: (lunging ? -14 * dir : 0) + (fainting ? 36 : 0))
-                .opacity(fainting ? 0 : 1)
-                .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+                .opacity(fainting || recalling ? 0 : 1)
                 .overlay { MegaBurst(tick: session.megaTicks[side] ?? 0, size: size).allowsHitTesting(false) }
                 .id(c.id)
                 .transition(.scale(scale: 0.2, anchor: .bottom).combined(with: .opacity))
@@ -153,13 +178,13 @@ struct BattleArenaView: View {
         let fraction = c.map { session.displayHP[$0.id] ?? 1 } ?? 0
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                Text(c?.name ?? "—").font(.system(size: 11, weight: .bold)).lineLimit(1)
+                Text(c?.name ?? "—").font(.poke(11)).lineLimit(1)
                 ForEach(c?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
                 Spacer(minLength: 2)
-                Text("Lv\(c?.level ?? 1)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Lv\(c?.level ?? 1)").font(.poke(9)).foregroundStyle(.secondary)
             }
             HStack(spacing: 4) {
-                Text("HP").font(.system(size: 7, weight: .heavy)).foregroundStyle(Color(hex: 0xFACC15))
+                Text("HP").font(.poke(8)).foregroundStyle(PokeUI.gold)
                 HPBar(fraction: fraction)
             }
             HStack(spacing: 3) {
@@ -169,14 +194,13 @@ struct BattleArenaView: View {
                 Spacer()
                 if side == .player, let c {
                     Text("\(Int((fraction * Double(c.stats.maxHP)).rounded()))/\(c.stats.maxHP)")
-                        .font(.system(size: 8, weight: .semibold).monospacedDigit())
+                        .font(.poke(8).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
     /// After the battle: the arena dims; on the badge page the badge rises in.
@@ -224,12 +248,17 @@ struct BattleArenaView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     FocusBlastMeter(charge: session.charge, armed: session.specialArmed, onFire: session.armSpecial)
                     HStack(spacing: 6) {
+                        Button("Pokémon") { showParty.toggle() }
+                            .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
+                            .disabled(!session.hasSwitchTarget && session.pendingSwitch == nil)
+                            .help(session.hasSwitchTarget ? "Switch Pokémon (uses your turn)" : "No other Pokémon can battle")
                         Button("Skip") { session.skip() }
+                            .buttonStyle(.gameSecondary(compact: true))
                         Button("Run") { session.forfeit() }
+                            .buttonStyle(.game(PokeGameColors.run, compact: true))
                     }
-                    .buttonStyle(.gameSecondary(compact: true))
                 }
-                .frame(width: 170)
+                .frame(width: 214)
             }
         }
         .frame(height: 50)
@@ -245,13 +274,13 @@ private struct FocusBlastMeter: View {
     var body: some View {
         if armed {
             Label("Focus Blast armed", systemImage: "scope")
-                .font(.system(size: 10, weight: .bold))
+                .font(.poke(10))
                 .foregroundStyle(PokeColors.lilac)
         } else if charge >= 1 {
             Button(action: onFire) {
                 LoopingPhase(period: 1.2) { p in
                     Label("FOCUS BLAST", systemImage: "bolt.heart.fill")
-                        .font(.system(size: 10, weight: .black))
+                        .font(.poke(10))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                         .background(Capsule().fill(LinearGradient(colors: [PokeColors.orchid, PokeColors.primary],
@@ -264,7 +293,7 @@ private struct FocusBlastMeter: View {
             .buttonStyle(.plain)
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Type to charge Focus Blast").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Type to charge Focus Blast").font(.poke(8)).foregroundStyle(.secondary)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.black.opacity(0.4))
@@ -289,7 +318,7 @@ private struct LeaguePlate: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: champion ? "crown.fill" : "star.fill").font(.system(size: 8, weight: .black))
-            Text(title.uppercased()).font(.system(size: 8, weight: .black)).tracking(0.8)
+            Text(title.uppercased()).font(.poke(8)).tracking(0.8)
         }
         .foregroundStyle(Color(hex: 0x1C1405))
         .padding(.horizontal, 12).padding(.vertical, 3)
@@ -345,12 +374,12 @@ private struct HallOfFameParade: View {
             VStack(spacing: 6) {
                 VStack(spacing: 0) {
                     Text("HALL OF FAME")
-                        .font(.system(size: 20, weight: .black).italic())
+                        .font(.poke(20))
                         .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xD97706)],
                                                         startPoint: .top, endPoint: .bottom))
                         .shadow(color: Color(hex: 0xF59E0B).opacity(0.6), radius: 6)
                     Text("\(region.uppercased()) CHAMPION · \(Date().formatted(date: .abbreviated, time: .omitted))")
-                        .font(.system(size: 8, weight: .heavy)).tracking(1).foregroundStyle(.white.opacity(0.7))
+                        .font(.poke(8)).tracking(1).foregroundStyle(.white.opacity(0.7))
                 }
                 HStack(alignment: .bottom, spacing: 10) {
                     ForEach(Array(team.enumerated()), id: \.element.id) { index, mon in
@@ -367,10 +396,10 @@ private struct HallOfFameParade: View {
                                                      startPoint: .top, endPoint: .bottom))
                                 .frame(width: 36, height: 56)
                                 BattlePlatform(color: Color(hex: 0xF59E0B), width: 40).offset(y: 3)
-                                SpriteImage(path: mon.spritePath, size: 40, trimmed: true)
+                                SpriteImage(path: mon.spritePath, size: 40, trimmed: true, grounded: true)
                             }
-                            Text(mon.name).font(.system(size: 8, weight: .heavy)).foregroundStyle(.white).lineLimit(1)
-                            Text("Lv \(mon.level)").font(.system(size: 7, weight: .bold)).foregroundStyle(Color(hex: 0xFDE68A))
+                            Text(mon.name).font(.poke(8)).foregroundStyle(.white).lineLimit(1)
+                            Text("Lv \(mon.level)").font(.poke(7)).foregroundStyle(Color(hex: 0xFDE68A))
                         }
                         .frame(width: 52)
                         .opacity(index < shown ? 1 : 0)

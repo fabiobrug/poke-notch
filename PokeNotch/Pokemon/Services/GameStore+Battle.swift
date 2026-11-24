@@ -255,9 +255,8 @@ extension GameStore {
     var badges: Set<String> { extras.state.badges }
     func gymWins(_ gym: Gym) -> Int { extras.state.gymWins[gym.id] ?? 0 }
 
-    func gymLineup(for gym: Gym) -> [OwnedPokemon] {
-        GymCatalog.lineup(from: homeTeam(), vsType: gym.type, types: \.types, level: \.level)
-    }
+    /// Your three for this gym: best matchup by default, or the order you set.
+    func gymLineup(for gym: Gym) -> [OwnedPokemon] { battleLineup(.gym(gym.id)) }
 
     func gymBlockReason(_ gym: Gym) -> String? {
         if battle != nil { return "A battle is in progress" }

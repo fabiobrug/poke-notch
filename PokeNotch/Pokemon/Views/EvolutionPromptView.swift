@@ -44,11 +44,11 @@ struct EvolutionPromptView: View {
             VStack(alignment: .leading, spacing: 6) {
                 SectionLabel(text: "Evolution", icon: "sparkles", color: PokeColors.lavender)
                 Text("What? \(pokemon?.displayName ?? "Your Pokémon") is evolving!")
-                    .font(.system(size: 17, weight: .heavy))
+                    .font(.poke(17))
                 HStack(spacing: 5) {
-                    Text("Into").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Into").font(.poke(11)).foregroundStyle(.secondary)
                     Text(candidate?.toSpeciesName.capitalized ?? "its next form")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.poke(12))
                         .foregroundStyle(LinearGradient(colors: [PokeColors.lavender, PokeColors.orchid], startPoint: .leading, endPoint: .trailing))
                     ForEach(pokemon?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
                 }
