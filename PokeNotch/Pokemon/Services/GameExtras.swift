@@ -64,6 +64,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var mega = MegaState()
     /// Why each pending encounter appeared (encounter uuid → line).
     var encounterNotes: [String: String] = [:]
+    /// The Pokétch widget dock (see PoketchState.swift).
+    var poketch = PoketchState()
 
     init() {}
 
@@ -104,6 +106,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         tower = c.value(.tower, or: TowerState())
         mega = c.value(.mega, or: MegaState())
         encounterNotes = c.value(.encounterNotes, or: [:])
+        poketch = c.value(.poketch, or: PoketchState())
     }
 
     /// Adds to today's activity log.

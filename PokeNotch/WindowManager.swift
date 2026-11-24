@@ -575,8 +575,8 @@ final class WindowManager: NSObject {
             if let button = item.button {
                 if let image = NSImage(named: "MenuBarIcon") {
                     image.isTemplate = true
-                    // Scale to the menu bar's height while preserving the notch's 2:1 aspect ratio.
-                    let height: CGFloat = 18
+                    // Scale to the menu bar's height, keeping the glyph's aspect ratio.
+                    let height: CGFloat = 16
                     image.size = NSSize(width: height * (image.size.width / image.size.height), height: height)
                     button.image = image
                     button.imagePosition = .imageOnly
@@ -613,6 +613,8 @@ final class WindowManager: NSObject {
         expandItem.isEnabled = settings.showNotch
         menu.addItem(expandItem)
 
+        menu.addItem(.separator())
+        PokeDockController.shared?.addMenuItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "Settings", action: #selector(openCompanionWindow), key: ","))
         if updater.isConfigured {

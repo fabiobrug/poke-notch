@@ -122,6 +122,14 @@ struct SpriteImage: View {
         cache.setObject(image, forKey: path as NSString)
     }
 
+    /// Same for the trimmed variant (snapshots of views that use `trimmed: true`).
+    static func preloadTrimmed(_ path: String) {
+        let key = (path + "#trimmed") as NSString
+        guard cache.object(forKey: key) == nil, let data = FileManager.default.contents(atPath: path),
+              let image = trimTransparentPadding(data) ?? NSImage(data: data) else { return }
+        cache.setObject(image, forKey: key)
+    }
+
     private static func loadImage(_ path: String?, trimmed: Bool) async -> NSImage? {
         guard let data = await loadData(path) else { return nil }
         guard trimmed else { return NSImage(data: data) }

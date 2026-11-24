@@ -8,6 +8,10 @@
 	     (Sparkle generate_keys), add SUFeedURL pointing at PokeNotch's own
 	     appcast.xml and SUPublicEDKey here, and re-enable automatic checks.
 	     UpdaterController stays dormant until both keys are present. -->
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>PokeNotch shows your Reminders as quests in the Pokétch and lets you check them off from the notch.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>PokeNotch shows your Reminders as quests in the Pokétch and lets you check them off from the notch.</string>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 </dict>

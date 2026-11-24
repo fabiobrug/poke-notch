@@ -44,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var notchTimer = NotchTimerController(activities: liveActivities)
     lazy var downloadsActivity = DownloadsActivitySource(activities: liveActivities)
     lazy var updater = UpdaterController(settings: settings)
+    /// The PokéDock: PokeNotch's own Dock at the bottom of the screen.
+    lazy var pokeDock = PokeDockController(hub: .shared, game: gameStore, calendar: calendar, nowPlaying: nowPlaying)
     private var didStartServices = false
     private lazy var windowManager = WindowManager(
         settings: settings,
@@ -72,6 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // actual Application Support data while tests run.
         guard !AppRuntime.isRunningTests else { return }
         NSApp.setActivationPolicy(.accessory)
+        // The Pokétch state and the PokéDock come up first so the menu bar icon's
+        // menu already lists the dock.
+        PoketchHub.shared.attach(extras: gameStore.extras, game: gameStore)
+        pokeDock.start()
         windowManager.start()
         hud.start()
         batteryAlerts.start()
@@ -112,6 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchTimer.cancel()
         keyboardController.stop()
         github.stop()
+        // Puts the macOS Dock back exactly as it was before PokeNotch changed it.
+        pokeDock.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

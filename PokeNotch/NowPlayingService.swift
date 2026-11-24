@@ -59,6 +59,11 @@ final class NowPlayingService: ObservableObject {
     private var pendingSeek: PendingSeek?
 
     private static let seekReconciliationWindow: TimeInterval = 0.9
+    /// Players report "nothing playing" for a moment while switching tracks
+    /// (skip, next song). Wait this long before treating it as stopped, so the
+    /// expanded player doesn't collapse to the home menu and pop back open.
+    static let stoppedGrace: TimeInterval = 1.5
+    private var pendingClear: DispatchWorkItem?
 
     private struct PendingSeek {
         var elapsed: TimeInterval
@@ -75,15 +80,27 @@ final class NowPlayingService: ObservableObject {
             }
     }
 
-    private func applyInfo(_ info: [String: Any]) {
+    func applyInfo(_ info: [String: Any]) {
         let now = Date()
         let title = (info["title"] as? String) ?? ""
         let artist = (info["artist"] as? String) ?? ""
 
         if title.isEmpty && artist.isEmpty {
-            if track != nil { track = nil }
+            // Keep the last track through the gap between songs; clear it only
+            // if nothing new arrives within the grace period.
+            guard track != nil, pendingClear == nil else { return }
+            let clear = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.track = nil
+                    self?.pendingClear = nil
+                }
+            }
+            pendingClear = clear
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.stoppedGrace, execute: clear)
             return
         }
+        pendingClear?.cancel()
+        pendingClear = nil
 
         let album = info["album"] as? String
         let previousTrack = track
@@ -200,6 +217,13 @@ final class NowPlayingService: ObservableObject {
     }
 
     // MARK: - Commands
+
+    #if DEBUG
+    /// Previews and snapshot reviews only: show a made-up track.
+    func loadPreviewTrack(_ preview: Track?) {
+        track = preview
+    }
+    #endif
 
     func togglePlayPause() {
         helper.send("toggle")

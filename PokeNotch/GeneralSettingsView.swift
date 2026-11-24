@@ -11,6 +11,8 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @EnvironmentObject var settings: NotchSettings
     @EnvironmentObject var focusMode: FocusModeController
+    /// The PokéDock's saved preferences (it lives in the Pokétch state).
+    @ObservedObject private var poketch = PoketchHub.shared
 
     var body: some View {
         Form {
@@ -24,6 +26,30 @@ struct GeneralSettingsView: View {
                 Text("Drag files onto the notch to AirDrop them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("PokéDock") {
+                Toggle("Show the PokéDock", isOn: Binding(
+                    get: { poketch.state.dock.enabled },
+                    set: { on in
+                        if let dock = PokeDockController.shared { dock.setEnabled(on) } else { poketch.updateDock { $0.enabled = on } }
+                    }
+                ))
+                Text("PokeNotch's own Dock at the bottom of the screen, with your apps and the Pokétch widgets. Turning it off puts the macOS Dock back exactly as it was.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Hide the macOS Dock while the PokéDock runs", isOn: Binding(
+                    get: { poketch.state.dock.macDock == .hidden },
+                    set: { hide in PokeDockController.shared?.setMacDock(hide ? .hidden : .unchanged) }
+                ))
+                .disabled(!poketch.state.dock.enabled)
+                Toggle("Auto-hide the PokéDock", isOn: Binding(
+                    get: { poketch.state.dock.autoHide },
+                    set: { on in poketch.updateDock { $0.autoHide = on } }
+                ))
+                .disabled(!poketch.state.dock.enabled)
+                Button("Look & More Settings…") { PokeDockController.shared?.open(.settings, anchorX: nil) }
+                    .disabled(!poketch.state.dock.enabled)
             }
 
             Section("Focus") {

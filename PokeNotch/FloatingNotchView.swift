@@ -897,27 +897,8 @@ struct FloatingNotchView: View {
             featureWithCompanion(symmetric: true) { AirDropZoneView() }
         case "expanded-music":
             if let track = nowPlaying.track {
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        MusicCompanionView(
-                            pokemon: game.activePokemon(),
-                            isPlaying: track.isPlaying,
-                            bounceTick: game.keyTick
-                        )
-                        .frame(width: Self.musicCompanionWidth - 10)
-                        NowPlayingExpandedView(track: track, morphNamespace: morph)
-                        VolumeSliderView(volume: volume)
-                            .frame(width: Self.musicVolumeWidth - 12)
-                    }
-                    TeamDanceFloorView(
-                        dancers: game.dancers().filter { !$0.isActive },
-                        isPlaying: track.isPlaying,
-                        grooveBonus: game.grooveBonus(),
-                        beat: game.keyTick
-                    )
-                    .frame(height: Self.musicDanceFloorHeight)
-                }
-                .padding(.horizontal, 10)
+                // The PokéGear Radio (same look as the PokéDock's Radio).
+                PokeGearNotchPlayer(track: track, volume: volume)
             } else {
                 CalendarNotchView()
             }
