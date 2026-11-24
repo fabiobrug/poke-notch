@@ -84,7 +84,7 @@ Evolutions use real PokéAPI rules: level, friendship, time of day and branches 
 
 ## The PokéDock
 
-PokeNotch ships its own dock, modeled on PrimoDock. Your apps sit on the left and live Pokétch tiles on the right.
+PokeNotch ships its own dock. Your apps sit on the left and live Pokétch tiles on the right.
 
 <img src="docs/screenshots/dock-liquid-glass.png" alt="PokéDock in Liquid Glass" width="100%">
 <img src="docs/screenshots/dock-poke-ball.png" alt="PokéDock in the Poké Ball theme" width="100%">
