@@ -278,7 +278,6 @@ Thank you! Obrigado! 💛
 
 - Built on **[NotchLand](https://github.com/scienceLabwork/NotchLand)** by Rudra Shah (Apache 2.0): the notch window, animations, media, HUD and calendar groundwork.
 - Pokémon data and sprites from **[PokéAPI](https://pokeapi.co)**. Weather from **[Open-Meteo](https://open-meteo.com)**.
-- The PokéDock's widget set takes its cue from **[PrimoDock](https://dock.oprimo.dev)**.
 
 ## Legal
 
