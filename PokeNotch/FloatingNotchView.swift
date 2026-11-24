@@ -972,7 +972,7 @@ struct FloatingNotchView: View {
                 maxAttempts: game.captureAttempts(),
                 partnerPath: game.activePokemon()?.spriteLocalPath,
                 partnerTypes: game.activePokemon()?.types ?? [],
-                masterBall: game.isChampionPrize(game.currentEncounter),
+                ball: game.captureBallStyle(),
                 note: game.currentEncounter.flatMap { game.encounterNote(for: $0) }
             )
             // Fresh capture state (attempts, phase) for each encounter in the queue.

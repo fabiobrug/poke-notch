@@ -401,6 +401,14 @@ final class GameStore: ObservableObject {
         return CaptureFlowView.baseAttempts + currentTeamBonus().captureAttemptsBonus
     }
 
+    /// The ball thrown at the current encounter: the Champion's legendary gets the
+    /// Master Ball, a beaten raid boss Premier Balls, everything else Poké Balls.
+    func captureBallStyle() -> PokeballStyle {
+        if isChampionPrize(currentEncounter) { return .master }
+        if isRaidCatch(currentEncounter) { return .premier }
+        return .poke
+    }
+
     func encounterWobbles(caught: Bool) -> Int {
         CaptureService.wobbles(captureRate: currentEncounter?.captureRate ?? CaptureService.defaultCaptureRate, caught: caught)
     }

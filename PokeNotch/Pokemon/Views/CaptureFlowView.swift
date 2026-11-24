@@ -4,8 +4,9 @@
 //
 //  A wild encounter, staged like the games: the wild Pokémon on its platform
 //  top-right, your partner bottom-left, the in-game text box and battle commands.
-//  Throw a Poké Ball — it flies over, wobbles, and the Pokémon is caught or breaks
-//  free based on its catch chance (PokéAPI capture_rate).
+//  Throw a Poké Ball and it plays out like the games (CaptureChoreography): the
+//  Pokémon is caught or breaks free based on its catch chance (PokéAPI
+//  capture_rate).
 //
 
 import SwiftUI
@@ -36,25 +37,25 @@ struct CaptureFlowView: View {
     /// Your partner, standing on your side of the field.
     var partnerPath: String? = nil
     var partnerTypes: [String] = []
-    /// The Champion's legendary: one Master Ball, guaranteed catch.
-    var masterBall = false
+    /// The ball thrown: the Champion's legendary gets one Master Ball (guaranteed
+    /// catch), a beaten raid boss gets Premier Balls.
+    var ball: PokeballStyle = .poke
     /// Why it showed up ("Community Day", "Found near your Rust code").
     var note: String? = nil
 
     static let baseAttempts = 3
 
-    private enum Phase { case ready, throwing, wobbling, caught, brokeFree, fled }
+    private enum Phase { case ready, throwing, wobbling, caught, breakingOut, brokeFree, fled }
     @State private var phase: Phase = .ready
     @State private var attempts = 0
-    @State private var wildVisible = true
-    @State private var wildFlee = false
-    /// 0 = in your partner's hand, 1 = landed on the wild Pokémon.
-    @State private var ballFlight: CGFloat = 0
-    @State private var ballShown = false
-    @State private var ballRotation: Double = 0
-    @State private var caughtStars = false
+    /// The throw on screen (nil: none yet, or the Pokémon is back out).
+    @State private var run: CaptureChoreography?
+    @State private var runStart = Date.distantPast
+    /// The throw has played out: hold its last frame (also Reduce Motion's only frame).
+    @State private var runSettled = false
 
     private var attemptsLeft: Int { max(0, maxAttempts - attempts) }
+    private var masterBall: Bool { ball == .master }
     private var name: String { encounter?.name.capitalized ?? "Pokémon" }
 
     private var isLegendary: Bool {
@@ -78,76 +79,33 @@ struct CaptureFlowView: View {
     // MARK: Arena
 
     private var arena: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let wild = CGPoint(x: w * 0.74, y: h * 0.42)
-            let hand = CGPoint(x: w * 0.24, y: h * 0.72)
-            ZStack {
-                ArenaBackground(left: partnerColor, right: wildColor)
-                    .frame(width: w, height: h)
-
-                // Wild Pokémon.
-                BattlePlatform(color: wildColor, width: 110)
-                    .position(x: wild.x, y: h * 0.66)
-                if isLegendary || encounter?.isShiny == true {
-                    LoopingPhase(period: 2) { p in
-                        Circle()
-                            .fill(RadialGradient(colors: [(isLegendary ? PokeColors.lilac : Color.yellow).opacity(0.12 + 0.18 * p), .clear],
-                                                 center: .center, startRadius: 2, endRadius: 60))
-                            .frame(width: 120, height: 120)
-                    }
-                    .position(wild)
-                    .allowsHitTesting(false)
-                }
-                SpriteImage(path: encounter?.spriteLocalPath, size: 76, grounded: true)
-                    .pokemonIdle(amplitude: 1.5, period: 1.8)
-                    .scaleEffect(wildVisible ? 1 : 0.05, anchor: .center)
-                    .opacity(wildVisible ? 1 : 0)
-                    .offset(x: wildFlee ? 70 : 0)
-                    .position(wild)
-
-                // The Poké Ball's flight from your side to the wild Pokémon.
-                if ballShown {
-                    PokeballView(size: 22, master: masterBall)
-                        .rotationEffect(.degrees(ballRotation), anchor: .bottom)
-                        .modifier(ArcPosition(t: ballFlight, from: hand, to: CGPoint(x: wild.x, y: wild.y + 18)))
-                }
-                if caughtStars {
-                    LoopingPhase(period: 1) { p in
-                        HStack(spacing: 10) {
-                            ForEach(0..<3, id: \.self) { i in
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(Color(hex: 0xFACC15))
-                                    .offset(y: -8 * sin(.pi * (p + Double(i) / 3)))
-                            }
-                        }
-                    }
-                    .position(x: wild.x, y: wild.y - 6)
-                    .allowsHitTesting(false)
-                }
-
-                // Your partner (facing the wild Pokémon).
-                BattlePlatform(color: partnerColor, width: 100)
-                    .position(x: hand.x, y: h * 0.95)
-                if let partnerPath {
-                    SpriteImage(path: partnerPath, size: 58, grounded: true)
-                        .scaleEffect(x: -1, y: 1)
-                        .pokemonIdle(amplitude: 1.2, period: 1.4)
-                        .position(x: hand.x, y: h * 0.78)
-                }
-
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: run == nil || runSettled)) { context in
+            CaptureStage(
+                wildPath: encounter?.spriteLocalPath,
+                wildColor: wildColor,
+                aura: isLegendary ? PokeColors.lilac : (encounter?.isShiny == true ? Color.yellow : nil),
+                partnerPath: partnerPath,
+                partnerColor: partnerColor,
+                ball: ball,
+                choreography: run,
+                elapsed: elapsed(at: context.date),
+                reduceMotion: reduceMotion
+            ) { size in
                 wildCard
                     .frame(width: 210)
                     .position(x: 116, y: 30)
                 ballsCard
-                    .position(x: w - 70, y: h - 20)
+                    .position(x: size.width - 70, y: size.height - 20)
             }
-            .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5))
-            .contentShape(RoundedRectangle(cornerRadius: 10))
         }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func elapsed(at date: Date) -> Double {
+        guard let run else { return 0 }
+        return runSettled ? run.total : date.timeIntervalSince(runStart)
     }
 
     private var wildCard: some View {
@@ -180,12 +138,12 @@ struct CaptureFlowView: View {
     private var ballsCard: some View {
         HStack(spacing: 3) {
             ForEach(0..<maxAttempts, id: \.self) { index in
-                PokeballView(size: 11, master: masterBall).opacity(index < attemptsLeft ? 1 : 0.2)
+                PokeballView(size: 11, style: ball).opacity(index < attemptsLeft ? 1 : 0.2)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .pokeWindow(fill: PokeUI.panel, radius: 6)
-        .help("\(attemptsLeft) Poké Balls left")
+        .help("\(attemptsLeft) \(ball.displayName)s left")
     }
 
     // MARK: Commands
@@ -197,10 +155,10 @@ struct CaptureFlowView: View {
             let base = isLegendary ? "The legendary \(name) appeared!" : "A wild \(name) appeared!"
             let intro = note.map { "\(base) (\($0))" } ?? base
             return queuedCount > 1 ? "\(intro) (\(queuedCount - 1) more waiting)" : "\(intro) What will you do?"
-        case .throwing: return masterBall ? "You threw the Master Ball!" : "You threw a Poké Ball!"
+        case .throwing: return ball.throwLine
         case .wobbling: return "…"
         case .caught: return "Gotcha! \(name) was caught!"
-        case .brokeFree: return "Oh no! The Pokémon broke free!"
+        case .breakingOut, .brokeFree: return CaptureChoreography.breakFreeLine(shakes: run?.shakes ?? 0)
         case .fled: return "The wild \(name) fled!"
         }
     }
@@ -212,7 +170,11 @@ struct CaptureFlowView: View {
                 VStack(spacing: 4) {
                     HStack(spacing: 4) {
                         Button(action: throwBall) {
-                            Label(masterBall ? "MASTER BALL" : "BALL", systemImage: "circle.circle.fill").frame(maxWidth: .infinity)
+                            HStack(spacing: 5) {
+                                PokeballView(size: 12, style: ball)
+                                Text(masterBall ? "MASTER BALL" : "BALL")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.game(masterBall ? Color(hex: 0x7E22CE) : PokeGameColors.fight, compact: true))
                         if !masterBall {
@@ -249,124 +211,66 @@ struct CaptureFlowView: View {
         guard phase == .ready || phase == .brokeFree, attemptsLeft > 0 else { return }
         attempts += 1
         let caught = Double.random(in: 0..<1) < probability
-        let isLastAttempt = attempts >= maxAttempts
+        let outcome: CaptureChoreography.Outcome = caught ? .caught : (attempts >= maxAttempts ? .fled : .brokeFree)
+        let plan = CaptureChoreography(outcome: outcome, shakes: wobbles(caught))
 
         if reduceMotion {
+            // No flight, no rocking: cross-fade to how the throw ends.
+            withAnimation(.easeInOut(duration: 0.25)) {
+                run = plan
+                runSettled = true
+            }
             Task {
-                if caught {
+                switch outcome {
+                case .caught:
                     phase = .caught
                     try? await Task.sleep(for: .milliseconds(700))
                     await onCaught()
-                } else if isLastAttempt {
+                case .fled:
                     phase = .fled
                     try? await Task.sleep(for: .milliseconds(900))
                     onFled()
-                } else {
+                case .brokeFree:
                     phase = .brokeFree
                 }
             }
             return
         }
 
+        let start = Date()
+        runStart = start
+        runSettled = false
+        run = plan
         phase = .throwing
         Task {
-            // The ball arcs over from your side…
-            ballFlight = 0
-            ballRotation = 0
-            ballShown = true
-            withAnimation(.easeOut(duration: 0.45)) {
-                ballFlight = 1
-                ballRotation = 720
+            func until(_ mark: Double) async {
+                let wait = start.addingTimeInterval(mark).timeIntervalSinceNow
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             }
-            try? await Task.sleep(for: .milliseconds(450))
-            // …and the Pokémon is pulled inside.
-            withAnimation(.easeIn(duration: 0.2)) { wildVisible = false }
-            ballRotation = 0
-            try? await Task.sleep(for: .milliseconds(300))
-
+            await until(plan.shakesStart)
             phase = .wobbling
-            let shakes = max(1, wobbles(caught))
-            for _ in 0..<shakes {
-                withAnimation(.easeInOut(duration: 0.16)) { ballRotation = -22 }
-                try? await Task.sleep(for: .milliseconds(160))
-                withAnimation(.easeInOut(duration: 0.16)) { ballRotation = 22 }
-                try? await Task.sleep(for: .milliseconds(160))
-                withAnimation(.easeInOut(duration: 0.12)) { ballRotation = 0 }
-                try? await Task.sleep(for: .milliseconds(260))
-            }
-
-            if caught {
+            await until(plan.resolveTime)
+            switch outcome {
+            case .caught:
                 phase = .caught
-                caughtStars = true
-                try? await Task.sleep(for: .milliseconds(1300))
+                await until(plan.total)
+                runSettled = true
+                try? await Task.sleep(for: .milliseconds(450))
                 await onCaught()
-            } else {
-                // The ball pops open and the Pokémon bursts back out.
-                ballShown = false
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { wildVisible = true }
-                if isLastAttempt {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    phase = .fled
-                    withAnimation(.easeIn(duration: 0.45)) { wildFlee = true; wildVisible = false }
-                    try? await Task.sleep(for: .milliseconds(1100))
-                    onFled()
-                } else {
-                    phase = .brokeFree
-                }
+            case .brokeFree:
+                phase = .breakingOut
+                await until(plan.total)
+                runSettled = true
+                phase = .brokeFree
+            case .fled:
+                phase = .breakingOut
+                await until(plan.fleeStart)
+                phase = .fled
+                await until(plan.total)
+                runSettled = true
+                try? await Task.sleep(for: .milliseconds(500))
+                onFled()
             }
         }
-    }
-}
-
-/// Positions a view along a throw arc from `from` to `to` (animatable `t`).
-private struct ArcPosition: ViewModifier, Animatable {
-    var t: CGFloat
-    let from: CGPoint
-    let to: CGPoint
-
-    var animatableData: CGFloat {
-        get { t }
-        set { t = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.position(x: from.x + (to.x - from.x) * t,
-                         y: from.y + (to.y - from.y) * t - 50 * sin(.pi * t))
-    }
-}
-
-/// A simple Poké Ball.
-struct PokeballView: View {
-    var size: CGFloat = 48
-    /// Master Ball: purple top with pink spots.
-    var master = false
-
-    var body: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                master ? Color(hex: 0x7E22CE) : Color.red
-                Color.white
-            }
-            .clipShape(Circle())
-            if master {
-                HStack(spacing: size * 0.3) {
-                    Circle().fill(Color(hex: 0xF472B6)).frame(width: size * 0.16)
-                    Circle().fill(Color(hex: 0xF472B6)).frame(width: size * 0.16)
-                }
-                .offset(y: -size * 0.24)
-            }
-
-            Rectangle()
-                .fill(.black)
-                .frame(height: size * 0.12)
-
-            Circle()
-                .fill(.white)
-                .frame(width: size * 0.34, height: size * 0.34)
-                .overlay(Circle().stroke(.black, lineWidth: size * 0.06))
-
-            Circle().stroke(.black, lineWidth: size * 0.07)
-        }
-        .frame(width: size, height: size)
     }
 }
