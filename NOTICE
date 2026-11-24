@@ -1,3 +1,17 @@
+PokeNotch
+Copyright 2026 kizzcross
+
+PokeNotch is a fork of NotchLand (see below) and is licensed under the
+Apache License, Version 2.0.
+
+PokeNotch is an unofficial fan project. It is not affiliated with, endorsed by
+or sponsored by Nintendo, Creatures Inc., GAME FREAK or The Pokémon Company.
+Pokémon and Pokémon character names are trademarks of Nintendo. No game
+artwork is bundled; species data and sprites are downloaded at runtime from
+PokéAPI (https://pokeapi.co).
+
+-------------------------------------------------------------------------------
+
 NotchLand
 Copyright 2026 Rudra Shah
 

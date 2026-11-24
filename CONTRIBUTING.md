@@ -1,71 +1,76 @@
-# Contributing to NotchLand
+# Contributing to PokeNotch
 
-Thanks for your interest in NotchLand! This is a small, focused macOS app and
-contributions of all sizes are welcome — bug reports, fixes, features, and docs.
+Thanks for your interest in PokeNotch! Bug reports, fixes, features, art ideas and docs
+are all welcome.
 
 ## Getting set up
 
 ```bash
-git clone https://github.com/scienceLabwork/NotchLand.git
-cd NotchLand
-open NotchLand.xcodeproj
+git clone git@github.com:kizzcross/poke-notch.git
+cd poke-notch
+open PokeNotch.xcodeproj
 ```
 
-NotchLand is a plain Xcode project (no `Package.swift`). Dependencies — **Sparkle** and
-**Lottie** — are resolved by Xcode through Swift Package Manager automatically on first
-open.
+PokeNotch is a plain Xcode project (no `Package.swift`). Its dependencies, **Sparkle** and
+**Lottie**, are resolved by Xcode through Swift Package Manager the first time you open it.
 
-### Signing (read this first)
+### Signing
 
-The project ships with the maintainer's Apple Developer Team (`H7RVWCMKF5`) baked into the
-build settings, so a fresh clone **will not sign on your machine**. Before building:
+The project has no Development Team set, so it builds unsigned out of the box. For daily
+use, sign every build with the same identity, so macOS keeps the **Input Monitoring**
+permission across rebuilds:
 
-1. Open the project in Xcode.
-2. Select the **NotchLand** target → **Signing & Capabilities**.
-3. Set **Team** to your own (or uncheck *Automatically manage signing* / set signing to
-   *None* for a local unsigned build).
+```bash
+scripts/make-dev-cert.sh   # once: creates a self-signed "PokeNotch Dev" certificate
+scripts/dev-run.sh         # build, re-sign and relaunch
+```
 
-Note: App Sandbox is **off** and Hardened Runtime is **on** by default. Full Sparkle
-update *installation* only works on Developer ID–signed builds, but that doesn't affect
-local development.
+App Sandbox is **off** and Hardened Runtime is **on**.
 
-## Building & testing
+## Building and testing
 
 ```bash
 # Build (Debug)
-xcodebuild -project NotchLand.xcodeproj -scheme NotchLand -configuration Debug build
+xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch -configuration Debug \
+  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="" build
 
-# Run tests (Swift Testing, hosted in the app target)
-xcodebuild -project NotchLand.xcodeproj -scheme NotchLand -configuration Debug test \
-  -destination 'platform=macOS'
-
-# Clean
-xcodebuild -project NotchLand.xcodeproj -scheme NotchLand clean
+# Run the tests (Swift Testing, hosted in the app target)
+xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch \
+  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="" test
 ```
 
-SwiftUI Previews need Xcode (not the command line). For UI/animation work, iterate in
-Xcode.
+The tests never start the real app or touch your save, and they never call the real
+PokéAPI (they use fixtures).
 
 ## Project conventions
 
-- **Match the surrounding code.** There is no linter and no enforced style — read the
-  neighboring files and follow their naming, comment density, and structure.
+- **Green before moving on.** Every change builds and passes the tests. Don't commit broken code.
+- **Privacy is a rule, not a setting.** Keyboard tracking counts keystrokes and never
+  records them. Tokens live only in the Keychain. Never log tokens or typed content.
+- **Your save is sacred.** SwiftData models are versioned (`PokeNotchSchemaV1` and its
+  migration plan). Small extras go in `extras.json` with tolerant decoding, so old saves
+  always load.
 - **Concurrency:** the project sets `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so types
-  default to `@MainActor`. Move non-UI work to `nonisolated` functions, actors, or
-  explicit `Task`s.
-- **Adding a notch overlay?** Follow the existing pipeline: a `Controller` publishes a
-  `Presentation` whose `branchKey` is handled in `FloatingNotchView`. A new branch needs
-  four touch points — the check in `branchKey`, a size case in `currentVisibleSize(for:)`,
-  a content case in `branchView(for:)`, and a mirror size case in
-  `WindowManager.currentVisibleSize()` for the hover hit-test.
-- New `.swift` files dropped into `NotchLand/` are picked up automatically (the project
-  uses Xcode's synchronized file groups) — no `project.pbxproj` edit needed.
+  default to `@MainActor`. Mark pure value types and rules `nonisolated`. Keep heavy work
+  off the main actor.
+- **Logic you can test.** Put game and widget rules in pure types (see `PoketchRules.swift`,
+  `XPService`, `EvolutionRuleResolver`) and cover them with tests.
+- **Match the surrounding code.** There is no linter: read the neighboring files and follow
+  their naming, comments and structure. The UI uses the handheld-game style tokens in
+  `PokeUI` (Silom font, framed windows, ▶ cursor).
+- **Adding a notch overlay?** A `Controller` publishes a `Presentation` whose `branchKey`
+  is handled in `FloatingNotchView`. A new branch needs four touch points: the check in
+  `branchKey`, a size case in `currentVisibleSize(for:)`, a content case in
+  `branchView(for:)`, and a matching size case in `WindowManager.currentVisibleSize()`
+  for the hover hit-test.
+- New `.swift` files dropped into `PokeNotch/` are picked up automatically (synchronized
+  file groups), so no `project.pbxproj` edit is needed.
 
 ## Pull requests
 
-- Open an **issue** to discuss anything larger than a small fix before sending a big PR.
-- Keep PRs focused; describe what changed and how you tested it.
-- Make sure the project builds and the tests pass before requesting review.
+- Open an **issue** first for anything bigger than a small fix.
+- Keep PRs focused. Describe what changed and how you tested it (screenshots for UI).
+- Make sure the project builds and the tests pass before asking for review.
 
 ## License
 

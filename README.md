@@ -1,212 +1,287 @@
 <div align="center">
-  <img src="docs/images/icon.png" alt="NotchLand icon" width="120" height="120">
+  <img src="docs/images/icon.png" alt="PokeNotch icon" width="128" height="128">
 
-  # NotchLand
+  # PokeNotch
 
-  ### Bring your MacBook's notch to life.
+  ### A Pokémon partner that lives in your MacBook's notch.
 
-  NotchLand lives in your notch, not your menu bar. It stays anchored there across every
-  desktop and Space, moving with the same fluid, spring-loaded animations Apple uses for its
-  own system UI — so it feels like a feature macOS shipped, not an app you installed. Media
-  controls, system HUDs, AirDrop, live activities, calendar peeks, and more, all in one place.
-  A native **SwiftUI + AppKit** menu-bar app built in the open.
-<br><br>
-  <a href="https://rudrashah.in/notchland">
-    <img src="https://img.shields.io/badge/Download-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Download">
-  </a>
-  <br><br>
-  
-  [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-  [![Platform](https://img.shields.io/badge/platform-macOS%2026.3%2B-lightgrey.svg)](#requirements)
-  [![Made with Swift](https://img.shields.io/badge/Swift-SwiftUI%20%2B%20AppKit-orange.svg)](https://developer.apple.com/swift/)
-  [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-  [![Version](https://img.shields.io/badge/version-1.1-green.svg)](#)
-  ![Repo views](https://komarev.com/ghpvc/?username=notchland-repo-views&label=Repo+views&color=0e75b6&style=flat)
+  Your partner sits next to the camera while you work. Typing and commits earn it EXP,
+  wild Pokémon show up as you go, and your team dances when music plays. Below the notch
+  sits the **PokéDock**, a dock that replaces the macOS Dock and holds **31 Pokétch apps**:
+  a watch, a pomodoro, your weekly Claude usage shown as PP, and more.
+
+  <br>
+
+  [![Platform](https://img.shields.io/badge/macOS-26.3%2B-111?logo=apple&logoColor=white)](#install)
+  [![Swift](https://img.shields.io/badge/SwiftUI%20%2B%20AppKit-F05138?logo=swift&logoColor=white)](#how-it-works)
+  [![License](https://img.shields.io/badge/license-Apache%202.0-3D9BE9)](LICENSE)
+  [![Local first](https://img.shields.io/badge/data-100%25%20local-4CC764)](#privacy)
+  [![Pix](https://img.shields.io/badge/me%20pague%20um%20caf%C3%A9-Pix-32BCAD?logo=pix&logoColor=white)](#-me-pague-um-café--buy-me-a-coffee)
+
+  <br>
+
+  <img src="docs/screenshots/hero.png" alt="PokeNotch: the partner in the notch, the Claude PP app and the PokéDock in Liquid Glass" width="100%">
 
 </div>
 
-<!--
-  BANNER — drop a wide hero shot or demo GIF of the notch in action here, then
-  uncomment the line below. Suggested path: docs/images/banner.png
-  (recommended ~1600x900, or a screen recording exported as GIF).
+---
 
-  <div align="center">
-    <img src="docs/images/banner.png" alt="NotchLand overlaying the MacBook notch" width="100%">
-  </div>
--->
+## Highlights
 
-  <div align="center">
-    <img src="docs/images/banner.png" alt="NotchLand overlaying the MacBook notch" width="100%">
-  </div>
+- **A partner in the notch.** Pick a starter from any generation. It idles by the camera, runs while you type fast, jumps when you commit, naps when you're away and sleeps at night.
+- **Work earns EXP.** Each keystroke counts toward EXP (only the count is kept, never what you type). GitHub commits, merged PRs, reviews and closed issues count too. Level up, evolve, and raise friendship.
+- **Catch them all while you work.** Wild Pokémon appear at milestones, with night spawns, seasonal events, Community Days and shinies. You catch them with a Poké Ball throw in the notch.
+- **A real game underneath.** Raids, Gyms, the Elite Four and Champion, a Battle Tower, Mega Evolution, eggs, a Day Care, a PC Box, and a regional Pokédex with rewards.
+- **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
+- **The PokéDock.** A full dock replacement with magnification, launch bounce, drag-to-reorder and resizing. It has 14 looks, from Liquid Glass and frosted to Poké Ball and Master Ball, and it hides the macOS Dock if you want.
+- **31 Pokétch apps.** These are dock widgets redrawn as Pokétch apps. Pin any of them to the dock as a live tile.
 
 ---
 
-## Contents
+## Your partner, in the notch
 
-- [What it does](#what-it-does)
-- [Features](#features)
-- [Gallery](#gallery)
-- [Requirements](#requirements)
-- [Build & run](#build--run)
-- [Architecture](#architecture)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgments](#acknowledgments)
+Hover the notch to open it. Tabs for **Partner**, **Party**, **Battle**, **PC Box** and **Pokédex** sit under the camera.
 
----
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-partner.png" alt="Partner tab"></td>
+    <td width="50%"><img src="docs/screenshots/notch-party.png" alt="Party tab"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Partner:</b> level, EXP, friendship, today's commits and keys.</td>
+    <td align="center"><b>Party:</b> your team of six, their types and candy.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-box.png" alt="PC Box"></td>
+    <td width="50%"><img src="docs/screenshots/notch-music.png" alt="PokéGear music player in the notch"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>PC Box:</b> every catch, with search, Day Care and transfers.</td>
+    <td align="center"><b>PokéGear:</b> the music player, with the party dancing.</td>
+  </tr>
+</table>
 
-## What it does
+### How you level up
 
-NotchLand runs as an accessory app (no Dock icon) and overlays a floating panel exactly
-where your MacBook's notch sits. It stays out of the way until something happens worth
-showing — then it expands, animates, and collapses back.
+| What you do | What your partner gets |
+| --- | --- |
+| Type (anywhere on the Mac) | EXP and Pokéwalker steps. Held keys don't count. |
+| Commit, merge a PR, review, close an issue | A big EXP boost (each one counts once) |
+| Keep a daily streak | Mystery Eggs, candy and Community Day odds |
+| Hit EXP milestones | A wild Pokémon appears in the notch |
+| Spend time together and pet it | Friendship, which unlocks friendship evolutions |
 
-**It sticks to the notch, not the menu bar.** Switch desktops, move between Spaces, go
-full-screen — NotchLand stays anchored to the notch on every one of them, with the same
-fluid, spring-loaded animations Apple uses for its own system UI. That's the main thing
-NotchLand does differently: it feels like a feature built into macOS, not a third-party
-app running alongside it.
+Evolutions use real PokéAPI rules: level, friendship, time of day and branches (Eevee → Espeon by day, Umbreon by night). Your partner never evolves without asking you first.
 
-> Designed for a MacBook with a display notch — NotchLand renders a floating panel where
-> the notch lives.
+### Battles
 
----
-
-## Features
-
-| Feature | Description |
-|---|---|
-| **Notch-native, not menu-bar** | Anchored to the notch across every desktop and Space, with fluid, Apple-style animations — feels like a built-in macOS feature, not a third-party app. |
-| **Now Playing** | Live media controls and artwork for whatever's playing, right in the notch. |
-| **AirDrop** | Drag a shareable file near the notch and a drop zone opens — only for content AirDrop can actually accept — and confirms the drop. |
-| **System HUDs** | Clean, Apple-style overlays for volume and brightness. |
-| **Battery alerts** | Charging and low-battery notices surface in the notch. |
-| **Focus alerts** | A heads-up whenever your Focus mode changes. |
-| **Calendar & countdown** | A next-event peek and a countdown chip for what's coming up. |
-| **Lock / unlock showcase** | A padlock animation on lock and a "welcome back" card on unlock, with away-time, battery, and your next event. |
-| **Guided onboarding** | A first-launch walkthrough introduces the features and requests Calendar and Accessibility permissions step by step, both skippable. |
+- **Raids:** every character you type is a hit and every commit hits hard. Shields, enrage and a 72h timer.
+- **Gyms → Elite Four → Champion:** beat the Gym Leaders, then take on the League.
+- **Battle Tower:** flat level 50 battles, 3v3, with streak prizes and a Tycoon who uses Mega Evolution.
+- **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
 
 ---
 
-## Gallery
+## The PokéDock
 
-<div align="center">
-  <img src="docs/images/banner-gallery.png" alt="NotchLand overlaying the MacBook notch" width="100%">
-</div>
+PokeNotch ships its own dock, modeled on PrimoDock. Your apps sit on the left and live Pokétch tiles on the right.
 
-_More screenshots & demo GIFs coming soon — contributions welcome! Drop images into
-`docs/images/` and wire them into this section._
+<img src="docs/screenshots/dock-liquid-glass.png" alt="PokéDock in Liquid Glass" width="100%">
+<img src="docs/screenshots/dock-poke-ball.png" alt="PokéDock in the Poké Ball theme" width="100%">
+
+- **Feels like the Dock.** Magnification, launch animations (bounce, pulse, shake), open-app marks (a Poké Ball, a dot or a dash), drag to reorder, and drag files onto apps.
+- **Resizable.** Drag a separator, or right-click for sizes from 24 to 128 pt.
+- **Plays well with macOS.** Hide the macOS Dock, set it to auto-hide, or leave it alone. Quitting PokeNotch puts it back the way it was. The PokéDock gets out of the way in Mission Control and when you choose auto-hide.
+- **Turn it off any time** from Settings or the menu bar icon.
+
+### 14 looks, every knob
+
+Pick a theme, then fine-tune the surface (Liquid Glass, clear glass, three frost levels, solid or none), the color, strength, accent, corners, border, glow, shine and tile style.
+
+<img src="docs/screenshots/dock-themes.png" alt="Dock themes and fine-tune settings" width="100%">
 
 ---
 
-## Requirements
+## Pokétch apps
 
-- **macOS 26.3** or later
-- **Xcode 26.4** or later (to build from source)
-- A MacBook with a display notch (recommended)
+These are 31 dock widgets redrawn as Pokétch apps. Open them from the catalog, or tap **Edit** to pin any of them to the dock as a live tile.
+
+<img src="docs/screenshots/app-catalog.png" alt="The Pokétch catalog" width="100%">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/app-claude.png" alt="Claude PP"></td>
+    <td width="50%"><img src="docs/screenshots/app-walker.png" alt="Pokéwalker"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Claude PP:</b> your weekly Claude Code usage as PP, with your top moves (models), projects and a training log. A 5-hour line shows only on plans that have one.</td>
+    <td align="center"><b>Pokéwalker:</b> your party walks a route. They rest when the Mac is calm and run when it's busy. Steps earn watts.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/app-radio.png" alt="Radio"></td>
+    <td width="50%"><img src="docs/screenshots/app-weather.png" alt="Weather"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Radio:</b> the PokéGear for whatever is playing, with a dial you can seek.</td>
+    <td align="center"><b>Weather:</b> battle weather for your city, plus a 4-day forecast.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/app-github.png" alt="GitHub"></td>
+    <td width="50%"><img src="docs/screenshots/app-pomodoro.png" alt="Pomodoro"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>GitHub:</b> PRs waiting on you, and your own PRs with check status shown as conditions (OK / PSN / SLP).</td>
+    <td align="center"><b>Pomodoro:</b> focus, short break and long break. Your partner calls you back.</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>All 31 apps</b></summary>
+
+| | App | What it does |
+| --- | --- | --- |
+| 🕐 | **Watch** | The time here and in a faraway city. |
+| ⏱️ | **Stopwatch** | Counts up, with laps. |
+| ⏲️ | **Timer** | Counts down. Your partner calls when it ends. |
+| 🍅 | **Pomodoro** | Focus, short break, long break. |
+| 📅 | **Countdown** | Days left until a day you care about. |
+| 📈 | **Time EXP** | The EXP the day, week, month and year have gained. |
+| 🗓️ | **Calendar** | Today's date and what's coming up. |
+| ✅ | **Quests** | Your Reminders as a quest log. |
+| 📝 | **Memo Pad** | A note that stays in the Pokétch. |
+| 📻 | **Radio** | What's playing, with controls. |
+| 🔋 | **Mac HP** | Your Mac's charge and time left. |
+| 📊 | **Activity** | Live CPU and memory use. |
+| 🌀 | **Fans** | Fan speed and how hot the Mac runs. |
+| 🌐 | **Network** | Upload and download speed right now. |
+| 🎨 | **Sketch** | Pick any color on screen; its code is copied. |
+| 📋 | **Copycat** | Everything you copied, with pins. |
+| 😀 | **Emotes** | One click copies an emoji. |
+| 📸 | **Snap** | Recent screenshots, ready to drag out. |
+| 💧 | **Fresh Water** | One glass at a time toward today's goal. |
+| 📐 | **Converter** | Length, weight, temperature and data. |
+| 😴 | **Hypnosis** | Puts the keyboard and mouse to sleep so you can clean them. |
+| 👟 | **Pokéwalker** | Sits when the Mac is calm, runs when it's busy. |
+| 🤖 | **Claude PP** | Your weekly Claude usage, as PP. |
+| 🐙 | **GitHub** | Pull requests waiting, yours with checks. |
+| ⛅ | **Weather** | Battle weather for your city. |
+| 🎒 | **App Bag** | Your apps, sorted into Bag pockets. |
+| ⚡ | **Field Moves** | Shortcuts your partner uses as field moves. |
+| 🕊️ | **Fly** | Fly straight to the sites you open every day. |
+| 🔎 | **Dowsing** | Reacts to new files in a folder. |
+| 📦 | **Item Storage** | Drop files mid-drag; pick them up later. |
+| 🔗 | **Link Trade** | Drop files to trade them over AirDrop. |
+
+</details>
 
 ---
 
-## Build & run
+## Privacy
 
-NotchLand is a standard Xcode project — no Swift Package Manager manifest, dependencies
-are resolved through Xcode (Sparkle, Lottie).
+PokeNotch is **local first**. There's no account, no analytics and no server of its own.
+
+- **Keystrokes are counted, never recorded.** The event tap is listen-only and keeps a number, not the keys.
+- **Your save stays on your Mac** in `~/Library/Application Support/PokeNotch`: a versioned SwiftData store, with automatic backups and a `.pokenotch` export/import.
+- **The GitHub token lives in the Keychain** and is only sent to `api.github.com`.
+- **Claude PP reads Claude Code's local logs** (`~/.claude/projects`). It reads token counts, model and folder name only, never your prompts, and from `~/.claude.json` only your plan tier.
+- **Network calls:** [PokéAPI](https://pokeapi.co) for species data and sprites (cached on disk), [Open-Meteo](https://open-meteo.com) for weather, and GitHub if you connect it.
+
+---
+
+## Install
+
+### Requirements
+
+- A Mac with a notch, running **macOS 26.3 or later**. Macs without a notch get a notch-shaped bar.
+- **Xcode 26** to build from source.
+
+### Build from source
 
 ```bash
-# Clone
-git clone https://github.com/scienceLabwork/NotchLand.git
-cd NotchLand
-
-# Build (Debug) from the command line
-xcodebuild -project NotchLand.xcodeproj -scheme NotchLand -configuration Debug build
-
-# …or just open it in Xcode (preferred for iteration — SwiftUI Previews need Xcode)
-open NotchLand.xcodeproj
+git clone git@github.com:kizzcross/poke-notch.git
+cd poke-notch
 ```
 
-Run the tests (Swift Testing, hosted in the app target):
+Then either open `PokeNotch.xcodeproj` in Xcode and run the **PokeNotch** scheme, or build and launch from the terminal:
 
 ```bash
-xcodebuild -project NotchLand.xcodeproj -scheme NotchLand -configuration Debug test \
-  -destination 'platform=macOS'
+# One time: a self-signed dev certificate, so macOS keeps the Input Monitoring grant across rebuilds
+scripts/make-dev-cert.sh
+
+# Build, sign with the dev cert and launch
+scripts/dev-run.sh
 ```
 
-> **Building as a contributor?** The project ships with the maintainer's signing Team
-> (`H7RVWCMKF5`). To build locally, open **Signing & Capabilities** in Xcode and set your
-> own Team (or disable signing). App Sandbox is off and Hardened Runtime is on by default.
+To make a drag-to-Applications disk image:
+
+```bash
+scripts/make-dmg.sh   # → build/PokeNotch-<version>.dmg
+```
+
+### First run
+
+1. Go through the welcome in the notch and **pick your starter**.
+2. Allow **Input Monitoring** (Settings ▸ Productivity) so typing earns EXP.
+3. Optional: connect **GitHub** in Settings (a personal access token, stored in the Keychain) for commit and PR EXP.
+4. The **PokéDock** greets you with a welcome card. Choose whether to hide the macOS Dock, then pick a look.
 
 ---
 
-## Architecture
+## How it works
 
-NotchLand is a SwiftUI/AppKit hybrid that runs as an `LSUIElement` accessory app. Most of
-the interesting design lives in one clean pipeline:
+| Piece | What it is |
+| --- | --- |
+| **Notch** | A non-activating `NSPanel` over the hardware notch. SwiftUI views animate one notch shape between collapsed, expanded, music, HUD and event states. |
+| **Game** | `GameStore` on top of a versioned **SwiftData** schema. Small extras (dock prefs, Pokétch state) live in a tolerant `extras.json`. |
+| **Pokémon data** | `PokeAPIClient` with an on-disk TTL cache, an evolution graph and sprite cache, plus cries. Nothing from the games is bundled. |
+| **Productivity** | A listen-only `CGEventTap` (counts only) and a GitHub poller, both feeding `XPService` → levels, evolutions and encounters. |
+| **PokéDock** | Its own panels at Dock level, with a 60 Hz pointer poll for magnification and auto-hide. It's `.transient` so it disappears in Mission Control. Looks are drawn with Liquid Glass (`glassEffect`), behind-window blur or solid paint. |
+| **Pokétch** | One `PoketchHub` that samples CPU, memory, network, battery and SMC fans only while something is on screen. Each app's rules are pure, tested logic. |
+| **Media** | `MediaRemote` through an Apple-signed helper process, so it works with Music, Spotify and browsers. |
 
+The project has close to **300 tests** (Swift Testing) covering the rules, XP, evolutions, battles, the save format and the dock layout.
+
+```bash
+xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch \
+  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="" test
 ```
-Controller  ──publishes──▶  Presentation { branchKey }  ──▶  FloatingNotchView
-(ObservableObject)                                            (priority-ordered switch)
-```
 
-- **`AppDelegate`** bootstraps the shared singletons (`NotchSettings`, `AppState`,
-  `WindowManager`) and keeps the app alive after settings windows close.
-- **`WindowManager`** owns the borderless floating `NSPanel`, the menu-bar companion item,
-  global drag monitors, and launch-at-login via `SMAppService`.
-- **Feature controllers** each publish a `Presentation` whose `branchKey` feeds a single
-  priority-ordered switch in `FloatingNotchView`:
-  `screen-lock → airdrop-drop-target → battery → focus → expanded → hud → collapsed`.
-  Adding a feature means adding a branch — not touching the others.
-- **Settings** (`SettingsView`, `SettingsSidebar`, `*SettingsView`) is a sidebar + forms +
-  a right-hand live preview of the notch.
-
-This makes the codebase easy to extend: a new overlay is a new controller, a new
-`branchKey`, and a content view — wired in at four well-defined points.
+See [`docs/ROADMAP.md`](docs/ROADMAP.md) for what's done and what's next.
 
 ---
 
 ## Contributing
 
-Contributions of all sizes are welcome — bug reports, fixes, features, and docs. To get
-started:
-
-- Read [**CONTRIBUTING.md**](CONTRIBUTING.md) for the full setup, signing, and build/test
-  walkthrough.
-- Match the surrounding code style (there's no linter — read the neighbors).
-- Keep non-UI work off the main actor (the project defaults types to `@MainActor`).
-- Open an **issue** to discuss anything larger than a small fix before sending a big PR.
-- Keep PRs focused, and make sure the project builds and tests pass before requesting
-  review.
-
-> **Note on updates:** publishing Sparkle updates requires the maintainer's private EdDSA
-> signing key and is maintainer-only. The public key in `Info.plist` is intentionally
-> public and safe to ship.
+Issues and PRs are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). The short version: build and tests must be green, keystrokes are never recorded, and tokens stay in the Keychain.
 
 ---
 
-## License
+## ☕ Me pague um café / Buy me a coffee
 
-NotchLand is released under the **Apache License 2.0** — see [LICENSE](LICENSE) and
-[NOTICE](NOTICE) for the full text and third-party attributions. By contributing, you
-agree your contributions are licensed under the same terms.
+If PokeNotch made your workday a little more fun, you can buy me a coffee with **Pix** 🇧🇷.
 
-It bundles:
+Se o PokeNotch deixou seu dia de trabalho mais divertido, me pague um café via **Pix**:
 
-- [Sparkle](https://github.com/sparkle-project/Sparkle) — permissive MIT-style license.
-- [Lottie](https://github.com/airbnb/lottie-spm) — Apache License 2.0.
+<!-- TODO(pix): put your Pix key below and save the QR code as docs/images/pix-qr.png, then uncomment the image. -->
 
----
+**Chave Pix:** `SUA-CHAVE-PIX-AQUI`
 
-## Acknowledgments
+<!--
+<img src="docs/images/pix-qr.png" alt="Pix QR code" width="220">
+-->
 
-- [Sparkle](https://sparkle-project.org) and [Lottie](https://airbnb.io/lottie/) for the
-  open-source foundations this app builds on.
-- Everyone who files an issue, opens a PR, or just gives the notch a try. 🙌
+Thank you! Obrigado! 💛
 
 ---
 
-<div align="center">
+## Credits
 
-**Designed, built, and maintained by [Rudra Shah](https://github.com/scienceLabwork).**
+- Built on **[NotchLand](https://github.com/scienceLabwork/NotchLand)** by Rudra Shah (Apache 2.0): the notch window, animations, media, HUD and calendar groundwork.
+- Pokémon data and sprites from **[PokéAPI](https://pokeapi.co)**. Weather from **[Open-Meteo](https://open-meteo.com)**.
+- The PokéDock's widget set takes its cue from **[PrimoDock](https://dock.oprimo.dev)**.
 
-If NotchLand is useful to you, a ⭐ on the repo means a lot.
+## Legal
 
-</div>
+PokeNotch is an unofficial, non-commercial **fan project**. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK or The Pokémon Company. Pokémon and Pokémon character names are trademarks of Nintendo. No game artwork ships with the app; sprites are downloaded from PokéAPI at runtime.
+
+The code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attributions.
