@@ -18,7 +18,13 @@
   [![Local first](https://img.shields.io/badge/data-100%25%20local-4CC764)](#privacy)
   [![Pix](https://img.shields.io/badge/me%20pague%20um%20caf%C3%A9-Pix-32BCAD?logo=pix&logoColor=white)](#-me-pague-um-café--buy-me-a-coffee)
 
-  <br>
+  <br><br>
+
+  <a href="https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-PokeNotch.dmg-E3350D?style=for-the-badge&logo=apple&logoColor=white" alt="Download PokeNotch for macOS" height="40"></a>
+
+  <sub>macOS 26.3+ · Apple Silicon and Intel · <a href="#install">install steps</a> · <a href="https://github.com/kizzcross/poke-notch/releases">all releases</a></sub>
+
+  <br><br>
 
   <img src="docs/screenshots/hero.png" alt="PokeNotch: the partner in the notch, the Claude PP app and the PokéDock in Liquid Glass" width="100%">
 
@@ -193,7 +199,21 @@ PokeNotch is **local first**. There's no account, no analytics and no server of 
 ### Requirements
 
 - A Mac with a notch, running **macOS 26.3 or later**. Macs without a notch get a notch-shaped bar.
-- **Xcode 26** to build from source.
+- **Xcode 26**, only if you build from source.
+
+### Download
+
+1. Download **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)** (the newest release; older ones are on the [Releases page](https://github.com/kizzcross/poke-notch/releases)).
+2. Open it and drag **PokeNotch** into **Applications**.
+3. Open PokeNotch from Applications.
+
+PokeNotch isn't notarized by Apple yet, so the first launch shows **"Apple could not verify PokeNotch"**. Click **Done**, then go to **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**. You only do this once. Or, in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/PokeNotch.app
+```
+
+To update, quit PokeNotch and drag the new version over the old one. Your save stays put. If typing stops earning EXP after an update, turn PokeNotch off and on again in **Privacy & Security ▸ Input Monitoring**.
 
 ### Build from source
 
@@ -212,11 +232,13 @@ scripts/make-dev-cert.sh
 scripts/dev-run.sh
 ```
 
-To make a drag-to-Applications disk image:
+To make the same files a release ships:
 
 ```bash
-scripts/make-dmg.sh   # → build/PokeNotch-<version>.dmg
+scripts/make-dmg.sh   # → build/release/PokeNotch.dmg, PokeNotch.zip, SHA256SUMS.txt
 ```
+
+Releases are built and published by GitHub Actions when a `v*` tag is pushed. See [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ### First run
 

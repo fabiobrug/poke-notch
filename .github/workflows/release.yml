@@ -1,0 +1,100 @@
+name: Release
+
+# Builds PokeNotch.app and publishes it as a GitHub Release with PokeNotch.dmg,
+# PokeNotch.zip and SHA256SUMS.txt attached.
+#
+# Two ways to release (see docs/RELEASING.md):
+#   - Actions tab → Release → Run workflow, type a version (e.g. 1.2.0). This tags the
+#     selected commit as v1.2.0.
+#   - Or push a tag yourself:  git tag v1.2.0 && git push origin v1.2.0
+# A tag with a suffix (v1.3.0-beta.1) is published as a pre-release.
+#
+# The asset names never change, so this link always downloads the newest release:
+#   https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.2.0 (tags the selected commit as v1.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & publish
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION#v}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          # CFBundleShortVersionString must be plain numbers, so "1.3.0-beta.1" builds as 1.3.0.
+          SHORT="${VERSION%%-*}"
+          if ! [[ "$SHORT" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::'$VERSION' isn't a version like 1.2.0 or 1.3.0-beta.1"
+            exit 1
+          fi
+          PRERELEASE=false
+          [ "$VERSION" != "$SHORT" ] && PRERELEASE=true
+          {
+            echo "version=$VERSION"
+            echo "short=$SHORT"
+            echo "tag=v$VERSION"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain info
+        run: xcodebuild -version
+
+      - name: Build PokeNotch.dmg and PokeNotch.zip
+        env:
+          VERSION: ${{ steps.version.outputs.short }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: scripts/make-dmg.sh
+
+      - name: Upload the build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/release/xcodebuild.log
+          if-no-files-found: ignore
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          ASSETS=(build/release/PokeNotch.dmg build/release/PokeNotch.zip build/release/SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Re-run for a version that's already out: replace its files.
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            FLAGS=(--title "PokeNotch $VERSION" --notes-file .github/release-notes.md --generate-notes --target "$GITHUB_SHA")
+            if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); fi
+            gh release create "$TAG" "${ASSETS[@]}" "${FLAGS[@]}"
+          fi
+          echo "### PokeNotch $VERSION is out" >> "$GITHUB_STEP_SUMMARY"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

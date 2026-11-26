@@ -1,46 +1,90 @@
 #!/usr/bin/env bash
-# Builds a Release .app and packages it into a distributable .dmg (drag-to-Applications).
+# Builds a Release PokeNotch.app (Apple Silicon + Intel) and packages it for download:
 #
-# Signing: uses the local "PokeNotch Dev" self-signed cert if present (runs locally,
-# but other Macs will show a Gatekeeper prompt). For clean distribution, sign with a
-# Developer ID Application cert and notarize (see docs/RELEASE.md).
+#   build/release/PokeNotch.dmg     drag-to-Applications disk image
+#   build/release/PokeNotch.zip     the same app, zipped
+#   build/release/SHA256SUMS.txt    checksums of both
+#
+# The file names never carry the version, so one link always serves the newest release:
+#   https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg
+# The GitHub Release workflow (.github/workflows/release.yml) runs this script.
+#
+# Environment (all optional):
+#   VERSION=1.2.0                 CFBundleShortVersionString (default: the project's MARKETING_VERSION)
+#   BUILD_NUMBER=42               CFBundleVersion (default: the project's CURRENT_PROJECT_VERSION)
+#   POKENOTCH_SIGN_IDENTITY=...   codesign identity. Default: "PokeNotch Dev" when that cert is
+#                                 in the keychain (scripts/make-dev-cert.sh), otherwise ad-hoc.
+#
+# There's no Apple Developer ID yet, so the app isn't notarized and macOS asks the user to
+# allow it on first open. See docs/RELEASING.md.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 CONFIG=Release
-DERIVED="build/DerivedData"
+DERIVED="build/DerivedData-release"
+OUT="build/release"
 APP="$DERIVED/Build/Products/$CONFIG/PokeNotch.app"
 IDENTITY="${POKENOTCH_SIGN_IDENTITY:-PokeNotch Dev}"
+LOG="$OUT/xcodebuild.log"
 
-echo "▸ Building $CONFIG…"
-xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch -configuration "$CONFIG" \
-  -destination 'platform=macOS' -derivedDataPath "$DERIVED" \
-  CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="" build \
-  | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | grep -v "Copy Bundle" || true
+rm -rf "$OUT"
+mkdir -p "$OUT"
 
-[ -d "$APP" ] || { echo "✗ Build failed (no app at $APP)"; exit 1; }
+OVERRIDES=()
+[ -n "${VERSION:-}" ] && OVERRIDES+=("MARKETING_VERSION=$VERSION")
+[ -n "${BUILD_NUMBER:-}" ] && OVERRIDES+=("CURRENT_PROJECT_VERSION=$BUILD_NUMBER")
 
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || echo 1.0)"
-DMG="build/PokeNotch-$VERSION.dmg"
-
-if security find-identity -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
-  echo "▸ Signing with '$IDENTITY'…"
-  codesign --force --deep --sign "$IDENTITY" "$APP"
-else
-  echo "⚠︎ '$IDENTITY' not found — the .app stays ad-hoc signed."
+echo "▸ Building $CONFIG (arm64 + x86_64)…"
+# `${OVERRIDES[@]+…}` keeps bash 3.2 (macOS's /bin/bash) happy when the array is empty under `set -u`.
+if ! xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch -configuration "$CONFIG" \
+  -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED" \
+  ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="" \
+  ${OVERRIDES[@]+"${OVERRIDES[@]}"} \
+  clean build >"$LOG" 2>&1; then
+  grep -E "error:" "$LOG" | head -40 || tail -40 "$LOG"
+  echo "✗ Build failed. Full log: $LOG"
+  exit 1
 fi
+[ -d "$APP" ] || { echo "✗ Build finished but there's no app at $APP"; exit 1; }
 
-echo "▸ Staging…"
+SHORT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
+echo "  PokeNotch $SHORT ($BUILD), $(lipo -archs "$APP/Contents/MacOS/PokeNotch")"
+
+# Apple Silicon refuses to run unsigned code, so the bundle is always signed: with the
+# stable dev identity when it's there (keeps the Input Monitoring grant across updates),
+# otherwise ad-hoc.
+if security find-identity -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
+  SIGN="$IDENTITY"
+  echo "▸ Signing with '$IDENTITY'…"
+else
+  SIGN="-"
+  echo "▸ Signing ad-hoc ('$IDENTITY' isn't in the keychain)…"
+fi
+codesign --force --deep --timestamp=none --sign "$SIGN" "$APP"
+codesign --verify --deep --strict "$APP"
+
+echo "▸ Zipping…"
+ditto -c -k --keepParent "$APP" "$OUT/PokeNotch.zip"
+
+echo "▸ Creating the disk image…"
 STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/PokeNotch.app"
 ln -s /Applications "$STAGE/Applications"
+# hdiutil sometimes fails with "Resource busy" on CI runners; a retry clears it.
+for attempt in 1 2 3; do
+  if hdiutil create -volname "PokeNotch" -srcfolder "$STAGE" -ov -format UDZO "$OUT/PokeNotch.dmg" >/dev/null; then
+    break
+  fi
+  [ "$attempt" = 3 ] && { echo "✗ hdiutil failed 3 times"; exit 1; }
+  echo "  hdiutil failed, retrying…"
+  sleep 5
+done
 
-echo "▸ Creating $DMG…"
-rm -f "$DMG"
-hdiutil create -volname "PokeNotch" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-rm -rf "$STAGE"
+(cd "$OUT" && shasum -a 256 PokeNotch.dmg PokeNotch.zip > SHA256SUMS.txt)
 
-echo "✓ Done: $DMG"
-ls -lh "$DMG"
+echo "✓ PokeNotch $SHORT is ready:"
+ls -lh "$OUT"/PokeNotch.dmg "$OUT"/PokeNotch.zip
