@@ -237,8 +237,11 @@ struct LeagueNetworkRulesTests {
     }
 
     @Test func everyGymLookHasArtAndEveryTypeASuggestion() {
-        #expect(GymLook.allCases.allSatisfy { GymBackdropArt.isValidID($0.art) && $0.art.hasPrefix("bg-") })
-        #expect(Set(GymLook.allCases.map(\.art)).count == GymLook.allCases.count)
+        let arts = GymLook.allCases.map(\.art) + EliteRoomLook.allCases.map(\.art) + ChampionRoomLook.allCases.map(\.art)
+        #expect(arts.allSatisfy(GymBackdropArt.isValidArt))
+        #expect(Set(arts.map(GymBackdropArt.fileName)).count == arts.count)
+        #expect(GymBackdropArt.fileName("fx/bg-beach.png") == "bg-beach.png")
+        #expect(!GymBackdropArt.isValidArt("fx/../secret.png") && !GymBackdropArt.isValidArt("https://evil/bg-x.png"))
         #expect(GymLook.suggested(for: "fire") == .volcano && GymLook.suggested(for: "ice") == .iceCave)
         #expect(GymLook.suggested(for: "water") == .beach && GymLook.suggested(for: "normal") == .city)
     }

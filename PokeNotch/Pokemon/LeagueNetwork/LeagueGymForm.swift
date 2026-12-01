@@ -4,8 +4,8 @@
 //
 //  Founding, moving and editing your gym: its name, type, badge (shape, name,
 //  color) and your room; then you as its Leader (your title and battle lines).
-//  Plus the flat backdrops of every room: 12 gyms, 3 Elite Four rooms (in your
-//  type's colors) and 3 Champion rooms.
+//  Plus every room's backdrop: 14 places for your gym, 3 Elite Four rooms (washed
+//  in your type's color) and 4 Champion rooms — art from GymBackdropArt.
 //
 
 import SwiftUI
@@ -232,8 +232,8 @@ struct GymForm: View {
     private var roomName: String {
         switch rank {
         case .gymLeader: (GymLook(rawValue: draft.look) ?? .city).name
-        case .eliteFour: (EliteRoomLook(rawValue: draft.eliteLook) ?? .chamber).name
-        case .champion: (ChampionRoomLook(rawValue: draft.championLook) ?? .throne).name
+        case .eliteFour: (EliteRoomLook(rawValue: draft.eliteLook) ?? .arena).name
+        case .champion: (ChampionRoomLook(rawValue: draft.championLook) ?? .skyPillar).name
         }
     }
 
@@ -329,7 +329,8 @@ struct GymForm: View {
 
 // MARK: - Rooms
 
-/// The backdrop of your room at `rank` (decorative only).
+/// The backdrop of your room at `rank`: the gym's place, the Elite Four room in your
+/// type's color, or the Champion's room with a gold glow.
 struct LeagueRoomBackdrop: View {
     let rank: LeagueRank
     let room: Int
@@ -337,17 +338,19 @@ struct LeagueRoomBackdrop: View {
 
     var body: some View {
         switch rank {
-        case .gymLeader: GymLookBackdrop(look: GymLook(rawValue: room) ?? .city, color: color)
-        case .eliteFour: EliteRoomBackdrop(look: EliteRoomLook(rawValue: room) ?? .chamber, color: color)
-        case .champion: ChampionRoomBackdrop(look: ChampionRoomLook(rawValue: room) ?? .throne)
+        case .gymLeader:
+            ArtBackdrop(art: (GymLook(rawValue: room) ?? .city).art, base: color)
+        case .eliteFour:
+            ArtBackdrop(art: (EliteRoomLook(rawValue: room) ?? .arena).art, base: color, tint: color)
+        case .champion:
+            ArtBackdrop(art: (ChampionRoomLook(rawValue: room) ?? .skyPillar).art, base: PokeUI.gold, tint: PokeUI.gold)
         }
     }
 }
 
-/// A back wall and a floor line, shared by every room.
+/// A plain wall and floor, shown until the art is on disk (and offline).
 private struct RoomBase: View {
     let color: Color
-    var floor: Color = PokeUI.panelAlt
 
     var body: some View {
         GeometryReader { geo in
@@ -355,35 +358,37 @@ private struct RoomBase: View {
             ZStack(alignment: .topLeading) {
                 PokeUI.panel
                 color.opacity(0.10)
-                Rectangle().fill(floor).frame(height: h * 0.32).offset(y: h * 0.68)
+                Rectangle().fill(PokeUI.panelAlt).frame(height: h * 0.32).offset(y: h * 0.68)
                 Rectangle().fill(PokeUI.keyline.opacity(0.7)).frame(height: 1).offset(y: h * 0.68)
             }
         }
     }
 }
 
-private func triangle(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> Path {
-    Path { p in p.move(to: a); p.addLine(to: b); p.addLine(to: c); p.closeSubpath() }
-}
-
-/// Your gym's scenery: a pixel-art background (downloaded the first time), darkened
-/// at the top and bottom so the name and chips stay readable.
-struct GymLookBackdrop: View {
-    let look: GymLook
-    let color: Color
+/// A room's background art (downloaded the first time), optionally washed in a
+/// color, darkened at the top and bottom so the name and chips stay readable.
+struct ArtBackdrop: View {
+    let art: String
+    var base: Color = PokeUI.blue
+    var tint: Color?
     @State private var loaded: String?
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                RoomBase(color: color)
-                if let path = loaded ?? GymBackdropArt.cachedPath(look.art), let image = GymBackdropImages.image(at: path) {
+                RoomBase(color: base)
+                if let path = loaded ?? GymBackdropArt.cachedPath(art), let image = GymBackdropImages.image(at: path) {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                         .clipped()
+                    if let tint {
+                        tint.opacity(0.2).blendMode(.color)
+                        RadialGradient(colors: [tint.opacity(0.22), .clear], center: UnitPoint(x: 0.5, y: 0.55),
+                                       startRadius: 4, endRadius: geo.size.width * 0.6)
+                    }
                 }
                 LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
                 LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: UnitPoint(x: 0.5, y: 0.72), endPoint: .bottom)
@@ -391,113 +396,9 @@ struct GymLookBackdrop: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .allowsHitTesting(false)
-        .task(id: look) {
-            guard GymBackdropArt.cachedPath(look.art) == nil else { return }
-            loaded = await GymBackdropArt.ensure(look.art)
+        .task(id: art) {
+            guard GymBackdropArt.cachedPath(art) == nil else { return }
+            loaded = await GymBackdropArt.ensure(art)
         }
-    }
-}
-
-/// The Elite Four rooms, in your type's colors.
-struct EliteRoomBackdrop: View {
-    let look: EliteRoomLook
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack(alignment: .topLeading) {
-                RoomBase(color: color, floor: PokeUI.panelAlt)
-                color.opacity(0.06)
-                switch look {
-                case .chamber:
-                    ForEach([0.1, 0.82], id: \.self) { x in
-                        Rectangle().fill(color.opacity(0.22)).frame(width: w * 0.08, height: h * 0.6).offset(x: w * x, y: h * 0.08)
-                        Rectangle().fill(color.opacity(0.4)).frame(width: w * 0.12, height: 5).offset(x: w * (x - 0.02), y: h * 0.08)
-                    }
-                    triangle(CGPoint(x: w * 0.4, y: h * 0.68), CGPoint(x: w * 0.6, y: h * 0.68), CGPoint(x: w * 0.7, y: h))
-                        .fill(color.opacity(0.3))
-                    triangle(CGPoint(x: w * 0.4, y: h * 0.68), CGPoint(x: w * 0.3, y: h), CGPoint(x: w * 0.7, y: h))
-                        .fill(color.opacity(0.3))
-                case .sanctum:
-                    RadialGradient(colors: [color.opacity(0.25), .clear], center: .init(x: 0.5, y: 0.45),
-                                   startRadius: 2, endRadius: w * 0.45)
-                    Ellipse().strokeBorder(color.opacity(0.5), lineWidth: 1.5)
-                        .frame(width: w * 0.74, height: h * 0.2).offset(x: w * 0.13, y: h * 0.72)
-                    Ellipse().strokeBorder(color.opacity(0.3), lineWidth: 1)
-                        .frame(width: w * 0.5, height: h * 0.12).offset(x: w * 0.25, y: h * 0.76)
-                    ForEach([0.08, 0.2, 0.76, 0.88], id: \.self) { x in
-                        Rectangle().fill(PokeUI.frame.opacity(0.35)).frame(width: 3, height: 10).offset(x: w * x, y: h * 0.58)
-                        Circle().fill(PokeUI.gold.opacity(0.7)).frame(width: 3, height: 3).offset(x: w * x, y: h * 0.58 - 4)
-                    }
-                case .gallery:
-                    ForEach(0..<4, id: \.self) { i in
-                        let x = w * (0.1 + CGFloat(i) * 0.22)
-                        Path { p in
-                            p.move(to: CGPoint(x: x, y: 0))
-                            p.addLine(to: CGPoint(x: x + w * 0.12, y: 0))
-                            p.addLine(to: CGPoint(x: x + w * 0.12, y: h * 0.42))
-                            p.addLine(to: CGPoint(x: x + w * 0.06, y: h * 0.36))
-                            p.addLine(to: CGPoint(x: x, y: h * 0.42))
-                            p.closeSubpath()
-                        }
-                        .fill(color.opacity(i.isMultiple(of: 2) ? 0.32 : 0.2))
-                    }
-                }
-            }
-            .frame(width: w, height: h)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// The Champion's rooms.
-struct ChampionRoomBackdrop: View {
-    let look: ChampionRoomLook
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let gold = PokeUI.gold
-            ZStack(alignment: .topLeading) {
-                RoomBase(color: gold, floor: Color(hex: 0x2A2238))
-                switch look {
-                case .throne:
-                    triangle(CGPoint(x: w * 0.42, y: h * 0.68), CGPoint(x: w * 0.58, y: h * 0.68), CGPoint(x: w * 0.7, y: h))
-                        .fill(PokeUI.red.opacity(0.35))
-                    triangle(CGPoint(x: w * 0.42, y: h * 0.68), CGPoint(x: w * 0.3, y: h), CGPoint(x: w * 0.7, y: h))
-                        .fill(PokeUI.red.opacity(0.35))
-                    ForEach(0..<3, id: \.self) { i in
-                        Rectangle().fill(gold.opacity(0.18 + Double(i) * 0.06))
-                            .frame(width: w * (0.5 - CGFloat(i) * 0.12), height: 5)
-                            .offset(x: w * (0.25 + CGFloat(i) * 0.06), y: h * (0.64 - CGFloat(i) * 0.05))
-                    }
-                    RoundedRectangle(cornerRadius: 6).fill(gold.opacity(0.22))
-                        .frame(width: w * 0.16, height: h * 0.3).offset(x: w * 0.42, y: h * 0.22)
-                case .skyhall:
-                    UnevenRoundedRectangle(topLeadingRadius: w * 0.2, topTrailingRadius: w * 0.2)
-                        .fill(LinearGradient(colors: [Color(hex: 0x16204A), Color(hex: 0x3A3F7A)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: w * 0.4, height: h * 0.48).offset(x: w * 0.3, y: h * 0.2)
-                    ForEach(0..<9, id: \.self) { i in
-                        Circle().fill(Color.white.opacity(0.7)).frame(width: 2, height: 2)
-                            .offset(x: w * (0.33 + CGFloat((i * 37) % 33) / 100), y: h * (0.26 + CGFloat((i * 53) % 36) / 100))
-                    }
-                    UnevenRoundedRectangle(topLeadingRadius: w * 0.2, topTrailingRadius: w * 0.2)
-                        .strokeBorder(gold.opacity(0.5), lineWidth: 1.5)
-                        .frame(width: w * 0.4, height: h * 0.48).offset(x: w * 0.3, y: h * 0.2)
-                case .hallOfFame:
-                    ForEach(0..<2, id: \.self) { row in
-                        ForEach(0..<5, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 2).strokeBorder(gold.opacity(0.45), lineWidth: 1.5)
-                                .background(RoundedRectangle(cornerRadius: 2).fill(gold.opacity(0.08)))
-                                .frame(width: w * 0.13, height: h * 0.15)
-                                .offset(x: w * (0.06 + CGFloat(i) * 0.18), y: h * (0.22 + CGFloat(row) * 0.22))
-                        }
-                    }
-                }
-            }
-            .frame(width: w, height: h)
-        }
-        .allowsHitTesting(false)
     }
 }

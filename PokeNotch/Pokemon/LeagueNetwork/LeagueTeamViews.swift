@@ -15,10 +15,14 @@ struct TeamScreen: View {
     @State private var editingMoves: UUID?
     /// The bench shows Pokémon of your type, or any type for your ace.
     @State private var pickingAce = false
+    /// Every candidate in a scrolling grid (the bench row only fits a few).
+    @State private var showingAll = false
 
     var body: some View {
         if let id = editingMoves, let mon = game.leagueTeam(region).first(where: { $0.uuid == id }) {
             MovePicker(mon: mon) { editingMoves = nil }.id(mon.uuid)
+        } else if showingAll {
+            TeamPicker(region: region, aceMode: $pickingAce) { showingAll = false }
         } else {
             team
         }
@@ -57,9 +61,15 @@ struct TeamScreen: View {
                             game.removeFromLeagueTeam(team[i], region: region)
                         }
                     } else {
-                        RoundedRectangle(cornerRadius: 5).fill(PokeUI.panel)
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(PokeUI.keyline.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3])))
-                            .frame(height: 62)
+                        Button { pickingAce = false; showingAll = true } label: {
+                            Text("+").font(.poke(16)).foregroundStyle(PokeUI.dim)
+                                .frame(maxWidth: .infinity).frame(height: 62)
+                                .background(RoundedRectangle(cornerRadius: 5).fill(PokeUI.panel))
+                                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(PokeUI.keyline.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3])))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("See every Pokémon you can add")
                     }
                 }
             }
@@ -74,9 +84,13 @@ struct TeamScreen: View {
                 } else {
                     Text(candidates.isEmpty ? "No more Pokémon to add." : "ADD (\(candidates.count))")
                         .font(.poke(8.5)).foregroundStyle(PokeUI.dim).lineLimit(1)
+                    Spacer(minLength: 2)
                 }
+                Button("See all") { showingAll = true }
+                    .buttonStyle(PokeMiniButtonStyle())
+                    .help("Every Pokémon you can pick, in a grid with search")
             }
-            .frame(height: 14)
+            .frame(height: 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 // Lazy: sprites load as you scroll (the ace list can hold hundreds).
                 LazyHStack(spacing: 3) {
@@ -107,7 +121,7 @@ struct TeamScreen: View {
         }
     }
 
-    private func benchTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    fileprivate func benchTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 3) {
                 PokeArrow(size: 5).opacity(selected ? 1 : 0)
@@ -177,6 +191,106 @@ struct TeamScreen: View {
             }
             .help("\(mon.displayName): click to pick its moves\(isAce ? "" : ", double-click to make it your ace")")
         }
+    }
+}
+
+// MARK: - Every candidate
+
+/// All the Pokémon you can add (or make your ace) in a scrolling grid with search.
+struct TeamPicker: View {
+    @EnvironmentObject var game: GameStore
+    let region: GymRegion
+    @Binding var aceMode: Bool
+    let onBack: () -> Void
+    @State private var query = ""
+
+    var body: some View {
+        // One fetch per render, like the Team screen.
+        let roster = game.leagueRoster(region)
+        let ace = aceMode && roster.specialty != nil
+        let all = ace ? roster.aceCandidates : roster.candidates
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let list = q.isEmpty ? all : all.filter { mon in
+            mon.displayName.lowercased().contains(q) || mon.types.contains { $0.hasPrefix(q) }
+        }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Button("Back", action: onBack).buttonStyle(PokeMiniButtonStyle())
+                if let type = roster.specialty {
+                    tab("\(type.uppercased()) (\(roster.candidates.count))", selected: !ace) { aceMode = false }
+                    tab("ACE · ANY TYPE (\(roster.aceCandidates.count))", selected: ace) { aceMode = true }
+                } else {
+                    Text("ANY TYPE (\(roster.candidates.count))").font(.poke(8.5)).foregroundStyle(PokeUI.text)
+                }
+                Spacer(minLength: 4)
+                ZStack(alignment: .leading) {
+                    if query.isEmpty {
+                        Text("Search name or type").font(.poke(9)).foregroundStyle(PokeUI.dim.opacity(0.75))
+                            .allowsHitTesting(false)
+                    }
+                    TextField("", text: $query).textFieldStyle(.plain).font(.poke(9.5)).foregroundStyle(PokeUI.text)
+                }
+                .padding(.horizontal, 6)
+                .frame(width: 132, height: 18)
+                .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.panel))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.keyline, lineWidth: 1))
+                Text("TEAM \(roster.team.count)/\(LeagueBalance.teamSize)")
+                    .font(.poke(9).monospacedDigit()).foregroundStyle(PokeUI.dim)
+            }
+            .frame(height: 22)
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 3)], spacing: 3) {
+                    ForEach(list, id: \.uuid) { mon in
+                        let block = ace ? roster.aceBlockReason(mon) : roster.addBlockReason(mon)
+                        Button { pick(mon, ace: ace, teamCount: roster.team.count) } label: {
+                            VStack(spacing: 0) {
+                                SpriteImage(path: mon.spriteLocalPath, size: 32, trimmed: true)
+                                Text(mon.displayName).font(.poke(7.5)).foregroundStyle(PokeUI.text)
+                                    .lineLimit(1).minimumScaleFactor(0.6)
+                                LevelText(level: mon.level, size: 8)
+                            }
+                            .padding(.horizontal, 2)
+                            .frame(maxWidth: .infinity).frame(height: 58)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.panel))
+                            .overlay(RoundedRectangle(cornerRadius: 4)
+                                .strokeBorder(ace ? PokeUI.gold.opacity(0.6) : PokeUI.keyline, lineWidth: 1))
+                            .opacity(block == nil ? 1 : 0.45)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(block != nil)
+                        .help(block ?? (ace ? "Make \(mon.displayName) your ace" : "Add \(mon.displayName)"))
+                    }
+                }
+                .padding(.trailing, 6)
+                if list.isEmpty {
+                    Text(q.isEmpty ? (ace ? "No Pokémon of another type." : "No more Pokémon to add.")
+                                   : "No Pokémon matches “\(query)”.")
+                        .font(.poke(9)).foregroundStyle(PokeUI.dim).padding(6)
+                }
+            }
+        }
+    }
+
+    /// Adds it (staying here to add more), or makes it your ace and goes back.
+    private func pick(_ mon: OwnedPokemon, ace: Bool, teamCount: Int) {
+        if ace {
+            game.setLeagueAce(mon, region: region)
+            onBack()
+        } else {
+            game.addToLeagueTeam(mon, region: region)
+            if teamCount + 1 >= LeagueBalance.teamSize { onBack() }
+        }
+    }
+
+    private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                PokeArrow(size: 5).opacity(selected ? 1 : 0)
+                Text(title).font(.poke(8.5)).foregroundStyle(selected ? PokeUI.text : PokeUI.dim)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -625,23 +625,23 @@ nonisolated enum GymLook: Int, CaseIterable, Sendable {
         }
     }
 
-    /// The background's id (Pokémon Showdown's "fx/bg-…").
+    /// The background (Pokémon Showdown path, see GymBackdropArt).
     var art: String {
         switch self {
-        case .city: "bg-city"
-        case .cave: "bg-earthycave"
-        case .meadow: "bg-meadow"
-        case .mountain: "bg-mountain"
-        case .forest: "bg-forest"
-        case .beach: "bg-beach"
-        case .iceCave: "bg-icecave"
-        case .darkCave: "bg-dampcave"
-        case .river: "bg-river"
-        case .thunderPlains: "bg-thunderplains"
-        case .volcano: "bg-volcanocave"
-        case .deepSea: "bg-deepsea"
-        case .desert: "bg-desert"
-        case .route: "bg-route"
+        case .city: "fx/bg-city.png"
+        case .cave: "fx/bg-earthycave.png"
+        case .meadow: "fx/bg-meadow.png"
+        case .mountain: "fx/bg-mountain.png"
+        case .forest: "fx/bg-forest.png"
+        case .beach: "fx/bg-beach.png"
+        case .iceCave: "fx/bg-icecave.png"
+        case .darkCave: "fx/bg-dampcave.png"
+        case .river: "fx/bg-river.png"
+        case .thunderPlains: "fx/bg-thunderplains.png"
+        case .volcano: "fx/bg-volcanocave.png"
+        case .deepSea: "fx/bg-deepsea.png"
+        case .desert: "fx/bg-desert.png"
+        case .route: "fx/bg-route.png"
         }
     }
 
@@ -664,28 +664,46 @@ nonisolated enum GymLook: Int, CaseIterable, Sendable {
     }
 }
 
-/// Your Elite Four room: always in your type's colors.
+/// Your Elite Four room (tinted with your type's color).
 nonisolated enum EliteRoomLook: Int, CaseIterable, Sendable {
-    case chamber, sanctum, gallery
+    case arena, crystal, library
 
     var name: String {
         switch self {
-        case .chamber: "Chamber"
-        case .sanctum: "Sanctum"
-        case .gallery: "Gallery"
+        case .arena: "League Arena"
+        case .crystal: "Crystal Hall"
+        case .library: "Library"
+        }
+    }
+
+    var art: String {
+        switch self {
+        case .arena: "sprites/gen6bgs/bg-elite4drake.jpg"
+        case .crystal: "sprites/gen6bgs/bg-leaderwallace.jpg"
+        case .library: "sprites/gen6bgs/bg-library.jpg"
         }
     }
 }
 
 /// The Champion's room.
 nonisolated enum ChampionRoomLook: Int, CaseIterable, Sendable {
-    case throne, skyhall, hallOfFame
+    case skyPillar, plaza, nightCity, openSea
 
     var name: String {
         switch self {
-        case .throne: "Throne"
-        case .skyhall: "Sky Hall"
-        case .hallOfFame: "Hall of Fame"
+        case .skyPillar: "Sky Pillar"
+        case .plaza: "Grand Plaza"
+        case .nightCity: "Night City"
+        case .openSea: "Open Sea"
+        }
+    }
+
+    var art: String {
+        switch self {
+        case .skyPillar: "sprites/gen6bgs/bg-skypillar.jpg"
+        case .plaza: "sprites/gen6bgs/bg-aquacordetown.jpg"
+        case .nightCity: "sprites/gen6bgs/bg-darkcity.jpg"
+        case .openSea: "sprites/gen6bgs/bg-orassea.jpg"
         }
     }
 }

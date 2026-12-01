@@ -2,9 +2,11 @@
 //  GymBackdropArt.swift
 //  PokeNotch
 //
-//  Pixel-art scenery for your gym (beach, city, caves, forest, volcano…): Pokémon
-//  Showdown's battle backgrounds, downloaded once into Sprites/backdrops/ — the
-//  same source as the trainer sprites.
+//  Scenery for your rooms: pixel-art places for your gym (beach, city, caves,
+//  volcano…) and the 3DS games' League interiors for the Elite Four and the
+//  Champion (the Elite Four arena, a library, Wallace's gym, Sky Pillar…). All of
+//  it is Pokémon Showdown's battle backgrounds, downloaded once into
+//  Sprites/backdrops/ — the same source as the trainer sprites.
 //
 
 import AppKit
@@ -12,38 +14,45 @@ import SwiftUI
 import os
 
 nonisolated enum GymBackdropArt {
-    static let remoteBase = "https://play.pokemonshowdown.com/fx/"
+    static let remoteBase = "https://play.pokemonshowdown.com/"
 
     static var directory: URL { AppPaths.sprites.appendingPathComponent("backdrops", isDirectory: true) }
 
-    /// Only plain ids ("bg-beach") ever become file names / URLs.
-    static func isValidID(_ id: String) -> Bool {
-        !id.isEmpty && id.count <= 40 && id.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+    /// Only Showdown background paths ("fx/bg-beach.png", "sprites/gen6bgs/bg-library.jpg")
+    /// ever become URLs / file names.
+    static func isValidArt(_ art: String) -> Bool {
+        (art.hasPrefix("fx/bg-") || art.hasPrefix("sprites/gen6bgs/bg-"))
+            && (art.hasSuffix(".png") || art.hasSuffix(".jpg"))
+            && !art.contains("..") && art.count <= 60
+            && art.allSatisfy { $0.isLetter || $0.isNumber || "-/.".contains($0) }
     }
 
-    static func path(_ id: String) -> String { directory.appendingPathComponent("\(id).png").path }
+    /// "fx/bg-beach.png" → "bg-beach.png" (the file kept in Sprites/backdrops/).
+    static func fileName(_ art: String) -> String { String(art.split(separator: "/").last ?? "") }
+
+    static func path(_ art: String) -> String { directory.appendingPathComponent(fileName(art)).path }
 
     /// The image if it's already on disk (cheap; safe in a view body).
-    static func cachedPath(_ id: String) -> String? {
-        guard isValidID(id) else { return nil }
-        let p = path(id)
+    static func cachedPath(_ art: String) -> String? {
+        guard isValidArt(art) else { return nil }
+        let p = path(art)
         return FileManager.default.fileExists(atPath: p) ? p : nil
     }
 
     /// Downloads it once; nil offline.
-    static func ensure(_ id: String) async -> String? {
-        guard isValidID(id) else { return nil }
-        if let cached = cachedPath(id) { return cached }
-        guard let url = URL(string: remoteBase + "\(id).png"),
+    static func ensure(_ art: String) async -> String? {
+        guard isValidArt(art) else { return nil }
+        if let cached = cachedPath(art) { return cached }
+        guard let url = URL(string: remoteBase + art),
               let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
               NSImage(data: data) != nil else { return nil }
         AppPaths.ensureDirectory(directory)
         do {
-            try data.write(to: URL(fileURLWithPath: path(id)), options: .atomic)
-            return path(id)
+            try data.write(to: URL(fileURLWithPath: path(art)), options: .atomic)
+            return path(art)
         } catch {
-            Log.cache.error("gym backdrop \(id, privacy: .public) save failed: \(error.localizedDescription, privacy: .public)")
+            Log.cache.error("backdrop \(art, privacy: .public) save failed: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
