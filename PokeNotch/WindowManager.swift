@@ -128,6 +128,7 @@ final class WindowManager: NSObject {
     }
 
     func start() {
+        matchHardwareNotch()
         observeSettings()
         observeScreenChanges()
         observeScreenLock()
@@ -240,6 +241,9 @@ final class WindowManager: NSObject {
         ) { [weak self] _ in
             guard let self else { return }
             MainActor.assumeIsolated {
+                // A new display mode ("More Space", "Larger Text"…) changes how many
+                // points the physical notch covers.
+                self.matchHardwareNotch()
                 self.updateNotchFrame(animated: false)
             }
         }
@@ -979,6 +983,43 @@ final class WindowManager: NSObject {
     /// The built-in display that has a hardware notch (non-zero top safe-area inset).
     static func notchedScreen() -> NSScreen? {
         NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
+    }
+
+    // MARK: Hardware notch size
+
+    /// Sizes the collapsed notch to the physical notch in the current display mode.
+    /// The notch is a fixed physical cut-out, but how many points it covers depends
+    /// on the scaling ("Default" ≈ 185 × 32 pt, "More Space" ≈ 220 × 38 pt, "Larger
+    /// Text" smaller): a fixed 184 × 32 sat off the real notch outside "Default".
+    private func matchHardwareNotch() {
+        guard let size = Self.collapsedNotchSizeForThisMac() else { return }
+        if settings.collapsedWidth != Double(size.width) { settings.collapsedWidth = Double(size.width) }
+        if settings.collapsedHeight != Double(size.height) { settings.collapsedHeight = Double(size.height) }
+    }
+
+    /// The collapsed notch for the built-in display's current mode (nil: no notch).
+    static func collapsedNotchSizeForThisMac() -> CGSize? {
+        guard let screen = notchedScreen(),
+              let notch = hardwareNotchSize(screenWidth: screen.frame.width,
+                                            safeTop: screen.safeAreaInsets.top,
+                                            leftArea: screen.auxiliaryTopLeftArea?.width,
+                                            rightArea: screen.auxiliaryTopRightArea?.width) else { return nil }
+        return collapsedSize(forNotch: notch)
+    }
+
+    /// The physical notch in points: the gap between the menu bar areas left and
+    /// right of it, and the top safe-area inset (nil on a screen without one).
+    nonisolated static func hardwareNotchSize(screenWidth: CGFloat, safeTop: CGFloat,
+                                              leftArea: CGFloat?, rightArea: CGFloat?) -> CGSize? {
+        guard safeTop > 0, let leftArea, let rightArea else { return nil }
+        let width = screenWidth - leftArea - rightArea
+        guard width > 40, width < screenWidth / 2 else { return nil }
+        return CGSize(width: width, height: safeTop)
+    }
+
+    /// The collapsed notch over it: 5 pt wider so its edges never show, as tall.
+    nonisolated static func collapsedSize(forNotch notch: CGSize) -> CGSize {
+        CGSize(width: (notch.width + 5).rounded(), height: notch.height.rounded())
     }
 
     /// Mirrors `FloatingNotchView.currentVisibleSize` so the AppKit-level hover

@@ -38,9 +38,12 @@ enum OnboardingMetrics {
     }
 }
 
+/// The first-launch notch: the real notch's size in this display mode (184 × 32
+/// at "Default"; bigger with "More Space").
+@MainActor
 enum OnboardingLockNotchMetrics {
-    static let bodyWidth: CGFloat = 184
-    static let height: CGFloat = 32
+    static var bodyWidth: CGFloat { WindowManager.collapsedNotchSizeForThisMac()?.width ?? 184 }
+    static var height: CGFloat { WindowManager.collapsedNotchSizeForThisMac()?.height ?? 32 }
 }
 
 struct OnboardingLockNotchView: View {

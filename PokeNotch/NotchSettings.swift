@@ -69,7 +69,8 @@ nonisolated final class NotchSettings: ObservableObject {
 
     enum Limits {
         static let collapsedWidth: ClosedRange<Double> = 120...400
-        static let collapsedHeight: ClosedRange<Double> = 32...80
+        // "Larger Text" makes the notch ~28 pt tall.
+        static let collapsedHeight: ClosedRange<Double> = 24...80
         static let expandedWidth: ClosedRange<Double> = 320...900
         static let expandedHeight: ClosedRange<Double> = 160...600
         static let collapseDelay: ClosedRange<Double> = 0.05...1.0
