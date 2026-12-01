@@ -365,7 +365,8 @@ struct GymWindow: View {
                 HStack(spacing: 5) {
                     if rank.isMonotype { TypeChip(type: gym.type, height: 12) }
                     Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "GYM LV \(gymLevel)"))
-                        .font(.poke(8.5)).foregroundStyle(rank == .champion ? PokeUI.gold : PokeUI.dim)
+                        .font(.poke(8.5)).foregroundStyle(rank == .champion ? PokeUI.gold : PokeUI.text.opacity(0.9))
+                        .pokeTextShadow()
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8).padding(.bottom, 6)

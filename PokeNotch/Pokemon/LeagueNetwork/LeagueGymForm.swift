@@ -39,6 +39,8 @@ struct GymForm: View {
     @State private var page: Page = .gym
     @State private var confirming = false
     @State private var loaded = false
+    /// You picked the scenery yourself (else it follows the type you pick).
+    @State private var lookTouched = false
 
     /// `aboutYou` opens on the second page (your title and lines).
     init(mode: Mode, aboutYou: Bool = false, onCancel: @escaping () -> Void, onDone: (() -> Void)? = nil) {
@@ -119,7 +121,10 @@ struct GymForm: View {
                 TypeChip(type: type, height: 13)
                 Text("fixed").font(.poke(8)).foregroundStyle(PokeUI.dim)
             } else {
-                stepper { typeIndex = (typeIndex + $0 + types.count) % types.count } content: {
+                stepper { delta in
+                    typeIndex = (typeIndex + delta + types.count) % types.count
+                    if !lookTouched { draft.look = GymLook.suggested(for: types[typeIndex]).rawValue }
+                } content: {
                     TypeChip(type: type, height: 13)
                 }
                 Text(hint).font(.poke(8)).foregroundStyle(PokeUI.dim).lineLimit(1).minimumScaleFactor(0.7)
@@ -140,9 +145,10 @@ struct GymForm: View {
         }
         row(rank == .gymLeader ? "Gym" : "Room") {
             stepper(stepRoom) {
-                Text(roomName.uppercased()).font(.poke(9.5)).foregroundStyle(PokeUI.text).frame(width: 80)
+                Text(roomName.uppercased()).font(.poke(9.5)).foregroundStyle(PokeUI.text)
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(width: 96)
             }
-            Text(rank == .gymLeader ? "\(roomCount) gyms" : "\(rank.title) room")
+            Text(rank == .gymLeader ? "\(roomCount) places" : "\(rank.title) room")
                 .font(.poke(8)).foregroundStyle(PokeUI.dim).lineLimit(1)
         }
     }
@@ -223,7 +229,7 @@ struct GymForm: View {
 
     private var roomName: String {
         switch rank {
-        case .gymLeader: (GymLook(rawValue: draft.look) ?? .arena).name
+        case .gymLeader: (GymLook(rawValue: draft.look) ?? .city).name
         case .eliteFour: (EliteRoomLook(rawValue: draft.eliteLook) ?? .chamber).name
         case .champion: (ChampionRoomLook(rawValue: draft.championLook) ?? .throne).name
         }
@@ -232,7 +238,9 @@ struct GymForm: View {
     private func stepRoom(_ delta: Int) {
         let n = roomCount
         switch rank {
-        case .gymLeader: draft.look = (draft.look + delta + n) % n
+        case .gymLeader:
+            draft.look = (draft.look + delta + n) % n
+            lookTouched = true
         case .eliteFour: draft.eliteLook = (draft.eliteLook + delta + n) % n
         case .champion: draft.championLook = (draft.championLook + delta + n) % n
         }
@@ -288,11 +296,13 @@ struct GymForm: View {
             draft = current
             badgeIndex = GymPresets.badgeArts.firstIndex(of: current.badgeArt) ?? 0
             if let i = types.firstIndex(of: current.type) { typeIndex = i }
+            lookTouched = true
             return
         }
         // A first gym: suggest the type you own the most of.
         let counts = Dictionary(grouping: game.allOwned().flatMap(\.types), by: { $0 }).mapValues(\.count)
         if let best = counts.max(by: { $0.value < $1.value })?.key, let i = types.firstIndex(of: best) { typeIndex = i }
+        draft.look = GymLook.suggested(for: types[typeIndex]).rawValue
     }
 
     private func primary() {
@@ -323,7 +333,7 @@ struct LeagueRoomBackdrop: View {
 
     var body: some View {
         switch rank {
-        case .gymLeader: GymLookBackdrop(look: GymLook(rawValue: room) ?? .arena, color: color)
+        case .gymLeader: GymLookBackdrop(look: GymLook(rawValue: room) ?? .city, color: color)
         case .eliteFour: EliteRoomBackdrop(look: EliteRoomLook(rawValue: room) ?? .chamber, color: color)
         case .champion: ChampionRoomBackdrop(look: ChampionRoomLook(rawValue: room) ?? .throne)
         }
@@ -352,111 +362,35 @@ private func triangle(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> Path {
     Path { p in p.move(to: a); p.addLine(to: b); p.addLine(to: c); p.closeSubpath() }
 }
 
-/// The twelve gyms.
+/// Your gym's scenery: a pixel-art background (downloaded the first time), darkened
+/// at the top and bottom so the name and chips stay readable.
 struct GymLookBackdrop: View {
     let look: GymLook
     let color: Color
+    @State private var loaded: String?
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack(alignment: .topLeading) {
+            ZStack {
                 RoomBase(color: color)
-                switch look {
-                case .arena:
-                    Ellipse().strokeBorder(color.opacity(0.35), lineWidth: 1.5)
-                        .frame(width: w * 0.7, height: h * 0.14).offset(x: w * 0.15, y: h * 0.76)
-                case .cavern:
-                    Path { p in
-                        p.move(to: .zero)
-                        var x: CGFloat = 0
-                        var down = true
-                        while x < w { x += 14; p.addLine(to: CGPoint(x: x, y: down ? 16 : 6)); down.toggle() }
-                        p.addLine(to: CGPoint(x: w, y: 0))
-                        p.closeSubpath()
-                    }
-                    .fill(PokeUI.ink.opacity(0.45))
-                case .shrine:
-                    Rectangle().fill(color.opacity(0.35)).frame(width: w * 0.8, height: 5).offset(x: w * 0.1, y: h * 0.18)
-                    Rectangle().fill(color.opacity(0.25)).frame(width: 6, height: h * 0.5).offset(x: w * 0.2, y: h * 0.18)
-                    Rectangle().fill(color.opacity(0.25)).frame(width: 6, height: h * 0.5).offset(x: w * 0.78, y: h * 0.18)
-                case .tower:
-                    ForEach(0..<5, id: \.self) { i in
-                        Rectangle().fill(color.opacity(0.16)).frame(width: 8, height: h * 0.4)
-                            .offset(x: w * 0.12 + CGFloat(i) * w * 0.18, y: h * 0.14)
-                    }
-                case .garden:
-                    ForEach(0..<7, id: \.self) { i in
-                        Circle().fill(PokeUI.green.opacity(0.18)).frame(width: 30, height: 30)
-                            .offset(x: CGFloat(i) * w / 6 - 15, y: h * 0.56)
-                    }
-                case .harbor:
-                    ForEach(0..<3, id: \.self) { i in
-                        Rectangle().fill(PokeUI.blue.opacity(0.18)).frame(height: 2)
-                            .offset(y: h * 0.78 + CGFloat(i) * 7)
-                    }
-                case .frozen:
-                    Rectangle().fill(Color(hex: 0xBFE6FF).opacity(0.14)).frame(height: h * 0.32).offset(y: h * 0.68)
-                    ForEach(0..<4, id: \.self) { i in
-                        Rectangle().fill(Color.white.opacity(0.12)).frame(width: 22, height: 2)
-                            .rotationEffect(.degrees(-20))
-                            .offset(x: w * 0.1 + CGFloat(i) * w * 0.23, y: h * 0.8 + CGFloat(i % 2) * 8)
-                    }
-                    ForEach(0..<9, id: \.self) { i in
-                        let x = CGFloat(i) * w / 8
-                        triangle(CGPoint(x: x - 5, y: 0), CGPoint(x: x + 5, y: 0), CGPoint(x: x, y: i.isMultiple(of: 2) ? 16 : 10))
-                            .fill(Color(hex: 0xD8F1FF).opacity(0.35))
-                    }
-                case .shadow:
-                    PokeUI.ink.opacity(0.5)
-                    Ellipse().fill(Color(hex: 0xB89CFF).opacity(0.10))
-                        .frame(width: w * 0.62, height: h * 0.2).offset(x: w * 0.19, y: h * 0.73)
-                    ForEach(0..<3, id: \.self) { i in
-                        Circle().fill(Color(hex: 0xB89CFF).opacity(0.35)).frame(width: 4, height: 4)
-                            .offset(x: w * (0.18 + CGFloat(i) * 0.3), y: h * (0.2 + CGFloat(i % 2) * 0.12))
-                    }
-                case .pool:
-                    Rectangle().fill(PokeUI.blue.opacity(0.22)).frame(height: h * 0.32).offset(y: h * 0.68)
-                    Rectangle().fill(PokeUI.panelAlt).frame(width: w * 0.36, height: h * 0.1).offset(x: w * 0.32, y: h * 0.74)
-                    ForEach(0..<4, id: \.self) { i in
-                        Capsule().fill(Color.white.opacity(0.14)).frame(width: 18, height: 2)
-                            .offset(x: i < 2 ? w * 0.06 + CGFloat(i) * 22 : w * 0.72 + CGFloat(i - 2) * 22,
-                                    y: h * 0.86 + CGFloat(i % 2) * 6)
-                    }
-                case .gears:
-                    ForEach(0..<3, id: \.self) { i in
-                        let size: CGFloat = [44, 30, 36][i]
-                        ZStack {
-                            Circle().strokeBorder(color.opacity(0.28), style: StrokeStyle(lineWidth: 6, dash: [4, 3]))
-                            Circle().strokeBorder(color.opacity(0.22), lineWidth: 2).padding(size * 0.3)
-                        }
-                        .frame(width: size, height: size)
-                        .offset(x: [w * 0.08, w * 0.32, w * 0.7][i], y: [h * 0.14, h * 0.36, h * 0.12][i])
-                    }
-                case .volcano:
-                    LinearGradient(colors: [.clear, Color(hex: 0xFF6A2B).opacity(0.22)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: h * 0.68)
-                    Rectangle().fill(Color(hex: 0xFF7A2B).opacity(0.3)).frame(height: 4).offset(y: h * 0.9)
-                    triangle(CGPoint(x: 0, y: h * 0.68), CGPoint(x: w * 0.16, y: h * 0.4), CGPoint(x: w * 0.3, y: h * 0.68))
-                        .fill(PokeUI.ink.opacity(0.4))
-                    triangle(CGPoint(x: w * 0.72, y: h * 0.68), CGPoint(x: w * 0.88, y: h * 0.46), CGPoint(x: w, y: h * 0.68))
-                        .fill(PokeUI.ink.opacity(0.4))
-                case .library:
-                    ForEach(0..<2, id: \.self) { shelf in
-                        Rectangle().fill(PokeUI.keyline.opacity(0.6)).frame(height: 2)
-                            .offset(y: h * (0.32 + CGFloat(shelf) * 0.2))
-                        ForEach(0..<18, id: \.self) { i in
-                            let tall = [0.13, 0.16, 0.11, 0.15, 0.12][(i + shelf * 2) % 5]
-                            Rectangle().fill((i % 3 == 0 ? color : PokeUI.cell).opacity(0.35))
-                                .frame(width: w * 0.04, height: h * tall)
-                                .offset(x: w * 0.06 + CGFloat(i) * w * 0.049, y: h * (0.32 + CGFloat(shelf) * 0.2) - h * tall)
-                        }
-                    }
+                if let path = loaded ?? GymBackdropArt.cachedPath(look.art), let image = GymBackdropImages.image(at: path) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.medium)
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+                        .clipped()
                 }
+                LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
+                LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: UnitPoint(x: 0.5, y: 0.72), endPoint: .bottom)
             }
-            .frame(width: w, height: h)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .allowsHitTesting(false)
+        .task(id: look) {
+            guard GymBackdropArt.cachedPath(look.art) == nil else { return }
+            loaded = await GymBackdropArt.ensure(look.art)
+        }
     }
 }
 

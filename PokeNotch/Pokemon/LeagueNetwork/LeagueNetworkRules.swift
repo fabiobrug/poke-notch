@@ -600,24 +600,66 @@ nonisolated struct WorldNews: Sendable, Equatable {
 
 // MARK: - Your gym's look
 
-/// Gym backdrops, after the DS gyms (decorative only).
+/// Your gym's scenery: pixel-art backgrounds (see GymBackdropArt). Raw values
+/// are saved; each keeps the spirit of the drawn look it replaced.
 nonisolated enum GymLook: Int, CaseIterable, Sendable {
-    case arena, cavern, shrine, tower, garden, harbor, frozen, shadow, pool, gears, volcano, library
+    case city, cave, meadow, mountain, forest, beach, iceCave, darkCave, river, thunderPlains, volcano, deepSea,
+         desert, route
 
     var name: String {
         switch self {
-        case .arena: "Arena"
-        case .cavern: "Cavern"
-        case .shrine: "Shrine"
-        case .tower: "Tower"
-        case .garden: "Garden"
-        case .harbor: "Harbor"
-        case .frozen: "Ice Rink"
-        case .shadow: "Shadows"
-        case .pool: "Pool"
-        case .gears: "Gears"
+        case .city: "City"
+        case .cave: "Cave"
+        case .meadow: "Meadow"
+        case .mountain: "Mountain"
+        case .forest: "Forest"
+        case .beach: "Beach"
+        case .iceCave: "Ice Cave"
+        case .darkCave: "Dark Cave"
+        case .river: "River"
+        case .thunderPlains: "Thunder Plains"
         case .volcano: "Volcano"
-        case .library: "Library"
+        case .deepSea: "Deep Sea"
+        case .desert: "Desert"
+        case .route: "Route"
+        }
+    }
+
+    /// The background's id (Pokémon Showdown's "fx/bg-…").
+    var art: String {
+        switch self {
+        case .city: "bg-city"
+        case .cave: "bg-earthycave"
+        case .meadow: "bg-meadow"
+        case .mountain: "bg-mountain"
+        case .forest: "bg-forest"
+        case .beach: "bg-beach"
+        case .iceCave: "bg-icecave"
+        case .darkCave: "bg-dampcave"
+        case .river: "bg-river"
+        case .thunderPlains: "bg-thunderplains"
+        case .volcano: "bg-volcanocave"
+        case .deepSea: "bg-deepsea"
+        case .desert: "bg-desert"
+        case .route: "bg-route"
+        }
+    }
+
+    /// The scenery that suits a type (what a new gym starts with).
+    static func suggested(for type: String) -> GymLook {
+        switch type {
+        case "fire": .volcano
+        case "water": .beach
+        case "grass": .forest
+        case "electric": .thunderPlains
+        case "ice": .iceCave
+        case "fighting", "dragon": .mountain
+        case "poison", "ghost", "dark": .darkCave
+        case "ground": .desert
+        case "flying", "fairy": .meadow
+        case "bug": .route
+        case "rock": .cave
+        default: .city
         }
     }
 }

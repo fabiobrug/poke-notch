@@ -236,6 +236,13 @@ struct LeagueNetworkRulesTests {
         #expect(round == s)
     }
 
+    @Test func everyGymLookHasArtAndEveryTypeASuggestion() {
+        #expect(GymLook.allCases.allSatisfy { GymBackdropArt.isValidID($0.art) && $0.art.hasPrefix("bg-") })
+        #expect(Set(GymLook.allCases.map(\.art)).count == GymLook.allCases.count)
+        #expect(GymLook.suggested(for: "fire") == .volcano && GymLook.suggested(for: "ice") == .iceCave)
+        #expect(GymLook.suggested(for: "water") == .beach && GymLook.suggested(for: "normal") == .city)
+    }
+
     @Test func olderGymsLoadWithDefaultRoomsAndLines() throws {
         let json = #"{"name":"Old","type":"fire","badgeName":"B","badgeArt":3,"look":2,"foundedAt":0,"replacedLeaderID":"x"}"#
         let gym = try JSONDecoder().decode(PlayerGym.self, from: Data(json.utf8))
@@ -397,12 +404,12 @@ struct LeagueNetworkStoreTests {
         gym.title = "  the Phantom of the Lavender Tower Opera  "
         gym.winLine = "Spooked you!"
         gym.badgeTint = 99
-        gym.look = GymLook.library.rawValue
+        gym.look = GymLook.deepSea.rawValue
         gym.type = "fire"                                               // can't change while you hold it
         store.updateGym(region: .kanto, draft: gym)
         let saved = store.regionLeague(.kanto).gym!
         #expect(saved.title.count == GymPresets.maxTitle && saved.title.hasPrefix("the Phantom"))
-        #expect(saved.badgeTint == 0 && saved.look == GymLook.library.rawValue && saved.type == "ghost")
+        #expect(saved.badgeTint == 0 && saved.look == GymLook.deepSea.rawValue && saved.type == "ghost")
         #expect(saved.onWin == "Spooked you!" && saved.onLose == GymPresets.loseLine(type: "ghost"))
 
         store.updateRegion(.kanto) { $0.pdl = 0 }
