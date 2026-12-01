@@ -197,13 +197,15 @@ extension TimeInterval {
 
 // MARK: - Pokémon-style dialog
 
-/// The games' text box: dark rounded panel with a double border, text typed out
-/// letter by letter, and a blinking ▼ when there's more to read. Tap to advance
-/// (or to finish the typing instantly).
+/// The games' text box, text typed out letter by letter, and a blinking ▼ when
+/// there's more to read. Tap to advance (or to finish the typing instantly).
+/// `light` = the DS battle box: white, dark text with a soft grey shadow, slate
+/// frame; otherwise the app's navy box with light text.
 struct PokeDialogBox: View {
     let text: String
     /// Shows the ▼ advance cue and makes the box tappable.
     var hasMore = false
+    var light = false
     var onAdvance: (() -> Void)?
 
     @State private var shown = 0
@@ -215,8 +217,8 @@ struct PokeDialogBox: View {
         ZStack(alignment: .bottomTrailing) {
             Text(text.prefix(shown))
                 .font(.poke(12.5))
-                .foregroundStyle(PokeUI.text)
-                .pokeTextShadow()
+                .foregroundStyle(light ? DSBattleColors.text : PokeUI.text)
+                .shadow(color: light ? DSBattleColors.textShadow : PokeUI.ink.opacity(0.95), radius: 0, x: 1, y: 1)
                 .lineSpacing(1)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -230,8 +232,10 @@ struct PokeDialogBox: View {
                 .padding(.trailing, 10).padding(.bottom, 7)
             }
         }
-        // The in-game text box: white frame, keyline, solid navy.
-        .pokeWindow(fill: Color(hex: 0x1A2438), radius: 8)
+        .background {
+            if light { DSMessageFrame() }
+        }
+        .modifier(NavyFrame(on: !light))
         .contentShape(Rectangle())
         .onTapGesture {
             if typing { shown = text.count } else { onAdvance?() }
@@ -243,6 +247,14 @@ struct PokeDialogBox: View {
                 try? await Task.sleep(for: .milliseconds(18))
                 shown += 1
             }
+        }
+    }
+
+    /// The app's navy text box (white frame, keyline).
+    private struct NavyFrame: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on { content.pokeWindow(fill: Color(hex: 0x1A2438), radius: 8) } else { content }
         }
     }
 }

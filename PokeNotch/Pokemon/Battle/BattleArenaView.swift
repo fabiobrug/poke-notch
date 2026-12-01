@@ -2,9 +2,10 @@
 //  BattleArenaView.swift
 //  PokeNotch
 //
-//  The trainer battle stage, like the DS games: opponent top-right, your Pokémon
-//  bottom-left (facing it), HP boxes with status tags, the hit Pokémon blinking,
-//  type-colored impact bursts. The battle plays itself; the "Pokémon" command opens
+//  The trainer battle stage, like the DS games: a real battle background, the
+//  opponent top-right, your Pokémon bottom-left seen from behind, the light HP
+//  boxes (yours with HP numbers and EXP), the hit Pokémon blinking, type-colored
+//  impact bursts and the white text box. The battle plays itself; the "Pokémon" command opens
 //  your party to switch (and it opens by itself after a faint so you pick who's
 //  next). Takes over the Pokémon home card while it runs.
 //
@@ -18,6 +19,8 @@ struct BattleArenaView: View {
     @State private var page: Int
     /// The "Pokémon" command's party menu is open.
     @State private var showParty = false
+    /// Your battlers' EXP toward their next level (read once: it only changes after).
+    @State private var expByID: [String: Double] = [:]
 
     init(session: BattleSession, initialPage: Int = 0) {
         self.session = session
@@ -36,6 +39,7 @@ struct BattleArenaView: View {
         .onChange(of: session.choosingReplacement) { _, choosing in
             if !choosing { showParty = false }
         }
+        .onAppear { expByID = game.expFractions(ids: session.team(.player).map(\.id)) }
     }
 
     // MARK: Arena
@@ -76,7 +80,7 @@ struct BattleArenaView: View {
                 }
 
                 // Opponent (top-right).
-                BattlePlatform(color: session.isLeague ? Color(hex: 0xF59E0B) : typeColor(opponent), width: 110)
+                GroundBase(width: 124)
                     .position(x: w * 0.74, y: h * 0.55)
                 fighter(opponent, side: .opponent, size: 72, visibleHeight: scaled?[1])
                     .position(x: w * 0.74, y: h * 0.36)
@@ -84,23 +88,23 @@ struct BattleArenaView: View {
                          color: session.hitColor, special: session.burstCritical)
                     .position(x: w * 0.74, y: h * 0.36)
                 hpCard(opponent, side: .opponent)
-                    .frame(width: 170)
-                    .position(x: 95, y: 30)
+                    .frame(width: 176)
+                    .position(x: 96, y: 30)
 
-                // Player (bottom-left), mirrored to face the opponent.
-                BattlePlatform(color: typeColor(player), width: 130)
-                    .position(x: w * 0.25, y: h * 0.93)
+                // You (bottom-left), seen from behind, standing low like the DS.
+                GroundBase(width: 160)
+                    .position(x: w * 0.25, y: h * 0.97)
                 fighter(player, side: .player, size: 86, visibleHeight: scaled?[0])
-                    .position(x: w * 0.25, y: h * 0.7)
+                    .position(x: w * 0.25, y: h * 0.74)
                 HitBurst(tick: session.burstTicks[.player] ?? 0,
                          color: session.hitColor, special: session.burstCritical)
-                    .position(x: w * 0.25, y: h * 0.7)
+                    .position(x: w * 0.25, y: h * 0.74)
                 hpCard(player, side: .player)
-                    .frame(width: 180)
-                    .position(x: w - 100, y: h - 30)
+                    .frame(width: 196)
+                    .position(x: w - 106, y: h - 34)
                 if let next = session.pendingSwitch, session.team(.player).indices.contains(next) {
                     switchingTag(session.team(.player)[next].name)
-                        .position(x: w - 100, y: h - 66)
+                        .position(x: w - 106, y: h - 74)
                         .transition(.opacity)
                 }
 
@@ -149,7 +153,8 @@ struct BattleArenaView: View {
     private func typeColor(_ c: Combatant?) -> Color { TypePalette.color(c?.types.first ?? "normal") }
 
     private func background(player: Combatant?, opponent: Combatant?) -> some View {
-        ArenaBackground(left: typeColor(player), right: typeColor(opponent))
+        BattleBackdrop(art: BattleScenery.art(for: session),
+                       fallbackLeft: typeColor(player), fallbackRight: typeColor(opponent))
     }
 
     @ViewBuilder
@@ -163,15 +168,7 @@ struct BattleArenaView: View {
         let hidden = session.blinkHidden == side || session.offField.contains(side)
         let dir: CGFloat = side == .player ? 1 : -1
         if let c {
-            Group {
-                if let visibleHeight {
-                    HeightSprite(path: c.spritePath, height: visibleHeight, maxWidth: size * 1.8)
-                        .frame(width: size * 1.8, height: size, alignment: .bottom)
-                } else {
-                    SpriteImage(path: c.spritePath, size: size, grounded: true)
-                }
-            }
-                .scaleEffect(x: side == .player ? -1 : 1, y: 1)
+            BattleSprite(frontPath: c.spritePath, back: side == .player, size: size, visibleHeight: visibleHeight)
                 .pokemonIdle(amplitude: 1.5, period: side == .player ? 1.4 : 1.7)
                 .brightness(recalling ? 0.8 : 0)
                 // Called back: shrinks into the Poké Ball's red beam.
@@ -185,34 +182,29 @@ struct BattleArenaView: View {
         }
     }
 
+    /// The DS HP box: the opponent's top-left (name, Lv, HP, its team's balls),
+    /// yours bottom-right (plus HP numbers and EXP).
     private func hpCard(_ c: Combatant?, side: BattleSide) -> some View {
         let fraction = c.map { session.displayHP[$0.id] ?? 1 } ?? 0
-        return VStack(alignment: .leading, spacing: 3) {
+        let alive = session.team(side).map { (session.displayHP[$0.id] ?? 1) > 0 }
+        return DSHPBox(side: side == .player ? .player : .opponent, name: c?.name ?? "—", level: c?.level, hp: fraction) {
+            EmptyView()
+        } footer: {
             HStack(spacing: 4) {
-                Text(c?.name ?? "—").font(.poke(11)).lineLimit(1)
-                ForEach(c?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
+                DSTeamBalls(alive: alive)
                 if let c, let status = session.displayStatus[c.id] { StatusTag(status: status) }
                 Spacer(minLength: 2)
-                Text("Lv\(c?.level ?? 1)").font(.poke(9)).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 4) {
-                Text("HP").font(.poke(8)).foregroundStyle(PokeUI.gold)
-                HPBar(fraction: fraction)
-            }
-            HStack(spacing: 3) {
-                ForEach(session.team(side)) { member in
-                    PokeballView(size: 8).opacity((session.displayHP[member.id] ?? 1) <= 0 ? 0.25 : 1)
-                }
-                Spacer()
                 if side == .player, let c {
-                    Text("\(Int((fraction * Double(c.stats.maxHP)).rounded()))/\(c.stats.maxHP)")
-                        .font(.poke(8).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    Text("\(Int((fraction * Double(c.stats.maxHP)).rounded()))/ \(c.stats.maxHP)")
+                        .font(.poke(10).monospacedDigit())
+                        .foregroundStyle(DSBattleColors.text)
+                        .shadow(color: DSBattleColors.textShadow, radius: 0, x: 1, y: 1)
                 }
+            }
+            if side == .player, let c {
+                DSExpBar(fraction: expByID[c.id] ?? 0)
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
     /// After the battle: the arena dims; on the badge page the badge rises in.
@@ -253,13 +245,14 @@ struct BattleArenaView: View {
             if case .finished = session.phase {
                 let pages = session.outcome.pages.isEmpty ? [session.message] : session.outcome.pages
                 let current = min(page, pages.count - 1)
-                PokeDialogBox(text: pages[current], hasMore: current < pages.count - 1) { advance(pages.count) }
+                PokeDialogBox(text: pages[current], hasMore: current < pages.count - 1, light: true) { advance(pages.count) }
             } else if partyOpen {
                 PokeDialogBox(text: session.choosingReplacement
                               ? "Which Pokémon will you send out? (Or the next in your order goes.)"
-                              : session.switchBlockedReason ?? "Choose a Pokémon. It switches in on your next turn.")
+                              : session.switchBlockedReason ?? "Choose a Pokémon. It switches in on your next turn.",
+                              light: true)
             } else {
-                PokeDialogBox(text: session.message)
+                PokeDialogBox(text: session.message, light: true)
             }
         } commands: {
             if case .finished = session.phase {

@@ -181,8 +181,8 @@ private struct RaidArena: View {
 
                 // Boss (center-right), standing on its platform clear of your card:
                 // the raid arena is short, so it sits left of the card, not above it.
-                let bossX = w * 0.56, bossFeet = h * 0.64
-                BattlePlatform(color: bossColor, width: 116)
+                let bossX = w * 0.53, bossFeet = h * 0.64
+                GroundBase(width: 124)
                     .position(x: bossX, y: bossFeet - 3)
                 boss
                     .position(x: bossX, y: bossFeet - Self.bossSize / 2)
@@ -194,24 +194,24 @@ private struct RaidArena: View {
                         .position(x: bossX + 52, y: h * 0.16)
                 }
                 bossCard
-                    .frame(width: 200)
-                    .position(x: 110, y: 36)
+                    .frame(width: 206)
+                    .position(x: 111, y: 31)
 
-                // Your attacker (bottom-left), facing the boss.
-                BattlePlatform(color: attackerColor, width: 100)
-                    .position(x: w * 0.22, y: h * 0.95)
+                // Your attacker (bottom-left), seen from behind like the DS.
+                GroundBase(width: 130)
+                    .position(x: w * 0.22, y: h * 0.97)
                 if let attacker {
-                    SpriteImage(path: attacker.spriteLocalPath, size: 62, grounded: true)
-                        .scaleEffect(x: -1, y: 1)
+                    BattleSprite(frontPath: attacker.spriteLocalPath, back: true, size: 84)
                         .pokemonIdle(amplitude: 1.5, period: 1.3)
                         .offset(x: lunge ? 34 : (bossLunge ? -4 : 0), y: lunge ? -18 : 0)
                         .id(attacker.uuid)
                         .transition(.scale(scale: 0.3, anchor: .bottom).combined(with: .opacity))
-                        .position(x: w * 0.22, y: h * 0.74)
+                        // A little of its back is cut off by the frame, like the DS.
+                        .position(x: w * 0.22, y: h - 41)
                 }
                 squadCard(team: team, attacker: attacker)
-                    .frame(width: 190)
-                    .position(x: w - 104, y: h - 27)
+                    .frame(width: 192)
+                    .position(x: w - 104, y: h - 30)
 
                 if raid.status != .active { resultOverlay }
             }
@@ -222,7 +222,8 @@ private struct RaidArena: View {
 
     private func background(attackerColor: Color) -> some View {
         ZStack {
-            ArenaBackground(left: attackerColor, right: bossColor)
+            BattleBackdrop(art: BattleScenery.art(forType: raid.bossTypes.first),
+                           fallbackLeft: attackerColor, fallbackRight: bossColor)
             if raid.enraged {
                 // Enraged: the field pulses red (flat, no glow).
                 LoopingPhase(period: 1.6) { p in Color.red.opacity(0.04 + 0.08 * p) }
@@ -256,71 +257,56 @@ private struct RaidArena: View {
 
     // MARK: Cards
 
+    /// The boss's DS HP box: its stars and name, the bar with the shield (50%) and
+    /// enrage (25%) marks, then its HP and either the shield, the rage or the time left.
     private var bossCard: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        DSHPBox(side: .opponent, name: raid.bossName, level: nil, hp: raid.hpFraction,
+                marks: [RaidRules.shieldThreshold, RaidRules.enrageThreshold]) {
+            DSStars(stars: raid.stars)
+        } footer: {
             HStack(spacing: 4) {
-                StarRow(stars: raid.stars, size: 6)
-                Text(raid.bossName).font(.poke(11)).lineLimit(1)
-                ForEach(raid.bossTypes, id: \.self) { TypeChip(type: $0, compact: true) }
+                Text("\(raid.hp.formatted())/ \(raid.maxHP.formatted())")
+                    .font(.poke(9).monospacedDigit())
+                    .foregroundStyle(DSBattleColors.text)
                 Spacer(minLength: 2)
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(raid.remaining(now: context.date).shortCountdown)
-                        .font(.poke(8).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 4) {
-                Text("HP").font(.poke(7)).foregroundStyle(Color(hex: 0xCA8A04))
-                ZStack(alignment: .leading) {
-                    HPBar(fraction: raid.hpFraction, height: 6)
-                        .animation(.easeOut(duration: 0.6), value: raid.hp)
-                    GeometryReader { geo in
-                        ForEach([RaidRules.shieldThreshold, RaidRules.enrageThreshold], id: \.self) { mark in
-                            Rectangle().fill(Color.white.opacity(0.35))
-                                .frame(width: 1, height: 6)
-                                .offset(x: geo.size.width * mark)
-                        }
-                    }
-                    .frame(height: 6)
-                }
-            }
-            HStack {
-                Text("\(raid.hp.formatted())/\(raid.maxHP.formatted())")
-                    .font(.poke(8).monospacedDigit()).foregroundStyle(.secondary)
-                Spacer()
                 if raid.isShielded {
-                    Label("\(raid.shieldCommitsLeft) commit\(raid.shieldCommitsLeft == 1 ? "" : "s") to break", systemImage: "shield.lefthalf.filled")
-                        .font(.poke(8)).foregroundStyle(.cyan.opacity(0.85))
+                    Text("SHIELD · \(raid.shieldCommitsLeft) commit\(raid.shieldCommitsLeft == 1 ? "" : "s")")
+                        .font(.poke(8.5)).foregroundStyle(Color(hex: 0x2878C8))
                 } else if raid.enraged {
-                    Text("ENRAGED").font(.poke(8)).foregroundStyle(.red.opacity(0.8))
+                    Text("ENRAGED").font(.poke(8.5)).foregroundStyle(DSBattleColors.hpRed)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        Text(raid.remaining(now: context.date).shortCountdown)
+                            .font(.poke(8.5).monospacedDigit())
+                            .foregroundStyle(DSBattleColors.text.opacity(0.75))
+                    }
                 }
             }
+            .shadow(color: DSBattleColors.textShadow, radius: 0, x: 1, y: 1)
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
+    /// Your attacker's DS HP box: name and level, the bar, your whole team (the one
+    /// striking now lit up) and the damage multiplier.
     private func squadCard(team: [OwnedPokemon], attacker: OwnedPokemon?) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Text(attacker?.displayName ?? "No team").font(.poke(11)).lineLimit(1)
-                ForEach(attacker?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
-                Spacer(minLength: 2)
-                Text("Lv\(attacker?.level ?? 1)").font(.poke(9)).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 2) {
+        DSHPBox(side: .player, name: attacker?.displayName ?? "No team", level: attacker?.level, hp: 1) {
+            EmptyView()
+        } footer: {
+            HStack(spacing: 0) {
                 ForEach(Array(team.prefix(6).enumerated()), id: \.element.uuid) { index, mon in
-                    SpriteImage(path: mon.spriteLocalPath, size: 16, trimmed: true)
-                        .opacity(index == attackerIndex % max(1, team.count) ? 1 : 0.4)
+                    PokemonIcon(pokemonID: mon.pokemonID, spritePath: mon.spriteLocalPath, scale: 0.45)
+                        .opacity(index == attackerIndex % max(1, team.count) ? 1 : 0.45)
                 }
-                Spacer()
-                Text(String(format: "×%.2f dmg", game.raidMultiplier()))
-                    .font(.poke(8).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Spacer(minLength: 2)
+                Text(String(format: "×%.2f", game.raidMultiplier()))
+                    .font(.poke(9.5).monospacedDigit())
+                    .foregroundStyle(DSBattleColors.text)
+                    .shadow(color: DSBattleColors.textShadow, radius: 0, x: 1, y: 1)
+                    .fixedSize()
+                    .help("Your team's damage multiplier")
             }
+            .frame(height: 14)
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
     /// The battle text box, with the command for a finished raid on its right.
@@ -328,11 +314,11 @@ private struct RaidArena: View {
         PokeCommandRow(height: 44) {
             switch raid.status {
             case .won:
-                PokeDialogBox(text: "The wild \(raid.bossName) fainted! You got \(RaidRules.rewardCandy(stars: raid.stars)) Candy and your team gained \(RaidRules.rewardTeamXP(stars: raid.stars)) Exp. Points!")
+                PokeDialogBox(text: "The wild \(raid.bossName) fainted! You got \(RaidRules.rewardCandy(stars: raid.stars)) Candy and your team gained \(RaidRules.rewardTeamXP(stars: raid.stars)) Exp. Points!", light: true)
             case .lost:
-                PokeDialogBox(text: "The wild \(raid.bossName) fled! Your team dealt \(raid.totalDamage.formatted()) damage.")
+                PokeDialogBox(text: "The wild \(raid.bossName) fled! Your team dealt \(raid.totalDamage.formatted()) damage.", light: true)
             case .active:
-                PokeDialogBox(text: message)
+                PokeDialogBox(text: message, light: true)
             }
         } commands: {
             if raid.status == .won {
