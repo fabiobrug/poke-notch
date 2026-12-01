@@ -1,3 +1,9 @@
+> ⚠️ **On first launch, macOS says it "could not verify PokeNotch is free of malware."** It isn't malware: PokeNotch just isn't notarized by Apple, which needs a paid developer account. Click **Done**, then **System Settings ▸ Privacy & Security ▸ Open Anyway**. The full steps are below.
+> Either way, the code is open: [every line is in this repository](https://github.com/kizzcross/poke-notch), and this `.dmg` was built by GitHub Actions from it. Read it and draw your own conclusions.
+>
+> 🇧🇷 **O macOS vai dizer que não conseguiu verificar se o PokeNotch está livre de malware.** Não é vírus: o app só não é notarizado pela Apple (isso exige uma conta paga de desenvolvedor). Clique em **OK** e depois vá em **Ajustes do Sistema ▸ Privacidade e Segurança ▸ Abrir Mesmo Assim**.
+> De qualquer forma, o código é aberto: [tá tudo aqui no GitHub](https://github.com/kizzcross/poke-notch), e este `.dmg` foi montado pelo próprio GitHub a partir dele. Dá uma olhada e tire suas próprias conclusões.
+
 ## Install
 
 1. Download **PokeNotch.dmg** from the Assets below.

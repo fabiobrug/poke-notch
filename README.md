@@ -24,6 +24,15 @@
 
   <sub>macOS 26.3+ · Apple Silicon and Intel · <a href="#install">install steps</a> · <a href="#if-macos-says-it-cant-verify-pokenotch">"can't verify"?</a> · <a href="#let-typing-earn-exp-input-monitoring">typing EXP</a> · <a href="https://github.com/kizzcross/poke-notch/releases">all releases</a></sub>
 
+  <br>
+
+  <table><tr><td>
+  ⚠️ <b>On first launch, macOS says it "could not verify PokeNotch is free of malware."</b><br>
+  It isn't malware. PokeNotch just isn't notarized by Apple, which needs a paid developer account. Click <b>Done</b>, then go to <b>System Settings ▸ Privacy & Security ▸ Open Anyway</b>. <a href="#if-macos-says-it-cant-verify-pokenotch">Step by step</a>.<br>
+  Either way, the code is open: every line is right here, and the <code>.dmg</code> is built by GitHub Actions from it. Read it and draw your own conclusions.<br><br>
+  🇧🇷 <b>O macOS vai dizer que não conseguiu verificar se o PokeNotch está livre de malware.</b> Não é vírus: o app só não é notarizado pela Apple. Clique em <b>OK</b> e vá em <b>Ajustes do Sistema ▸ Privacidade e Segurança ▸ Abrir Mesmo Assim</b>. De qualquer forma, o código é aberto: tá tudo aqui no GitHub, e o <code>.dmg</code> é montado pelo próprio GitHub a partir dele. Dá uma olhada e tire suas próprias conclusões.
+  </td></tr></table>
+
   <br><br>
 
   <img src="docs/screenshots/hero.png" alt="PokeNotch: the partner in the notch, the Claude PP app and the PokéDock in Liquid Glass" width="100%">
@@ -244,9 +253,14 @@ PokeNotch is **local first**. There's no account, no analytics and no server of 
 2. Open it. A window shows **PokeNotch** on the left and **Applications** on the right: drag PokeNotch onto Applications.
 3. Open PokeNotch from Applications (or Spotlight). The first time, macOS warns you. That's expected, see the next step.
 
+> [!WARNING]
+> On first launch macOS says it **could not verify PokeNotch is free of malware**. That's expected and it isn't a virus. Follow the steps right below to allow it once.
+
 ### If macOS says it can't verify PokeNotch
 
-On first launch macOS says **"Apple could not verify 'PokeNotch' is free of malware that may harm your Mac or compromise your privacy."** It's not a virus warning: macOS shows it for every app that isn't *notarized* by Apple. Notarization needs a paid Apple Developer account, which PokeNotch doesn't have yet. The app is open source, so you can read every line here or build it yourself.
+On first launch macOS says **"Apple could not verify 'PokeNotch' is free of malware that may harm your Mac or compromise your privacy."** It's not a virus warning: macOS shows it for every app that isn't *notarized* by Apple. Notarization needs a paid Apple Developer account, which PokeNotch doesn't have yet.
+
+Either way, the code is open. Every line is in this repository, the `.dmg` is built by GitHub Actions straight from it ([the workflow](.github/workflows/release.yml)), and you can [build it yourself](#build-from-source). Read it and draw your own conclusions.
 
 You only allow it once:
 
