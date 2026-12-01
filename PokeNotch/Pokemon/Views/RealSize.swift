@@ -3,7 +3,7 @@
 //  PokeNotch
 //
 //  Drawing trainers and Pokémon to scale, with their real heights (PokéAPI): next
-//  to a 1.6 m trainer a Joltik is a speck and a Wailord fills the frame. The tallest
+//  to a 1.8 m trainer a Joltik is a speck and a Wailord fills the frame. The tallest
 //  figure in a scene gets the scene's height; everyone else keeps the real ratio.
 //
 
@@ -11,8 +11,8 @@ import Combine
 import SwiftUI
 
 nonisolated enum RealSize {
-    /// A trainer's height in meters (the player characters are teenagers).
-    static let trainerMeters = 1.6
+    /// A trainer's height in meters.
+    static let trainerMeters = 1.8
     /// Nobody is drawn smaller than this (a 0.1 m Joltik stays visible).
     static let minimumPoints: CGFloat = 9
 
@@ -74,11 +74,14 @@ struct HeightSprite: View {
     var body: some View {
         Group {
             if let image = image ?? path.flatMap(SpriteImage.cachedTrimmed) {
+                // An exact frame from the sprite's own proportions (a flexible one let
+                // neighbors squeeze wide Pokémon like Wailord below their real size).
+                let aspect = image.size.width / max(1, image.size.height)
+                let width = min(maxWidth, height * aspect)
                 Image(nsImage: image)
                     .interpolation(.none)
                     .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: maxWidth, maxHeight: height, alignment: .bottom)
+                    .frame(width: width, height: width / max(0.01, aspect))
                     .scaleEffect(x: flipped ? -1 : 1, y: 1)
             } else {
                 PlaceholderSprite().frame(width: height, height: height)
