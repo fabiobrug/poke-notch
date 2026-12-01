@@ -3,8 +3,9 @@
 //  PokeNotch
 //
 //  The party screens around a battle, like the games':
-//  - BattlePartyMenu: the "Pokémon" command mid-battle — switch who's fighting, or
-//    pick who goes out after a faint.
+//  - BattlePartyMenu: the "Pokémon" command mid-battle — the Party tab's own HGSS
+//    screen (green cards, teal stripes) to switch who's fighting, or pick who goes
+//    out after a faint. Its message and Cancel live in the battle's text row.
 //  - BattleLineupEditor: before a battle, set who leads and the send-out order
 //    (click one Pokémon, then another, to swap them — the games' "Switch").
 //
@@ -13,12 +14,14 @@ import SwiftUI
 
 // MARK: - Party slot
 
-/// One party slot: sprite, name, level and (optionally) HP, with an order number
-/// and a small status tag. Hover shows the games' › cursor.
+/// One Pokémon in the battle-order row: a small green HGSS card, top to bottom —
+/// icon, name, level and HP, HP bar — so nothing ever wraps. The send-out number
+/// sits top-left, a tag (FNT, BENCH) top-right; hover shows the ▶ cursor.
 struct PartySlotCard: View {
     let name: String
     let level: Int
     let types: [String]
+    var pokemonID = 0
     let spritePath: String?
     var hp: Double?
     var hpText: String?
@@ -32,61 +35,54 @@ struct PartySlotCard: View {
     @State private var hovering = false
 
     var body: some View {
-        let color = TypePalette.color(types.first ?? "normal")
         let active = (hovering && enabled) || selected
         Button(action: action) {
-            HStack(spacing: 4) {
-                SpriteImage(path: spritePath, size: 30, trimmed: true)
-                    .frame(width: 30, height: 30)
+            VStack(spacing: 1) {
+                PokemonIcon(pokemonID: pokemonID, spritePath: spritePath, scale: 0.8)
                     .saturation(dimmed ? 0 : 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .font(.poke(9))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    HStack(spacing: 3) {
-                        Text("Lv\(level)").font(.poke(7.5).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        if let hpText {
-                            Spacer(minLength: 0)
-                            Text(hpText).font(.poke(7).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
+                Text(name.uppercased())
+                    .font(.poke(8.5)).foregroundStyle(.white)
+                    .shadow(color: PartyColors.cardOutline, radius: 0, x: 1, y: 1)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                HStack(spacing: 2) {
+                    Text("Lv.\(level)").fixedSize()
+                    if let hpText {
+                        Spacer(minLength: 2)
+                        Text(hpText).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    if let hp { HPBar(fraction: hp, height: 3.5) }
                 }
-                Spacer(minLength: 0)
+                .font(.poke(7.5)).foregroundStyle(.white)
+                .shadow(color: PartyColors.cardOutline, radius: 0, x: 1, y: 1)
+                if let hp { PartyHPBar(fraction: hp).frame(height: 5) }
             }
-            .padding(.leading, 4).padding(.trailing, 6).padding(.vertical, 4)
-            .frame(maxWidth: 124, minHeight: 46)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(LinearGradient(colors: [color.opacity(dimmed ? 0.03 : 0.13), Color(hex: 0x111114)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(active ? Color.white.opacity(0.9) : Color.white.opacity(0.1), lineWidth: active ? 1.5 : 1))
+            .padding(.horizontal, 6).padding(.top, 3).padding(.bottom, 5)
+            .frame(maxWidth: 96)
+            .background(PartyCardShape(selected: active))
             .overlay(alignment: .topLeading) {
                 if let number {
                     Text("\(number)")
-                        .font(.poke(7.5).monospacedDigit())
-                        .foregroundStyle(Color(hex: 0x111111))
-                        .frame(width: 13, height: 11)
-                        .background(SlantedShape(slant: 0.35).fill(number == 1 ? Color(hex: 0xFACC15) : Color(hex: 0xF4F4F5)))
-                        .offset(x: -3, y: -4)
+                        .font(.poke(8).monospacedDigit())
+                        .foregroundStyle(PartyColors.cardOutline)
+                        .frame(width: 13, height: 13)
+                        .background(Circle().fill(number == 1 ? PokeUI.gold : Color.white))
+                        .overlay(Circle().strokeBorder(PartyColors.cardOutline, lineWidth: 1))
+                        .offset(x: -3, y: -3)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if let tag {
                     Text(tag.text)
-                        .font(.poke(6)).tracking(0.4)
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(SlantedShape(slant: 0.5).fill(tag.color))
-                        .foregroundStyle(tag.color == .white ? Color(hex: 0x111111) : .white)
-                        .offset(x: 2, y: -4)
+                        .font(.poke(7)).foregroundStyle(.white)
+                        .padding(.horizontal, 4).frame(height: 11)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(tag.color))
+                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PartyColors.cardOutline, lineWidth: 1))
+                        .offset(x: 3, y: -3)
                 }
             }
             .overlay(alignment: .leading) {
-                if active && enabled { PokeCursor(size: 8).offset(x: -8) }
+                if active && enabled { PokeArrow(size: 8).offset(x: -6) }
             }
-            .opacity(dimmed ? 0.5 : 1)
+            .opacity(dimmed ? 0.55 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -97,92 +93,72 @@ struct PartySlotCard: View {
     }
 }
 
-/// Slanted white header plate with a colored underline ("POKÉMON", "BATTLE ORDER").
-struct PartyHeaderPlate: View {
-    let title: String
-    var color: Color = PokeGameColors.pokemon
-
-    var body: some View {
-        Text(title)
-            .font(.poke(9))
-            .foregroundStyle(Color(hex: 0x111111))
-            .padding(.horizontal, 12).frame(height: 17)
-            .background(SlantedShape(slant: 0.45).fill(Color(hex: 0xF4F4F5)))
-            .overlay(alignment: .bottom) { SlantedShape(slant: 0.45).fill(color).frame(height: 2.5) }
-    }
-}
-
 // MARK: - In battle
 
-/// The "Pokémon" command: your party over the dimmed arena. Picking one queues the
-/// switch for the start of the next turn; after a faint (or U-turn), the pick is
-/// sent out right away.
+/// The "Pokémon" command: the HGSS party screen over the arena (same green cards
+/// as the Party tab). Picking one queues the switch for the start of the next
+/// turn; after a faint (or U-turn), the pick is sent out right away. The message
+/// ("Choose a Pokémon…") and Cancel / the countdown are in the battle's text row.
 struct BattlePartyMenu: View {
+    @EnvironmentObject var game: GameStore
     @ObservedObject var session: BattleSession
     let onPick: (Int) -> Void
-    let onClose: () -> Void
 
     var body: some View {
         let team = session.team(.player)
-        let replacing = session.choosingReplacement
-        ZStack {
-            Color.black.opacity(0.86)
-            VStack(spacing: 9) {
-                HStack(spacing: 8) {
-                    PartyHeaderPlate(title: "POKÉMON")
-                    Text(replacing ? "Pick who goes next — or the next in your order goes out."
-                                   : session.switchBlockedReason ?? "Choose a Pokémon to switch in. It goes in on your next turn.")
-                        .font(.poke(9))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if replacing, let deadline = session.replacementDeadline {
-                        ReplacementCountdown(deadline: deadline, window: BattleSession.replacementWindow)
-                    } else {
-                        Button(action: onClose) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .black))
-                                .foregroundStyle(.white.opacity(0.8))
-                                .frame(width: 20, height: 18)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Back to the battle")
-                    }
-                }
-                HStack(spacing: 7) {
-                    ForEach(Array(team.enumerated()), id: \.element.id) { index, member in
-                        slot(member, index: index, replacing: replacing)
-                    }
-                }
-                .frame(maxWidth: .infinity)
+        // Your Pokémon, for their small icons (one fetch per render).
+        let owned = Dictionary(game.teamMembers().map { ($0.uuid.uuidString, $0.pokemonID) },
+                               uniquingKeysWith: { a, _ in a })
+        TimelineView(.periodic(from: .now, by: 0.3)) { timeline in
+            let bob = Int(timeline.date.timeIntervalSinceReferenceDate / 0.3) % 2 == 1
+            HStack(alignment: .top, spacing: 6) {
+                column(team, from: 0, owned: owned, bob: bob)
+                column(team, from: 1, owned: owned, bob: bob)
+                    .offset(y: PartyScreen.stagger)
             }
-            .padding(.horizontal, 14)
         }
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(PartyBackdrop())
     }
 
-    private func slot(_ member: Combatant, index: Int, replacing: Bool) -> some View {
+    private func column(_ team: [Combatant], from start: Int, owned: [String: Int], bob: Bool) -> some View {
+        VStack(spacing: PartyScreen.rowSpacing) {
+            ForEach(Array(stride(from: start, to: team.count, by: 2)), id: \.self) { index in
+                card(team[index], index: index, pokemonID: owned[team[index].id] ?? 0, bob: bob)
+                    .frame(height: PartyScreen.cardHeight)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func card(_ member: Combatant, index: Int, pokemonID: Int, bob: Bool) -> some View {
+        let replacing = session.choosingReplacement
         let fraction = session.displayHP[member.id] ?? member.hpFraction
         let fainted = member.isFainted
         let inBattle = !replacing && index == session.shownPlayerIndex
         let pending = session.pendingSwitch == index
+        let enabled = pending || session.canSwitch(to: index)
         let tag: (text: String, color: Color)? = fainted ? ("FNT", PokeGameColors.fight)
             : inBattle ? ("IN BATTLE", PokeGameColors.pokemon)
-            : pending ? ("NEXT", .white) : nil
-        return PartySlotCard(
-            name: member.name, level: member.level, types: member.types, spritePath: member.spritePath,
-            hp: fraction,
-            hpText: "\(Int((fraction * Double(member.stats.maxHP)).rounded()))/\(member.stats.maxHP)",
-            tag: tag, selected: pending, dimmed: fainted,
-            enabled: pending || session.canSwitch(to: index)
-        ) { onPick(index) }
+            : pending ? ("NEXT", PokeUI.blue) : nil
+        let current = Int((fraction * Double(member.stats.maxHP)).rounded())
+        return PartyCard(
+            info: PartyCardInfo(name: member.name, level: member.level, types: member.types, pokemonID: pokemonID,
+                                spritePath: member.spritePath, hp: fraction, hpText: "\(current)/ \(member.stats.maxHP)"),
+            selected: pending, bob: pending && bob, tag: tag, dimmed: fainted
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { if enabled { onPick(index) } }
         .help(fainted ? "\(member.name) has fainted" : inBattle ? "\(member.name) is already battling"
               : pending ? "Click again to cancel the switch" : "Send out \(member.name)")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
 /// Shrinking bar + seconds left to pick the next Pokémon.
-private struct ReplacementCountdown: View {
+struct ReplacementCountdown: View {
     let deadline: Date
     let window: TimeInterval
 
@@ -193,7 +169,7 @@ private struct ReplacementCountdown: View {
                 HPBar(fraction: left / window, height: 4).frame(width: 60)
                 Text("\(Int(left.rounded(.up)))s")
                     .font(.poke(9).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(PokeUI.text)
             }
         }
         .help("Then the next Pokémon in your order goes out")
@@ -221,11 +197,12 @@ struct BattleLineupEditor: View {
         let size = game.lineupSize(context)
         VStack(spacing: 7) {
             HStack(spacing: 8) {
-                PartyHeaderPlate(title: "BATTLE ORDER", color: PokeGameColors.fight)
+                SectionLabel(text: "Battle order")
                 Text(hint(party: party))
                     .font(.poke(9))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
+                    .foregroundStyle(PokeUI.text)
+                    .pokeTextShadow()
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 if game.hasCustomLineup(context) {
                     Button("Auto") {
@@ -248,8 +225,8 @@ struct BattleLineupEditor: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0x0B0B0F)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .background(PartyBackdrop())
+        .pokeStage()
         .onChange(of: context) { selected = nil }
     }
 
@@ -274,7 +251,8 @@ struct BattleLineupEditor: View {
         let tag: (text: String, color: Color)? = fainted ? ("FNT", PokeGameColors.fight)
             : benched ? ("BENCH", Color(hex: 0x3F3F46)) : nil
         return PartySlotCard(
-            name: mon.displayName, level: mon.level, types: mon.types, spritePath: mon.spriteLocalPath,
+            name: mon.displayName, level: mon.level, types: mon.types, pokemonID: mon.pokemonID,
+            spritePath: mon.spriteLocalPath,
             hp: hp, number: benched ? nil : order, tag: tag,
             selected: selected == mon.uuid, dimmed: benched || fainted
         ) { tap(mon.uuid) }
@@ -284,7 +262,7 @@ struct BattleLineupEditor: View {
     }
 
     private var benchDivider: some View {
-        Rectangle().fill(Color.white.opacity(0.15)).frame(width: 1, height: 36)
+        Rectangle().fill(Color.white.opacity(0.35)).frame(width: 1.5, height: 40)
     }
 
     private func tap(_ id: UUID) {

@@ -193,9 +193,7 @@ struct PartyScreen: View {
         case .member(let mon):
             let isPicked = selected == mon.uuid
             let card = PartyCard(
-                mon: mon,
-                maxHP: game.partyMaxHP(mon),
-                isLegendary: game.isLegendary(mon),
+                info: PartyCardInfo(mon: mon, maxHP: game.partyMaxHP(mon), isLegendary: game.isLegendary(mon)),
                 selected: isPicked,
                 editing: editing,
                 canRemove: !mon.isActive && mon.expeditionID == nil,
@@ -313,33 +311,81 @@ struct PartyScreen: View {
 
 // MARK: - Card
 
-private struct PartyCard: View {
-    let mon: OwnedPokemon
-    let maxHP: Int?
-    let isLegendary: Bool
+/// What a party card shows — from your Pokémon (Party tab) or a battler (the
+/// battle's "Pokémon" menu), so both screens use the very same card.
+struct PartyCardInfo {
+    let name: String
+    let level: Int
+    let types: [String]
+    /// For the small menu icon (0 = none: the sprite stands in).
+    let pokemonID: Int
+    let spritePath: String?
+    var isPartner = false
+    var isShiny = false
+    var isLegendary = false
+    var prestige = 0
+    /// 0…1.
+    var hp: Double = 1
+    /// "258/ 258".
+    var hpText: String
+
+    init(name: String, level: Int, types: [String], pokemonID: Int, spritePath: String?, hp: Double, hpText: String) {
+        self.name = name
+        self.level = level
+        self.types = types
+        self.pokemonID = pokemonID
+        self.spritePath = spritePath
+        self.hp = hp
+        self.hpText = hpText
+    }
+
+    init(mon: OwnedPokemon, maxHP: Int?, isLegendary: Bool) {
+        self.init(name: mon.displayName, level: mon.level, types: mon.types, pokemonID: mon.pokemonID,
+                  spritePath: mon.spriteLocalPath, hp: 1, hpText: maxHP.map { "\($0)/ \($0)" } ?? "—/ —")
+        isPartner = mon.isActive
+        isShiny = mon.isShiny
+        self.isLegendary = isLegendary
+        prestige = mon.prestige
+    }
+}
+
+struct PartyCard: View {
+    let info: PartyCardInfo
     let selected: Bool
-    let editing: Bool
-    let canRemove: Bool
+    var editing = false
+    var canRemove = false
     /// Second frame of the icon's two-frame step.
     let bob: Bool
-    let greeting: PartnerReaction?
-    let onRemove: () -> Void
+    var greeting: PartnerReaction? = nil
+    /// A battle tag in the marks' corner ("FNT", "IN BATTLE", "NEXT").
+    var tag: (text: String, color: Color)? = nil
+    /// Fainted: greyed out.
+    var dimmed = false
+    var onRemove: () -> Void = {}
 
     /// Partner heart, legendary crown and types — where the games put gender.
     @ViewBuilder private var marks: some View {
-        if mon.isActive {
+        if let tag {
+            Text(tag.text).font(.poke(8)).foregroundStyle(.white)
+                .padding(.horizontal, 4).frame(height: 12)
+                .background(RoundedRectangle(cornerRadius: 3).fill(tag.color))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PartyColors.cardOutline, lineWidth: 1))
+                .fixedSize()
+        } else if info.isPartner {
             Image(systemName: "heart.fill")
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(PokeUI.gold)
                 .shadow(color: PartyColors.cardOutline, radius: 0, x: 0.5, y: 0.5)
                 .help("Your partner")
         }
-        if isLegendary {
-            Image(systemName: "crown.fill")
-                .font(.system(size: 7))
-                .foregroundStyle(PokeUI.gold)
+        if tag == nil {
+            if info.isLegendary {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 7))
+                    .foregroundStyle(PokeUI.gold)
+            }
+            ForEach(info.types, id: \.self) { TypeIcon(type: $0, size: 10) }
         }
-        ForEach(mon.types, id: \.self) { TypeIcon(type: $0, size: 10) }
     }
 
     var body: some View {
@@ -351,7 +397,7 @@ private struct PartyCard: View {
                 // Ball and the little Pokémon in front of it.
                 PokeballView(size: 22, lidOpen: selected ? 0.55 : 0)
                     .position(x: 15, y: 15)
-                PokemonIcon(pokemonID: mon.pokemonID, spritePath: mon.spriteLocalPath)
+                PokemonIcon(pokemonID: info.pokemonID, spritePath: info.spritePath)
                     .offset(y: bob ? -1.5 : 0)
                     .overlay(alignment: .topTrailing) {
                         if let greeting {
@@ -364,12 +410,12 @@ private struct PartyCard: View {
 
                 // Name (and partner / legendary / type marks where the games put gender).
                 HStack(spacing: 3) {
-                    Text(mon.displayName.uppercased())
+                    Text(info.name.uppercased())
                         .font(.poke(11.5))
                         .foregroundStyle(.white)
                         .shadow(color: PartyColors.cardOutline, radius: 0, x: 1, y: 1)
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    if mon.isShiny {
+                    if info.isShiny {
                         ShinyStar().fill(PokeUI.gold).frame(width: 8, height: 8).accessibilityLabel("Shiny")
                     }
                     Spacer(minLength: 2)
@@ -379,14 +425,14 @@ private struct PartyCard: View {
                 .frame(width: max(0, w - 66 - 8), alignment: .leading)
                 .position(x: 66 + (w - 66 - 8) / 2, y: 11)
 
-                PartyHPBar(fraction: 1)
+                PartyHPBar(fraction: info.hp)
                     .frame(width: max(0, w - 66 - 10), height: 7)
                     .position(x: 66 + (w - 66 - 10) / 2, y: 24)
 
                 // Level under the ball, HP under the bar.
                 HStack(spacing: 2) {
-                    Text("Lv.\(mon.level)").font(.poke(10.5))
-                    if mon.prestige > 0 {
+                    Text("Lv.\(info.level)").font(.poke(10.5))
+                    if info.prestige > 0 {
                         Image(systemName: "star.fill").font(.system(size: 6, weight: .bold)).foregroundStyle(PokeUI.gold)
                     }
                 }
@@ -394,7 +440,7 @@ private struct PartyCard: View {
                 .shadow(color: PartyColors.cardOutline, radius: 0, x: 1, y: 1)
                 .position(x: 30, y: h - 8)
 
-                Text(maxHP.map { "\($0)/ \($0)" } ?? "—/ —")
+                Text(info.hpText)
                     .font(.poke(10.5).monospacedDigit())
                     .foregroundStyle(.white)
                     .shadow(color: PartyColors.cardOutline, radius: 0, x: 1, y: 1)
@@ -410,18 +456,20 @@ private struct PartyCard: View {
                     }
                     .buttonStyle(.plain)
                     .position(x: w - 6, y: 4)
-                    .help("Send \(mon.displayName) back to the PC")
+                    .help("Send \(info.name) back to the PC")
                 }
             }
         }
+        .saturation(dimmed ? 0 : 1)
+        .opacity(dimmed ? 0.6 : 1)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(mon.displayName), level \(mon.level)\(mon.isActive ? ", your partner" : "")")
+        .accessibilityLabel("\(info.name), level \(info.level)\(info.isPartner ? ", your partner" : "")\(tag.map { ", \($0.text)" } ?? "")")
     }
 }
 
 /// The green card with the games' dark outline and light inner rim; the picked
 /// one is brighter with a red cursor frame.
-private struct PartyCardShape: View {
+struct PartyCardShape: View {
     let selected: Bool
 
     var body: some View {
@@ -490,7 +538,7 @@ private struct PartyEmptyCard: View {
 }
 
 /// The games' white message box with the amber frame.
-private struct PartyMessageBox: View {
+struct PartyMessageBox: View {
     let text: String
 
     var body: some View {
@@ -509,7 +557,7 @@ private struct PartyMessageBox: View {
 }
 
 /// Teal backdrop with the party screen's diagonal stripes.
-private struct PartyBackdrop: View {
+struct PartyBackdrop: View {
     var body: some View {
         Canvas { context, size in
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(PartyColors.backdrop))

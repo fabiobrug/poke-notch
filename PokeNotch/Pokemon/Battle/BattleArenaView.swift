@@ -105,10 +105,10 @@ struct BattleArenaView: View {
                 }
 
                 if session.phase == .fighting, showParty || session.choosingReplacement {
-                    BattlePartyMenu(session: session, onPick: { index in
+                    BattlePartyMenu(session: session) { index in
                         session.requestSwitch(to: index)
                         showParty = false
-                    }, onClose: { showParty = false })
+                    }
                     .transition(.opacity)
                 }
 
@@ -118,17 +118,17 @@ struct BattleArenaView: View {
                 }
             }
             .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // The same white window frame as every screen; gold for the League.
+            .pokeStage()
             .overlay {
                 if session.isLeague {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8)
                         .strokeBorder(LinearGradient(colors: [Color(hex: 0xFDE68A), Color(hex: 0xB45309)],
                                                      startPoint: .top, endPoint: .bottom),
-                                      lineWidth: session.isChampion ? 2 : 1.2)
+                                      lineWidth: 2)
                         .allowsHitTesting(false)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .animation(.easeOut(duration: 0.18), value: showParty || session.choosingReplacement)
             .animation(.easeOut(duration: 0.18), value: session.pendingSwitch)
         }
@@ -150,7 +150,6 @@ struct BattleArenaView: View {
 
     private func background(player: Combatant?, opponent: Combatant?) -> some View {
         ArenaBackground(left: typeColor(player), right: typeColor(opponent))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5))
     }
 
     @ViewBuilder
@@ -245,35 +244,56 @@ struct BattleArenaView: View {
 
     // MARK: Controls
 
+    /// The battle's text box with its commands on the right, like every Battle
+    /// screen: Pokémon / Skip / Run while fighting; Cancel (or the pick countdown)
+    /// while the party is open; Next / Close through the results.
     private var controlBar: some View {
-        HStack(spacing: 10) {
+        let partyOpen = session.phase == .fighting && (showParty || session.choosingReplacement)
+        return PokeCommandRow(height: 44) {
             if case .finished = session.phase {
                 let pages = session.outcome.pages.isEmpty ? [session.message] : session.outcome.pages
                 let current = min(page, pages.count - 1)
-                PokeDialogBox(text: pages[current], hasMore: true) {
-                    if current < pages.count - 1 { page = current + 1 } else { game.closeBattle() }
-                }
+                PokeDialogBox(text: pages[current], hasMore: current < pages.count - 1) { advance(pages.count) }
+            } else if partyOpen {
+                PokeDialogBox(text: session.choosingReplacement
+                              ? "Which Pokémon will you send out? (Or the next in your order goes.)"
+                              : session.switchBlockedReason ?? "Choose a Pokémon. It switches in on your next turn.")
             } else {
                 PokeDialogBox(text: session.message)
             }
-
-            if session.phase == .fighting {
-                HStack(spacing: 6) {
-                    Button("Pokémon") { showParty.toggle() }
-                        .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
-                        .disabled(!session.hasSwitchTarget && session.pendingSwitch == nil)
-                        .help(session.switchBlockedReason
-                              ?? (session.hasSwitchTarget ? "Switch Pokémon (uses your turn)" : "No other Pokémon can battle"))
-                    Button("Skip") { session.skip() }
+        } commands: {
+            if case .finished = session.phase {
+                let count = session.outcome.pages.isEmpty ? 1 : session.outcome.pages.count
+                Button(min(page, count - 1) < count - 1 ? "Next" : "Close") { advance(count) }
+                    .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
+            } else if partyOpen {
+                if session.choosingReplacement, let deadline = session.replacementDeadline {
+                    ReplacementCountdown(deadline: deadline, window: BattleSession.replacementWindow)
+                        .padding(.horizontal, 4)
+                } else {
+                    Button("Cancel") { showParty = false }
                         .buttonStyle(.gameSecondary(compact: true))
-                        .help("Fast-forward to the end of the battle")
-                    Button("Run") { session.forfeit() }
-                        .buttonStyle(.game(PokeGameColors.run, compact: true))
+                        .help("Back to the battle")
                 }
-                .frame(width: 214, alignment: .trailing)
+            } else if session.phase == .fighting {
+                Button("Pokémon") { showParty.toggle() }
+                    .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
+                    .disabled(!session.hasSwitchTarget && session.pendingSwitch == nil)
+                    .help(session.switchBlockedReason
+                          ?? (session.hasSwitchTarget ? "Switch Pokémon (uses your turn)" : "No other Pokémon can battle"))
+                Button("Skip") { session.skip() }
+                    .buttonStyle(.gameSecondary(compact: true))
+                    .help("Fast-forward to the end of the battle")
+                Button("Run") { session.forfeit() }
+                    .buttonStyle(.game(PokeGameColors.run, compact: true))
+                    .help("Give up this battle")
             }
         }
-        .frame(height: 50)
+    }
+
+    /// Next result page, or close the battle after the last one.
+    private func advance(_ count: Int) {
+        if page < count - 1 { page += 1 } else { game.closeBattle() }
     }
 }
 
