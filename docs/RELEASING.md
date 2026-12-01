@@ -14,7 +14,7 @@ The names never carry the version, so this link always downloads the newest rele
 https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg
 ```
 
-> The link only works for people who can see the repository. While `kizzcross/poke-notch` is private, only you and collaborators can download releases.
+> The repository is public, so anyone with the link can download a release (no GitHub account needed).
 
 ## Cut a release
 
