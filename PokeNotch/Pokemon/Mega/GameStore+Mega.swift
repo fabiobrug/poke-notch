@@ -217,8 +217,13 @@ extension GameStore {
     func megaRaidBoost(now: Date = Date()) -> Double { activeMega(now: now) == nil ? 1 : MegaRules.raidDamageBoost }
 
     /// The sprite shown in the collapsed notch (the Mega form during a surge).
+    /// The sprite the closed notch shows: your partner (in its Mega form while it
+    /// lasts), or a party member visiting for a while (see NotchVisitor).
     func collapsedPartnerSpritePath(now: Date = Date()) -> String? {
         guard let partner = activePokemon() else { return nil }
+        if let visitor = notchVisitor(now: now), visitor.uuid != partner.uuid {
+            return visitor.spriteLocalPath
+        }
         if let form = activeMegaForm(now: now) {
             return (partner.isShiny ? form.shinySpritePath : nil) ?? form.spritePath ?? partner.spriteLocalPath
         }

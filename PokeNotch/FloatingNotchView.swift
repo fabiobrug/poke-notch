@@ -1125,14 +1125,14 @@ struct FloatingNotchView: View {
             ZStack(alignment: .leading) {
                 content()
                     .padding(.horizontal, Self.featureCompanionWidth)
-                FeatureCompanionView(spritePath: game.activePokemon()?.spriteLocalPath)
+                FeatureCompanionView(spritePath: game.collapsedPartnerSpritePath())
                     .frame(width: Self.featureCompanionWidth)
                     .padding(.leading, 6)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(alignment: .bottom, spacing: 8) {
-                FeatureCompanionView(spritePath: game.activePokemon()?.spriteLocalPath)
+                FeatureCompanionView(spritePath: game.collapsedPartnerSpritePath())
                 content()
             }
             .padding(.leading, 6)
