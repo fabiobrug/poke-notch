@@ -55,29 +55,6 @@ struct EncounterFlavorTests {
 }
 
 struct BreedingTests {
-    private func info(_ id: Int, _ groups: [String], base: Int? = nil, cycles: Int = 20, legendary: Bool = false) -> SpeciesBreedInfo {
-        SpeciesBreedInfo(speciesID: id, eggGroups: groups, isLegendary: legendary, baseSpeciesID: base ?? id, eggCycles: cycles)
-    }
-
-    @Test func pairingsFollowTheGames() {
-        let charizard = info(6, ["monster", "dragon"], base: 4)
-        let charmander = info(4, ["monster", "dragon"])
-        let gyarados = info(130, ["water2", "dragon"], base: 129, cycles: 5)
-        let pikachu = info(25, ["ground", "fairy"], base: 172, cycles: 10)
-        let ditto = info(132, ["ditto"])
-        let mewtwo = info(150, ["no-eggs"], legendary: true)
-
-        let same = BreedingRules.pairing(charizard, charmander)
-        #expect(same.compatible && same.eggSpeciesID == 4 && same.charactersPerEgg == BreedingRules.sameSpeciesCharacters)
-        let group = BreedingRules.pairing(gyarados, charizard)
-        #expect(group.compatible && group.eggSpeciesID == 129)
-        let withDitto = BreedingRules.pairing(ditto, pikachu)
-        #expect(withDitto.compatible && withDitto.eggSpeciesID == 172 && withDitto.eggCycles == 10)
-        #expect(!BreedingRules.pairing(pikachu, charizard).compatible)
-        #expect(!BreedingRules.pairing(mewtwo, ditto).compatible)
-        #expect(!BreedingRules.pairing(ditto, ditto).compatible)
-    }
-
     @Test func keystrokesHatchEggs() {
         #expect(BreedingRules.stepsToHatch(eggCycles: 20) == 2_560)
         var eggs = [Egg(speciesID: 4, stepsNeeded: 100), Egg(speciesID: 7, stepsNeeded: 1_000)]
@@ -226,43 +203,21 @@ struct NewSystemsStoreTests {
         #expect(store.hasMegaRing)
     }
 
-    @Test func dayCareFindsEggsAndTypingHatchesThem() throws {
-        let (store, ctx) = try makeStore()
-        let a = addMon(ctx, speciesID: 4)
-        let b = addMon(ctx, speciesID: 5)
-        store.extras.update {
-            $0.nursery.dayCare = [a.uuid, b.uuid]
-            $0.nursery.pairing = DayCarePairing(pair: [a.uuid, b.uuid], compatible: true, eggSpeciesID: 4,
-                                                charactersPerEgg: 1_000, message: "", eggCycles: 1)
-        }
-        store.nurseryTick(characters: 999)
+    @Test func typingHatchesEggsAndThePartyCarriesThree() throws {
+        let (store, _) = try makeStore()
+        store.nurseryTick(characters: 500)   // no eggs yet: nothing to walk
         #expect(store.nursery.eggs.isEmpty)
-        store.nurseryTick(characters: 1)
+        #expect(store.giveEgg(species: 4, origin: "trainer"))
         #expect(store.nursery.eggs.count == 1)
-        #expect(store.nursery.eggs[0].stepsNeeded == BreedingRules.stepsToHatch(eggCycles: 1))
-        store.nurseryTick(characters: BreedingRules.stepsToHatch(eggCycles: 1))
+        #expect(store.nursery.eggs[0].origin == "trainer")
+        let steps = store.nursery.eggs[0].stepsNeeded
+        store.nurseryTick(characters: steps - 1)
+        #expect(!store.hatchReady)
+        store.nurseryTick(characters: 1)
         #expect(store.hatchReady)
-        #expect(store.pendingHatch?.speciesID == 4)
-    }
-
-    @Test func partnerCantGoToTheDayCare() throws {
-        let (store, ctx) = try makeStore()
-        let partner = addMon(ctx)
-        store.setActive(partner)
-        #expect(store.dayCareBlockReason(partner) != nil)
-    }
-
-    @Test func choosingADayCareResidentTakesItBack() throws {
-        let (store, ctx) = try makeStore()
-        let partner = addMon(ctx, speciesID: 1)
-        store.setActive(partner)
-        let a = addMon(ctx, speciesID: 4)
-        let b = addMon(ctx, speciesID: 7)
-        store.extras.update { $0.nursery.dayCare = [a.uuid, b.uuid] }
-        store.setActive(a)
-        #expect(!store.isInDayCare(a))
-        #expect(store.setInTeam(b, true))
-        #expect(!store.isInDayCare(b))
+        #expect(store.giveEgg(species: 7, origin: "trainer"))
+        #expect(store.giveEgg(species: 1, origin: "trainer"))
+        #expect(!store.giveEgg(species: 25, origin: "trainer"))   // max 3
     }
 
     @Test func gitHubActivityIsRewardedOnce() throws {

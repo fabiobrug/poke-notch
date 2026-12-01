@@ -2,21 +2,20 @@
 //  NurseryViews.swift
 //  PokeNotch
 //
-//  The Day Care + eggs strip on the Party tab, and the hatching screen.
+//  The eggs strip on the Party tab, and the hatching screen.
 //
 
 import SwiftUI
 
-/// Party tab: the Day Care pair and the eggs your team is carrying.
+/// Party tab: the eggs your team is carrying.
 struct NurserySection: View {
     @EnvironmentObject var game: GameStore
 
     var body: some View {
-        let members = game.dayCareMembers()
         let eggs = game.nursery.eggs
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                SectionLabel(text: "Day Care & Eggs", icon: "house.fill", color: .secondary)
+                SectionLabel(text: "Eggs", color: .secondary)
                 Spacer()
                 if game.nursery.hatchedTotal > 0 {
                     Text("\(game.nursery.hatchedTotal) hatched")
@@ -24,7 +23,11 @@ struct NurserySection: View {
                 }
             }
             HStack(alignment: .top, spacing: 8) {
-                dayCare(members)
+                Text(eggs.isEmpty
+                     ? "Trainers you beat, 7-day streaks and the Battle Tower can give you Eggs. Every key you type helps them hatch."
+                     : "Every key you type helps your Eggs hatch.")
+                    .font(.poke(9)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 6) {
                     ForEach(0..<BreedingRules.maxEggs, id: \.self) { i in
@@ -39,51 +42,6 @@ struct NurserySection: View {
         }
         .padding(10)
         .gamePanel(tint: PokeColors.lavender, glow: UnitPoint(x: 0.85, y: 0.4), radius: 10, strength: 0.5)
-    }
-
-    @ViewBuilder
-    private func dayCare(_ members: [OwnedPokemon]) -> some View {
-        if members.isEmpty {
-            Text("Leave two Pokémon at the Day Care from your PC Box. As you type, they may find an Egg — and every keystroke helps eggs hatch.")
-                .font(.poke(9)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    ForEach(members, id: \.uuid) { mon in
-                        HStack(spacing: 3) {
-                            SpriteImage(path: mon.spriteLocalPath, size: 26, trimmed: true)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(mon.displayName).font(.poke(9)).lineLimit(1)
-                                Text("Lv \(mon.level)").font(.poke(8).monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                            Button { Task { await game.withdrawFromDayCare(mon) } } label: {
-                                Image(systemName: "xmark").font(.system(size: 7, weight: .black))
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .help("Take \(mon.displayName) back")
-                            .accessibilityLabel("Take \(mon.displayName) back from the Day Care")
-                        }
-                    }
-                }
-                if let pairing = game.currentPairing {
-                    Text(pairing.message).font(.poke(9)).foregroundStyle(.secondary).lineLimit(2)
-                    if pairing.compatible {
-                        if game.nursery.eggs.count >= BreedingRules.maxEggs {
-                            Text("Your team can't carry more Eggs.").font(.poke(8)).foregroundStyle(.tertiary)
-                        } else {
-                            GameBar(fraction: Double(game.nursery.eggProgress) / Double(max(1, pairing.charactersPerEgg)),
-                                    colors: [PokeColors.lavender.opacity(0.7), PokeColors.lilac], height: 3)
-                                .frame(maxWidth: 160)
-                                .help("\(max(0, pairing.charactersPerEgg - game.nursery.eggProgress).formatted()) more characters until they find an Egg")
-                        }
-                    }
-                } else if members.count == 1 {
-                    Text("Leave one more Pokémon to see if they get along.").font(.poke(9)).foregroundStyle(.secondary)
-                }
-            }
-        }
     }
 }
 

@@ -51,7 +51,7 @@ nonisolated struct BondState: Codable, Sendable, Equatable {
     }
 }
 
-// MARK: - Nursery (Day Care + eggs)
+// MARK: - Eggs
 
 nonisolated struct Egg: Codable, Sendable, Equatable, Identifiable {
     var id = UUID()
@@ -61,13 +61,13 @@ nonisolated struct Egg: Codable, Sendable, Equatable, Identifiable {
     var steps = 0
     var isShiny = false
     var receivedAt = Date()
-    /// "daycare", "mystery".
-    var origin = "daycare"
+    /// "mystery", "trainer" (old saves: "daycare").
+    var origin = "mystery"
 
     var progress: Double { Double(min(steps, stepsNeeded)) / Double(max(1, stepsNeeded)) }
     var isReady: Bool { steps >= stepsNeeded }
 
-    init(speciesID: Int, stepsNeeded: Int, isShiny: Bool = false, origin: String = "daycare", receivedAt: Date = Date()) {
+    init(speciesID: Int, stepsNeeded: Int, isShiny: Bool = false, origin: String = "mystery", receivedAt: Date = Date()) {
         self.speciesID = speciesID
         self.stepsNeeded = stepsNeeded
         self.isShiny = isShiny
@@ -83,30 +83,11 @@ nonisolated struct Egg: Codable, Sendable, Equatable, Identifiable {
         steps = c.value(.steps, or: 0)
         isShiny = c.value(.isShiny, or: false)
         receivedAt = c.value(.receivedAt, or: Date())
-        origin = c.value(.origin, or: "daycare")
+        origin = c.value(.origin, or: "mystery")
     }
 }
 
-/// Cached result of checking the Day Care pair (computed from PokéAPI egg groups).
-nonisolated struct DayCarePairing: Codable, Sendable, Equatable {
-    var pair: [UUID]
-    var compatible: Bool
-    /// Species the egg will hatch into (base of the evolution chain).
-    var eggSpeciesID: Int?
-    /// Characters typed per egg (lower = the two get along better).
-    var charactersPerEgg: Int
-    /// "The two seem to get along very well." etc. (game voice)
-    var message: String
-    var eggCycles: Int
-}
-
 nonisolated struct NurseryState: Codable, Sendable, Equatable {
-    var dayCare: [UUID] = []
-    var pairing: DayCarePairing?
-    /// Characters typed toward the next Day Care egg.
-    var eggProgress = 0
-    /// Lifetime characters at the last nursery tick (progress is measured by delta).
-    var charMark: Int?
     var eggs: [Egg] = []
     var hatchedTotal = 0
     /// Day (DayKey) the last streak Mystery Egg was delivered.
@@ -115,10 +96,6 @@ nonisolated struct NurseryState: Codable, Sendable, Equatable {
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        dayCare = c.value(.dayCare, or: [])
-        pairing = c.value(.pairing, or: nil)
-        eggProgress = c.value(.eggProgress, or: 0)
-        charMark = c.value(.charMark, or: nil)
         eggs = c.value(.eggs, or: [])
         hatchedTotal = c.value(.hatchedTotal, or: 0)
         mysteryEggDay = c.value(.mysteryEggDay, or: "")

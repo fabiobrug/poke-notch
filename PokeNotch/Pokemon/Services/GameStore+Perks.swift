@@ -30,14 +30,17 @@ extension GameStore {
         xp.keyboardPerkMultiplier = { [weak self] in
             guard let self else { return 1 }
             return 1 + self.grooveBonus() + GymCatalog.badgeBonus(.keyboard, badges: self.extras.state.badges)
+                + self.boostBonus(.xSpeed)
         }
         xp.commitPerkMultiplier = { [weak self] in
             guard let self else { return 1 }
             return 1 + GymCatalog.badgeBonus(.commit, badges: self.extras.state.badges)
+                + self.boostBonus(.xAttack)
         }
         xp.extraActiveDays = { [weak self] in self?.meetingStreakDays() ?? [] }
         setUpBattles()
         setUpMega()
+        setUpTrainers()
         checkDexRewards()
         checkHatch()
         perksTick()
@@ -53,11 +56,13 @@ extension GameStore {
         meetingTick(now: now)
         megaTick(now: now)
         streakEggCheck(now: now)
+        challengeTick(now: now)
     }
 
     /// Combined account-wide XP multiplier from perks (Pokédex + rested).
     func perkXPMultiplier(now: Date = Date()) -> Double {
         1 + dexBonus() + (isRested(now: now) ? BreakTracker.restedBonus : 0) + megaXPBonus(now: now)
+            + boostBonus(.luckyEgg, now: now)
     }
 
     // MARK: - Pokédex

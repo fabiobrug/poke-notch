@@ -937,6 +937,9 @@ struct FloatingNotchView: View {
                 .id(egg.id)
                 .padding(.top, Self.pokemonTopInset)
             }
+        case "expanded-challenge":
+            TrainerChallengeView(onClose: { appState.collapse() })
+                .padding(.top, Self.pokemonTopInset)
         case "expanded-encounter":
             CaptureFlowView(
                 encounter: game.currentEncounter,
@@ -1006,12 +1009,15 @@ struct FloatingNotchView: View {
             // Ticks once a second so the partner's mood (napping, running, asleep at
             // night, quiet in meetings) follows what you're doing.
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let showingWild = game.currentEncounter != nil
+                let waitingTrainer = game.challenge?.phase == .waiting ? game.challenge : nil
+                let showingWild = game.currentEncounter != nil || waitingTrainer != nil
                 CollapsedCompanionView(
-                    spritePath: game.currentEncounter?.spriteLocalPath ?? game.collapsedPartnerSpritePath(),
+                    spritePath: waitingTrainer?.spritePath ?? game.currentEncounter?.spriteLocalPath
+                        ?? game.collapsedPartnerSpritePath(),
                     spriteSize: Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)),
                     bounceTick: game.keyTick,
-                    pendingGlow: showingWild ? PokeColors.encounterGlow
+                    pendingGlow: waitingTrainer != nil ? PokeUI.red
+                        : showingWild ? PokeColors.encounterGlow
                         : (game.pendingEvolution != nil ? PokeColors.evolutionGlow
                         : (game.hatchReady ? PokeColors.lavender
                         : (game.megaReady ? PokeColors.megaGlow
@@ -1147,8 +1153,11 @@ struct FloatingNotchView: View {
             // Evolution and encounters only take over the notch once the user opens
             // it — they never force it open (you might be busy). A collapsed badge
             // signals they're waiting.
+            // A trainer battle in progress keeps the notch until it ends.
+            if game.challenge?.phase == .fighting { return "expanded-challenge" }
             if game.pendingEvolution != nil { return "expanded-evolution" }
             if game.pendingHatch != nil { return "expanded-hatch" }
+            if game.challenge != nil { return "expanded-challenge" }
             if game.currentEncounter != nil { return "expanded-encounter" }
             if countdown.isDetailPresented, countdown.trackedEvent != nil {
                 return "expanded-event-detail"
@@ -1264,8 +1273,8 @@ struct FloatingNotchView: View {
                             CalendarNotchMetrics.expandedSize.height)
                 return CGSize(width: w + extra, height: h)
             }
-            if key == "expanded-bare" {
-                // Pokémon home (companion/Box tabs) — full card, content below the notch.
+            if key == "expanded-bare" || key == "expanded-challenge" {
+                // Pokémon home (companion/Box tabs) and trainer battles — full card, content below the notch.
                 let w = max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width)
                 let h = max(CGFloat(settings.expandedHeight), CalendarNotchMetrics.expandedSize.height, Self.pokemonExpandedHeight)
                 return CGSize(width: w + extra, height: h)

@@ -3,23 +3,12 @@
 //  PokeNotch
 //
 //  PokéAPI lookups for the newer features: type lists (encounter flavour),
-//  species details (Day Care egg groups, egg cycles, Pokédex entries), evolution
+//  species details (Pokédex entries), evolution
 //  chain roots (what hatches from an egg) and Mega forms + Mega Stones.
 //  Everything goes through PokeAPIClient's on-disk cache.
 //
 
 import Foundation
-
-/// Breeding facts for one species.
-nonisolated struct SpeciesBreedInfo: Sendable, Equatable {
-    let speciesID: Int
-    let eggGroups: [String]
-    let isLegendary: Bool
-    /// Species at the root of the evolution chain (what an egg hatches into).
-    let baseSpeciesID: Int
-    /// Egg cycles of the BASE species (PokéAPI `hatch_counter`).
-    let eggCycles: Int
-}
 
 /// A Pokédex entry (shown for seen/caught species).
 nonisolated struct DexEntry: Sendable, Equatable {
@@ -47,18 +36,6 @@ extension PokemonRepository {
     func chainRoot(speciesID: Int) async -> Int {
         guard let graph = try? await evolutionGraph(forSpecies: String(speciesID)) else { return speciesID }
         return graph.nodes.first(where: { $0.stage == 0 })?.speciesID ?? speciesID
-    }
-
-    func breedInfo(speciesID: Int) async -> SpeciesBreedInfo? {
-        guard let details = await speciesDetails(speciesID) else { return nil }
-        let root = await chainRoot(speciesID: speciesID)
-        let rootDetails = root == speciesID ? details : await speciesDetails(root)
-        return SpeciesBreedInfo(
-            speciesID: speciesID,
-            eggGroups: details.eggGroupNames,
-            isLegendary: details.isLegendary || details.isMythical,
-            baseSpeciesID: root,
-            eggCycles: rootDetails?.hatchCounter ?? details.hatchCounter ?? 20)
     }
 
     /// The species' Pokédex entry (genus, flavour text, size). Nil offline.

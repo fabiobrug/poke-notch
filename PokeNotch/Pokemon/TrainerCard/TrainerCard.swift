@@ -19,6 +19,8 @@ nonisolated struct TrainerCardData: Sendable, Equatable {
     }
 
     var trainerName: String
+    /// Your trainer sprite on disk (nil until downloaded).
+    var trainerSpritePath: String? = nil
     var idNumber: String
     var startedAt: Date
     var weekStart: Date
@@ -82,6 +84,7 @@ extension GameStore {
         let party = ([partner].compactMap { $0 } + teamMembers().filter { !$0.isActive }).prefix(6)
         return TrainerCardData(
             trainerName: settings.githubUsername.isEmpty ? "Trainer" : settings.githubUsername,
+            trainerSpritePath: TrainerArt.cachedPath(trainerSpriteID),
             idNumber: TrainerCardData.idNumber(from: progress.createdAt),
             startedAt: progress.createdAt, weekStart: start, weekEnd: end,
             partner: partner.map(member), partnerTypes: partner?.types ?? [],
@@ -240,7 +243,16 @@ struct TrainerCardView: View {
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.card.opacity(0.35))
                 Ellipse().fill(Color.black.opacity(0.18)).frame(width: 110, height: 18).padding(.bottom, 14)
-                CardSprite(path: data.partner?.spritePath, size: 128).padding(.bottom, 10)
+                if let trainer = data.trainerSpritePath {
+                    // You and your partner, side by side.
+                    HStack(alignment: .bottom, spacing: -14) {
+                        CardSprite(path: trainer, size: 120)
+                        CardSprite(path: data.partner?.spritePath, size: 86).scaleEffect(x: -1, y: 1)
+                    }
+                    .padding(.bottom, 10)
+                } else {
+                    CardSprite(path: data.partner?.spritePath, size: 128).padding(.bottom, 10)
+                }
                 if data.partner?.shiny == true {
                     Image(systemName: "sparkles").font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Color(hex: 0xFFE27A)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)

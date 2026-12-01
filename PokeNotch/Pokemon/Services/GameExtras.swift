@@ -66,6 +66,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var encounterNotes: [String: String] = [:]
     /// The Pokétch widget dock (see PoketchState.swift).
     var poketch = PoketchState()
+    /// Your trainer look, running items and random trainer battle counters.
+    var trainer = TrainerState()
 
     init() {}
 
@@ -107,6 +109,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         mega = c.value(.mega, or: MegaState())
         encounterNotes = c.value(.encounterNotes, or: [:])
         poketch = c.value(.poketch, or: PoketchState())
+        trainer = c.value(.trainer, or: TrainerState())
     }
 
     /// Adds to today's activity log.

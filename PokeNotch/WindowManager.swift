@@ -1024,8 +1024,17 @@ final class WindowManager: NSObject {
                     height: EventDetailMetrics.eventOnlySize.height
                 )
             }
-            // Same priority as FloatingNotchView.branchKey: evolution/encounter cards
-            // take over before music.
+            // Same priority as FloatingNotchView.branchKey: a trainer battle in
+            // progress, then evolution/hatch, a waiting trainer, encounters — all before music.
+            let challenge = gameStore.challenge
+            if challenge?.phase == .fighting
+                || (challenge != nil && gameStore.pendingEvolution == nil && gameStore.pendingHatch == nil) {
+                return CGSize(
+                    width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
+                    height: max(CGFloat(settings.expandedHeight), CalendarNotchMetrics.expandedSize.height,
+                                FloatingNotchView.pokemonExpandedHeight)
+                )
+            }
             if gameStore.pendingEvolution != nil || gameStore.currentEncounter != nil || gameStore.pendingHatch != nil {
                 return CGSize(
                     width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,

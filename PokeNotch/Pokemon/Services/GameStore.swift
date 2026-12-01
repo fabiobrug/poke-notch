@@ -42,7 +42,7 @@ final class GameStore: ObservableObject {
     /// Fighting combo detection + Poison passive trickle state.
     private var comboTracker = TypingComboTracker()
     private var trickleTimer: Timer?
-    private var lastKeystrokeAt: Date?
+    private(set) var lastKeystrokeAt: Date?
     private var trickleDay: Date?
     private var trickleAwardedToday = 0
     static let trickleDailyCap = 30
@@ -83,6 +83,9 @@ final class GameStore: ObservableObject {
     @Published var news: GameNews?
     /// An egg that's ready to hatch (takes over the notch when it's opened).
     @Published var pendingHatch: Egg?
+    /// A trainer who spotted you and wants to battle (takes over the notch when opened).
+    @Published var challenge: TrainerChallenge?
+    var trainerCancellables = Set<AnyCancellable>()
     /// Calendar events for today (set by the app; empty in tests).
     var meetingProvider: () -> [MeetingWindow] = { [] }
 
@@ -537,7 +540,6 @@ final class GameStore: ObservableObject {
     // MARK: - Companion selection
 
     func setActive(_ mon: OwnedPokemon) {
-        releaseFromDayCareIfNeeded(mon)
         activate(mon)
         refresh()
     }
@@ -661,7 +663,6 @@ final class GameStore: ObservableObject {
             guard !mon.inTeam, teamCount < unlockedTeamSlots() else { return false }
             // Enforce the single-legendary rule.
             if isLegendary(mon), teamHasLegendary { return false }
-            releaseFromDayCareIfNeeded(mon)
             mon.inTeam = true
         } else {
             guard !mon.isActive, mon.expeditionID == nil else { return false }

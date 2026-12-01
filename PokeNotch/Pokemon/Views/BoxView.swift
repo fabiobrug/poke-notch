@@ -275,9 +275,6 @@ private struct BoxPreviewPanel: View {
                     Spacer()
                 }
                 .padding(.leading, 6).frame(height: 18)
-            } else if game.isInDayCare(mon) {
-                Button("Take back from Day Care") { Task { await game.withdrawFromDayCare(mon) } }
-                    .buttonStyle(PokeMenuItemStyle())
             } else {
                 Button("Make Partner") { game.setActive(mon) }
                     .buttonStyle(PokeMenuItemStyle())
@@ -300,12 +297,7 @@ private struct BoxPreviewPanel: View {
                     .buttonStyle(PokeMenuItemStyle(color: PokeUI.gold))
                     .help("Start over at Lv. 1 for a prestige star (+1% XP each)")
             }
-            if !game.isInDayCare(mon), game.dayCareBlockReason(mon) == nil {
-                Button("Leave at Day Care") { Task { await game.depositInDayCare(mon) } }
-                    .buttonStyle(PokeMenuItemStyle())
-                    .help("Two compatible Pokémon at the Day Care may find an Egg while you type")
-            }
-            if game.canTransfer(mon), !game.isInDayCare(mon) {
+            if game.canTransfer(mon) {
                 Button { game.transfer(mon) } label: {
                     HStack(spacing: 4) {
                         Text("Transfer")

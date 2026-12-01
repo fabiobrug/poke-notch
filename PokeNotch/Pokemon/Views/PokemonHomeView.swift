@@ -11,7 +11,7 @@ import SwiftUI
 struct PokemonHomeView: View {
     @EnvironmentObject var game: GameStore
 
-    enum Tab: Hashable { case companion, team, battle, box, dex }
+    enum Tab: Hashable { case companion, team, battle, box, dex, trainer }
     @State private var tab: Tab
 
     init(initialTab: Tab = .companion) {
@@ -69,6 +69,8 @@ struct PokemonHomeView: View {
                     BoxView()
                 case .dex:
                     PokedexView()
+                case .trainer:
+                    TrainerTabView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -136,6 +138,7 @@ private struct PokeMenuBar: View {
         .init(id: .battle, title: "Battle", short: "Battle"),
         .init(id: .box, title: "PC Box", short: "Box"),
         .init(id: .dex, title: "Pokédex", short: "Dex"),
+        .init(id: .trainer, title: "Trainer", short: "Card"),
     ]
 
     var body: some View {
