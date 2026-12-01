@@ -25,11 +25,13 @@ struct TeamScreen: View {
     }
 
     private var team: some View {
-        let team = game.leagueTeam(region)
-        let specialty = game.leagueSpecialty(region)
+        // One fetch of your Pokémon per render; everything below reads from it.
+        let roster = game.leagueRoster(region)
+        let team = roster.team
+        let specialty = roster.specialty
         let aceMode = pickingAce && specialty != nil
-        let candidates = aceMode ? game.leagueAceCandidates(region) : game.leagueCandidates(region)
-        let offTypeAce = game.leagueAceIsOffType(region)
+        let candidates = aceMode ? roster.aceCandidates : roster.candidates
+        let offTypeAce = roster.aceIsOffType
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 SectionLabel(text: "Defense team")
@@ -63,8 +65,8 @@ struct TeamScreen: View {
             }
             HStack(spacing: 4) {
                 if let type = specialty {
-                    benchTab("ADD \(type.uppercased()) (\(game.leagueCandidates(region).count))", selected: !aceMode) { pickingAce = false }
-                    benchTab("ACE OF ANY TYPE (\(game.leagueAceCandidates(region).count))", selected: aceMode) { pickingAce = true }
+                    benchTab("ADD \(type.uppercased()) (\(roster.candidates.count))", selected: !aceMode) { pickingAce = false }
+                    benchTab("ACE OF ANY TYPE (\(roster.aceCandidates.count))", selected: aceMode) { pickingAce = true }
                     Spacer(minLength: 2)
                     Text(aceMode ? (offTypeAce ? "Picking another one replaces your current ace" : "Only one Pokémon: your ace")
                                  : (offTypeAce ? "Making a \(type.capitalized) Pokémon your ace sends the other back" : ""))
@@ -76,10 +78,10 @@ struct TeamScreen: View {
             }
             .frame(height: 14)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 3) {
+                // Lazy: sprites load as you scroll (the ace list can hold hundreds).
+                LazyHStack(spacing: 3) {
                     ForEach(candidates, id: \.uuid) { mon in
-                        let block = aceMode ? game.leagueAceBlockReason(mon, region: region)
-                                            : game.leagueTeamBlockReason(mon, region: region)
+                        let block = aceMode ? roster.aceBlockReason(mon) : roster.addBlockReason(mon)
                         Button {
                             if aceMode { game.setLeagueAce(mon, region: region) } else { game.addToLeagueTeam(mon, region: region) }
                         } label: {

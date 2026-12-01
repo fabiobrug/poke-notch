@@ -41,6 +41,9 @@ struct GymForm: View {
     @State private var loaded = false
     /// You picked the scenery yourself (else it follows the type you pick).
     @State private var lookTouched = false
+    /// Your Pokémon and current ace, read once (not on every keystroke).
+    @State private var owned: [OwnedPokemon] = []
+    @State private var currentAce: OwnedPokemon?
 
     /// `aboutYou` opens on the second page (your title and lines).
     init(mode: Mode, aboutYou: Bool = false, onCancel: @escaping () -> Void, onDone: (() -> Void)? = nil) {
@@ -205,18 +208,17 @@ struct GymForm: View {
 
     private var previewAce: OwnedPokemon? {
         switch mode {
-        case .edit: game.leagueAce(region)
+        case .edit: currentAce
         case .found, .move:
             // Your current ace (it may be any type), else your strongest of that type.
-            game.leagueCareer.flatMap { game.leagueAce($0) }
-                ?? game.allOwned().filter { $0.types.contains(type) }.max { $0.level < $1.level }
+            currentAce ?? owned.filter { $0.types.contains(type) }.max { $0.level < $1.level }
         }
     }
 
     private var hint: String {
-        let owned = game.allOwned().filter { $0.types.contains(type) }.count
+        let count = owned.filter { $0.types.contains(type) }.count
         let replaced = LeagueHierarchy.replacedLeader(region: region, type: type)?.name ?? ""
-        return "\(owned) owned · takes \(replaced)'s gym"
+        return "\(count) owned · takes \(replaced)'s gym"
     }
 
     private var roomCount: Int {
@@ -286,6 +288,8 @@ struct GymForm: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
+        owned = game.allOwned()
+        currentAce = isEdit ? game.leagueAce(region) : game.leagueCareer.flatMap { game.leagueAce($0) }
         // Editing, or moving: start from your gym as it is.
         let current: PlayerGym? = switch mode {
         case .edit(let r): game.regionLeague(r).gym
@@ -300,7 +304,7 @@ struct GymForm: View {
             return
         }
         // A first gym: suggest the type you own the most of.
-        let counts = Dictionary(grouping: game.allOwned().flatMap(\.types), by: { $0 }).mapValues(\.count)
+        let counts = Dictionary(grouping: owned.flatMap(\.types), by: { $0 }).mapValues(\.count)
         if let best = counts.max(by: { $0.value < $1.value })?.key, let i = types.firstIndex(of: best) { typeIndex = i }
         draft.look = GymLook.suggested(for: types[typeIndex]).rawValue
     }
