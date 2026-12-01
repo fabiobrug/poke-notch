@@ -38,7 +38,7 @@ nonisolated enum MoveCatalog {
                    ("slam", 80, true), ("hyper-fang", 80, true), ("strength", 80, true), ("mega-punch", 80, true),
                    ("extreme-speed", 80, true), ("body-slam", 85, true), ("hyper-voice", 90, false),
                    ("take-down", 90, true), ("double-edge", 120, true), ("mega-kick", 120, true),
-                   ("boomburst", 140, false), ("last-resort", 140, true), ("hyper-beam", 150, false),
+                   ("boomburst", 140, false), ("hyper-beam", 150, false),
                    ("giga-impact", 150, true)],
         "fire": [("ember", 40, false), ("fire-spin", 35, false), ("flame-charge", 50, true), ("flame-wheel", 60, true),
                  ("incinerate", 60, false), ("fire-fang", 65, true), ("fire-punch", 75, true), ("mystical-fire", 75, false),
@@ -76,7 +76,7 @@ nonisolated enum MoveCatalog {
         "poison": [("smog", 30, false), ("acid", 40, false), ("poison-fang", 50, true), ("poison-tail", 50, true),
                    ("clear-smog", 50, false), ("sludge", 65, false), ("venoshock", 65, false), ("cross-poison", 70, true),
                    ("poison-jab", 80, true), ("sludge-bomb", 90, false), ("sludge-wave", 95, false),
-                   ("gunk-shot", 120, true), ("belch", 120, false)],
+                   ("gunk-shot", 120, true)],
         "ground": [("mud-slap", 20, false), ("sand-tomb", 35, true), ("bonemerang", 50, true), ("mud-shot", 55, false),
                    ("bulldoze", 60, true), ("bone-club", 65, true), ("mud-bomb", 65, false), ("scorching-sands", 70, false),
                    ("stomping-tantrum", 75, true), ("dig", 80, true), ("drill-run", 80, true), ("earth-power", 90, false),
@@ -88,8 +88,8 @@ nonisolated enum MoveCatalog {
                    ("dragon-ascent", 120, true), ("sky-attack", 140, true)],
         "psychic": [("confusion", 50, false), ("psybeam", 65, false), ("psycho-cut", 70, true), ("psyshock", 80, false),
                     ("zen-headbutt", 80, true), ("expanding-force", 80, false), ("psychic-fangs", 85, true),
-                    ("psychic", 90, false), ("extrasensory", 90, false), ("dream-eater", 100, false),
-                    ("psystrike", 100, false), ("future-sight", 120, false)],
+                    ("psychic", 90, false), ("extrasensory", 90, false),
+                    ("psystrike", 100, false)],
         "bug": [("pin-missile", 25, true), ("twineedle", 25, true), ("fury-cutter", 40, true), ("pounce", 50, true),
                 ("struggle-bug", 50, false), ("bug-bite", 60, true), ("silver-wind", 60, false), ("u-turn", 70, true),
                 ("signal-beam", 75, false), ("x-scissor", 80, true), ("leech-life", 80, true), ("lunge", 80, true),
@@ -102,8 +102,7 @@ nonisolated enum MoveCatalog {
         "ghost": [("lick", 30, true), ("astonish", 30, true), ("shadow-sneak", 40, true), ("shadow-punch", 60, true),
                   ("ominous-wind", 60, false), ("infernal-parade", 60, false), ("hex", 65, false), ("shadow-claw", 70, true),
                   ("bitter-malice", 75, false), ("shadow-ball", 80, false), ("spirit-shackle", 80, true),
-                  ("shadow-bone", 85, true), ("phantom-force", 90, true), ("poltergeist", 110, true),
-                  ("shadow-force", 120, true)],
+                  ("shadow-bone", 85, true), ("phantom-force", 90, true), ("shadow-force", 120, true)],
         "dragon": [("twister", 40, false), ("dual-chop", 40, true), ("scale-shot", 25, true), ("dragon-darts", 50, true),
                    ("dragon-breath", 60, false), ("dragon-tail", 60, true), ("breaking-swipe", 60, true),
                    ("dragon-claw", 80, true), ("dragon-pulse", 85, false), ("dragon-rush", 100, true),
@@ -119,11 +118,10 @@ nonisolated enum MoveCatalog {
         "steel": [("bullet-punch", 40, true), ("metal-claw", 50, true), ("magnet-bomb", 60, true), ("mirror-shot", 65, false),
                   ("steel-wing", 70, true), ("smart-strike", 70, true), ("iron-head", 80, true), ("flash-cannon", 80, false),
                   ("anchor-shot", 80, true), ("meteor-mash", 90, true), ("iron-tail", 100, true),
-                  ("sunsteel-strike", 100, true), ("steel-beam", 140, false), ("doom-desire", 140, false)],
+                  ("sunsteel-strike", 100, true), ("steel-beam", 140, false)],
         "fairy": [("fairy-wind", 40, false), ("disarming-voice", 40, false), ("draining-kiss", 50, false),
                   ("spirit-break", 75, true), ("dazzling-gleam", 80, false), ("play-rough", 90, true),
-                  ("strange-steam", 90, false), ("moonblast", 95, false), ("misty-explosion", 100, false),
-                  ("fleur-cannon", 130, false)],
+                  ("strange-steam", 90, false), ("moonblast", 95, false), ("fleur-cannon", 130, false)],
     ]
 
     static let all: [String: BattleMove] = {
@@ -163,16 +161,20 @@ nonisolated enum MoveCatalog {
     }
 
     /// Type-matched moves tiered by level: weak moves early, stronger ones later.
+    /// Only "plain" moves (no recharge, recoil, self-drops…) so a Pokémon without
+    /// learnset data doesn't end up with nothing but Hyper Beam.
     static func fallback(types: [String], level: Int) -> [BattleMove] {
         let cap = level < 20 ? 60 : (level < 45 ? 90 : 150)
+        func plain(_ type: String) -> [(String, Int, Bool)] {
+            (raw[type] ?? []).filter { $0.1 <= cap && MoveRules.data(for: $0.0).isPlain }.sorted { $0.1 < $1.1 }
+        }
         var moves: [BattleMove] = []
         for type in (types.isEmpty ? ["normal"] : types) {
-            let pool = (raw[type.lowercased()] ?? []).filter { $0.1 <= cap }.sorted { $0.1 < $1.1 }
-            for entry in pool.suffix(2) {
+            for entry in plain(type.lowercased()).suffix(2) {
                 moves.append(BattleMove(id: entry.0, type: type.lowercased(), power: entry.1, physical: entry.2))
             }
         }
-        if moves.count < 4, let normal = raw["normal"]?.filter({ $0.1 <= cap }).max(by: { $0.1 < $1.1 }) {
+        if moves.count < 4, let normal = plain("normal").last, !moves.contains(where: { $0.id == normal.0 }) {
             moves.append(BattleMove(id: normal.0, type: "normal", power: normal.1, physical: normal.2))
         }
         return Array(moves.prefix(4))

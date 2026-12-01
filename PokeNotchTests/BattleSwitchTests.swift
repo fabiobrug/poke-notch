@@ -12,8 +12,10 @@ import Testing
 struct BattleSwitchTests {
     private func mon(_ id: String, _ types: [String] = ["normal"], level: Int = 30, speed: Int = 70) -> Combatant {
         let base = BaseStats(hp: 70, attack: 70, defense: 70, spAttack: 70, spDefense: 70, speed: speed)
+        // A plain move (always hits, no side effects) keeps these turn-order tests exact.
         return Combatant(id: id, name: id, types: types, level: level,
-                         stats: BattleStats.compute(base: base, level: level), spritePath: nil)
+                         stats: BattleStats.compute(base: base, level: level), spritePath: nil,
+                         moves: [MoveCatalog.move("strength")!])
     }
 
     private func attackTarget(_ events: [BattleEvent]) -> (side: BattleSide, target: Int)? {

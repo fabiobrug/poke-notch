@@ -2,11 +2,11 @@
 //  BattleArenaView.swift
 //  PokeNotch
 //
-//  The gym battle stage: opponent top-right, your Pokémon bottom-left (facing it),
-//  game-style HP cards, lunges, type-colored impact bursts, floating damage and a
-//  typing-charged Focus Blast. The "Pokémon" command opens your party to switch
-//  (and it opens by itself after a faint so you pick who's next). Takes over the
-//  Pokémon home card while it runs.
+//  The trainer battle stage, like the DS games: opponent top-right, your Pokémon
+//  bottom-left (facing it), HP boxes with status tags, the hit Pokémon blinking,
+//  type-colored impact bursts. The battle plays itself; the "Pokémon" command opens
+//  your party to switch (and it opens by itself after a faint so you pick who's
+//  next). Takes over the Pokémon home card while it runs.
 //
 
 import SwiftUI
@@ -32,9 +32,6 @@ struct BattleArenaView: View {
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 10)
-        .onChange(of: game.keyTick) { old, new in
-            session.addCharge(keystrokes: max(0, new &- old))
-        }
         // The pick after a faint ended (chosen or timed out): close the menu with it.
         .onChange(of: session.choosingReplacement) { _, choosing in
             if !choosing { showParty = false }
@@ -71,12 +68,8 @@ struct BattleArenaView: View {
                 fighter(opponent, side: .opponent, size: 72)
                     .position(x: w * 0.74, y: h * 0.36)
                 HitBurst(tick: session.burstTicks[.opponent] ?? 0,
-                         color: session.hitColor, special: session.burstSpecial)
+                         color: session.hitColor, special: session.burstCritical)
                     .position(x: w * 0.74, y: h * 0.36)
-                if let f = session.floatText, f.side == .opponent {
-                    FloatingLabel(id: f.id, text: f.text, color: f.color, fontSize: session.burstSpecial ? 18 : 14)
-                        .position(x: w * 0.74 + 30, y: h * 0.2)
-                }
                 hpCard(opponent, side: .opponent)
                     .frame(width: 170)
                     .position(x: 95, y: 30)
@@ -87,12 +80,8 @@ struct BattleArenaView: View {
                 fighter(player, side: .player, size: 86)
                     .position(x: w * 0.25, y: h * 0.7)
                 HitBurst(tick: session.burstTicks[.player] ?? 0,
-                         color: session.hitColor, special: false)
+                         color: session.hitColor, special: session.burstCritical)
                     .position(x: w * 0.25, y: h * 0.7)
-                if let f = session.floatText, f.side == .player {
-                    FloatingLabel(id: f.id, text: f.text, color: f.color)
-                        .position(x: w * 0.25 + 36, y: h * 0.5)
-                }
                 hpCard(player, side: .player)
                     .frame(width: 180)
                     .position(x: w - 100, y: h - 30)
@@ -157,17 +146,19 @@ struct BattleArenaView: View {
         let lunging = session.lunge == side
         let fainting = session.fainting == side
         let recalling = session.recalling == side
+        // Blinking after a hit, or out of sight (Fly, Dig…).
+        let hidden = session.blinkHidden == side || session.offField.contains(side)
         let dir: CGFloat = side == .player ? 1 : -1
         if let c {
             SpriteImage(path: c.spritePath, size: size, grounded: true)
                 .scaleEffect(x: side == .player ? -1 : 1, y: 1)
                 .pokemonIdle(amplitude: 1.5, period: side == .player ? 1.4 : 1.7)
-                .brightness(isHit ? 0.55 : (recalling ? 0.8 : 0))
+                .brightness(recalling ? 0.8 : 0)
                 // Called back: shrinks into the Poké Ball's red beam.
                 .scaleEffect(recalling ? 0.12 : 1, anchor: .bottom)
                 .offset(x: (lunging ? 26 * dir : 0) + (isHit ? -5 * dir : 0),
                         y: (lunging ? -14 * dir : 0) + (fainting ? 36 : 0))
-                .opacity(fainting || recalling ? 0 : 1)
+                .opacity(fainting || recalling || hidden ? 0 : 1)
                 .overlay { MegaBurst(tick: session.megaTicks[side] ?? 0, size: size).allowsHitTesting(false) }
                 .id(c.id)
                 .transition(.scale(scale: 0.2, anchor: .bottom).combined(with: .opacity))
@@ -180,6 +171,7 @@ struct BattleArenaView: View {
             HStack(spacing: 4) {
                 Text(c?.name ?? "—").font(.poke(11)).lineLimit(1)
                 ForEach(c?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
+                if let c, let status = session.displayStatus[c.id] { StatusTag(status: status) }
                 Spacer(minLength: 2)
                 Text("Lv\(c?.level ?? 1)").font(.poke(9)).foregroundStyle(.secondary)
             }
@@ -245,66 +237,39 @@ struct BattleArenaView: View {
             }
 
             if session.phase == .fighting {
-                VStack(alignment: .leading, spacing: 4) {
-                    FocusBlastMeter(charge: session.charge, armed: session.specialArmed, onFire: session.armSpecial)
-                    HStack(spacing: 6) {
-                        Button("Pokémon") { showParty.toggle() }
-                            .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
-                            .disabled(!session.hasSwitchTarget && session.pendingSwitch == nil)
-                            .help(session.hasSwitchTarget ? "Switch Pokémon (uses your turn)" : "No other Pokémon can battle")
-                        Button("Skip") { session.skip() }
-                            .buttonStyle(.gameSecondary(compact: true))
-                        Button("Run") { session.forfeit() }
-                            .buttonStyle(.game(PokeGameColors.run, compact: true))
-                    }
+                HStack(spacing: 6) {
+                    Button("Pokémon") { showParty.toggle() }
+                        .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
+                        .disabled(!session.hasSwitchTarget && session.pendingSwitch == nil)
+                        .help(session.switchBlockedReason
+                              ?? (session.hasSwitchTarget ? "Switch Pokémon (uses your turn)" : "No other Pokémon can battle"))
+                    Button("Skip") { session.skip() }
+                        .buttonStyle(.gameSecondary(compact: true))
+                        .help("Fast-forward to the end of the battle")
+                    Button("Run") { session.forfeit() }
+                        .buttonStyle(.game(PokeGameColors.run, compact: true))
                 }
-                .frame(width: 214)
+                .frame(width: 214, alignment: .trailing)
             }
         }
         .frame(height: 50)
     }
 }
 
-/// "Type to charge" meter that becomes a pulsing Focus Blast button when full.
-private struct FocusBlastMeter: View {
-    let charge: Double
-    let armed: Bool
-    let onFire: () -> Void
+/// Status condition tag on the HP box (BRN, PAR, PSN, FRZ), like the games.
+private struct StatusTag: View {
+    let status: MajorStatus
 
     var body: some View {
-        if armed {
-            Label("Focus Blast armed", systemImage: "scope")
-                .font(.poke(10))
-                .foregroundStyle(PokeColors.lilac)
-        } else if charge >= 1 {
-            Button(action: onFire) {
-                LoopingPhase(period: 1.2) { p in
-                    Label("FOCUS BLAST", systemImage: "bolt.heart.fill")
-                        .font(.poke(10))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(LinearGradient(colors: [PokeColors.orchid, PokeColors.primary],
-                                                                  startPoint: .leading, endPoint: .trailing)))
-                        .foregroundStyle(.white)
-                        .shadow(color: PokeColors.orchid.opacity(0.2 + 0.5 * p), radius: 2 + 5 * p)
-                        .scaleEffect(1 + 0.04 * p)
-                }
-            }
-            .buttonStyle(.plain)
-        } else {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Type to charge Focus Blast").font(.poke(8)).foregroundStyle(.secondary)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.black.opacity(0.4))
-                        Capsule()
-                            .fill(LinearGradient(colors: [PokeColors.orchid, PokeColors.primary], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * charge)
-                    }
-                }
-                .frame(height: 6)
-            }
-        }
+        Text(status.tag)
+            .font(.poke(7.5))
+            .foregroundStyle(.white)
+            .pokeTextShadow()
+            .padding(.horizontal, 4)
+            .frame(height: 13)
+            .background(RoundedRectangle(cornerRadius: 3).fill(TypePalette.color(status.colorType)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PokeUI.ink.opacity(0.75), lineWidth: 1))
+            .fixedSize()
     }
 }
 

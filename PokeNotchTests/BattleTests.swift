@@ -67,21 +67,21 @@ struct BattleEngineTests {
         #expect(events.filter { if case .faint(.opponent, _) = $0 { true } else { false } }.count == 3)
     }
 
-    @Test func specialDoublesDamage() {
+    @Test func criticalHitDoublesDamageAndGhostsAreImmune() {
         let a = mon("a", ["normal"], level: 40), d = mon("d", ["normal"], level: 40)
-        let tackle = MoveCatalog.move("body-slam")!
-        let normal = BattleEngine.damage(attacker: a, defender: d, move: tackle, critical: false, special: false, roll: 1)
-        let special = BattleEngine.damage(attacker: a, defender: d, move: tackle, critical: false, special: true, roll: 1)
-        #expect(abs(special - normal * 2) <= 1)
+        let bodySlam = MoveCatalog.move("body-slam")!
+        let normal = BattleEngine.damage(attacker: a, defender: d, move: bodySlam, critical: false)
+        let critical = BattleEngine.damage(attacker: a, defender: d, move: bodySlam, critical: true)
+        #expect(abs(critical - normal * 2) <= 2)
         let ghost = mon("g", ["ghost"], level: 40)
-        #expect(BattleEngine.damage(attacker: a, defender: ghost, move: tackle, critical: false, special: false, roll: 1) == 0)
+        #expect(BattleEngine.damage(attacker: a, defender: ghost, move: bodySlam, critical: false) == 0)
     }
 
     @Test func stabAndPowerMatter() {
         let a = mon("a", ["fire"], level: 40), d = mon("d", ["normal"], level: 40)
         let ember = MoveCatalog.move("ember")!, flamethrower = MoveCatalog.move("flamethrower")!
-        let weak = BattleEngine.damage(attacker: a, defender: d, move: ember, critical: false, special: false, roll: 1)
-        let strong = BattleEngine.damage(attacker: a, defender: d, move: flamethrower, critical: false, special: false, roll: 1)
+        let weak = BattleEngine.damage(attacker: a, defender: d, move: ember, critical: false)
+        let strong = BattleEngine.damage(attacker: a, defender: d, move: flamethrower, critical: false)
         #expect(strong > weak * 2)
     }
 
@@ -108,7 +108,7 @@ struct BattleEngineTests {
         var engine = BattleEngine(player: [mon("slow", ["normal"], level: 30)],
                                   opponent: [mon("fast", ["normal"], level: 30, base: fast)], seed: 3)
         let first = engine.step()
-        guard case let .attack(side, _, _, _, _, _, _, _) = first.first else { Issue.record("no attack"); return }
+        guard case let .useMove(side, _, _) = first.first else { Issue.record("no move"); return }
         #expect(side == .opponent)
     }
 }

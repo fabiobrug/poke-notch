@@ -115,7 +115,8 @@ struct PartyHeaderPlate: View {
 // MARK: - In battle
 
 /// The "Pokémon" command: your party over the dimmed arena. Picking one queues the
-/// switch for your next turn; after a faint, the pick is sent out right away.
+/// switch for the start of the next turn; after a faint (or U-turn), the pick is
+/// sent out right away.
 struct BattlePartyMenu: View {
     @ObservedObject var session: BattleSession
     let onPick: (Int) -> Void
@@ -130,7 +131,7 @@ struct BattlePartyMenu: View {
                 HStack(spacing: 8) {
                     PartyHeaderPlate(title: "POKÉMON")
                     Text(replacing ? "Pick who goes next — or the next in your order goes out."
-                                   : "Choose a Pokémon to switch in. It goes in on your next turn.")
+                                   : session.switchBlockedReason ?? "Choose a Pokémon to switch in. It goes in on your next turn.")
                         .font(.poke(9))
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
