@@ -221,6 +221,8 @@ private struct RegionPlate: View {
 
 // MARK: Gym
 
+/// The League's home: your room with everyone walking around, your standing and
+/// your partner side by side, and the game's text box (today's tasks, news).
 private struct GymScreen: View {
     @EnvironmentObject var game: GameStore
     let region: GymRegion
@@ -231,19 +233,28 @@ private struct GymScreen: View {
         if editing, r.gym != nil {
             GymForm(mode: .edit(region)) { editing = false } onDone: { editing = false }
         } else if let gym = r.gym {
-            HStack(alignment: .top, spacing: 6) {
-                GymWindow(gym: gym, rank: r.rank, trainerName: game.trainerName, trainerSprite: game.trainerSpriteID,
-                          team: game.leagueTeam(region), gymLevel: r.gymLevel) { editing = true }
-                    .frame(width: 200)
-                stats(r)
+            VStack(spacing: 5) {
+                HStack(alignment: .top, spacing: 6) {
+                    GymScene(gym: gym, rank: r.rank, team: game.leagueTeam(region), gymLevel: r.gymLevel) { editing = true }
+                        .frame(width: 250)
+                    panel(r)
+                }
+                .frame(height: 131)
+                // The Partner screen's text box: today's tasks, a raid, an egg, the League…
+                TimelineView(.periodic(from: .now, by: 2)) { timeline in
+                    let status = game.homeStatus(now: timeline.date)
+                    PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
+                }
+                .frame(height: 32)
             }
         }
     }
 
-    private func stats(_ r: RegionLeagueState) -> some View {
+    private func panel(_ r: RegionLeagueState) -> some View {
         let position = LeagueHierarchy.position(region: region, state: r) ?? 0
         let total = LeagueHierarchy.seats(region: region, state: r).count + 1
         let toGo = max(0, LeagueBalance.promotionPDL - r.pdl)
+        let partner = game.activePokemon()
         return VStack(spacing: 0) {
             InfoLine(label: "Rank", index: 0) {
                 Text(r.rank.title).foregroundStyle(r.rank == .champion ? PokeUI.gold : PokeUI.text)
@@ -260,39 +271,67 @@ private struct GymScreen: View {
             InfoLine(label: "Record", index: 2) {
                 Text("\(r.wins)W \(r.losses)L").monospacedDigit()
                 Spacer(minLength: 2)
-                Text("streak \(r.streak) · best \(r.bestStreak)").font(.poke(8.5).monospacedDigit()).foregroundStyle(PokeUI.dim)
-            }
-            InfoLine(label: "Badges given", index: 3) { Text("\(r.badgesGiven)").monospacedDigit() }
-            InfoLine(label: "Reputation", index: 4) {
-                Text("\(r.reputation)").monospacedDigit()
-                GameBar(fraction: Double(r.reputation) / 100, colors: [PokeUI.gold], height: 4)
-            }
-            InfoLine(label: r.rank == .champion ? "Defenses" : "Gym level", index: 5) {
-                Text(r.rank == .champion ? "\(r.titleDefenses) title defenses" : "Lv \(r.gymLevel)").monospacedDigit()
-            }
-            InfoLine(label: "Recent", index: 6) {
                 HStack(spacing: 2) {
-                    ForEach(Array(r.recent.prefix(8).enumerated()), id: \.offset) { _, res in
-                        Text(res.won ? "W" : "L").font(.poke(8))
+                    ForEach(Array(r.recent.prefix(5).enumerated()), id: \.offset) { _, res in
+                        Text(res.won ? "W" : "L").font(.poke(7.5))
                             .foregroundStyle(.white)
-                            .frame(width: 13, height: 13)
+                            .frame(width: 11, height: 11)
                             .background(RoundedRectangle(cornerRadius: 2).fill(res.won ? PokeUI.green.opacity(0.75) : PokeUI.red.opacity(0.8)))
                             .help(res.summary)
                     }
-                    if r.recent.isEmpty { Text("No battles yet").font(.poke(8.5)).foregroundStyle(PokeUI.dim) }
                 }
             }
-            if let last = r.news.first {
-                Text(last.text)
-                    .font(.poke(8.5)).foregroundStyle(last.personal ? PokeUI.text : PokeUI.dim)
-                    .lineLimit(2).minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 9).padding(.top, 4)
-            }
+            PartnerRows(partner: partner, startIndex: 3)
         }
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .pokeWindow()
+    }
+}
+
+/// The Partner screen's essentials inside the League: your partner's level and
+/// Exp., today's work, and candy to feed it.
+private struct PartnerRows: View {
+    @EnvironmentObject var game: GameStore
+    let partner: OwnedPokemon?
+    let startIndex: Int
+    private let levels = LevelService()
+
+    var body: some View {
+        if let partner {
+            let level = partner.level
+            let needed = max(1, levels.xpToNext(level: level))
+            let isMax = level >= levels.maxLevel
+            InfoLine(label: "Partner", index: startIndex) {
+                Text(partner.displayName).lineLimit(1).minimumScaleFactor(0.7)
+                if partner.isShiny { ShinyStar().fill(PokeUI.gold).frame(width: 8, height: 8) }
+                LevelText(level: level, size: 9.5)
+                GameBar(fraction: isMax ? 1 : Double(partner.currentXP) / Double(needed), colors: [PokeUI.blue], height: 3)
+                    .help(isMax ? "Max level" : "\(partner.currentXP.formatted()) / \(needed.formatted()) Exp.")
+            }
+            InfoLine(label: "To next Lv.", index: startIndex + 1) {
+                Text(isMax ? "—" : (needed - partner.currentXP).formatted()).monospacedDigit()
+                Text("Exp.").foregroundStyle(PokeUI.dim)
+            }
+            InfoLine(label: "Today", index: startIndex + 2) {
+                let commits = game.todayActivitySnapshot()?.commitCount ?? 0
+                Text("\(commits) commit\(commits == 1 ? "" : "s")").monospacedDigit()
+                Text("·").foregroundStyle(PokeUI.dim)
+                Text("\(game.liveTodayCharacters.formatted()) keys").monospacedDigit()
+            }
+            InfoLine(label: "Candy", index: startIndex + 3) {
+                CandyIcon(size: 9)
+                Text("\(game.candy)").monospacedDigit()
+                Spacer(minLength: 2)
+                if !isMax {
+                    Button("Feed · \(game.feedCost(partner))") { game.feedCandy(partner) }
+                        .buttonStyle(PokeMiniButtonStyle())
+                        .disabled(!game.canFeed(partner))
+                        .help(game.canFeed(partner) ? "Spend \(game.feedCost(partner)) candy to give \(partner.displayName) +1 level"
+                                                     : "Needs \(game.feedCost(partner)) candy — earn it from daily tasks, battles and Box transfers")
+                }
+            }
+        }
     }
 }
 
@@ -473,6 +512,8 @@ private struct RankingScreen: View {
             Text("YOU: #\(position) of \(total) · \(r.pdl) PDL").font(.poke(9).monospacedDigit()).foregroundStyle(PokeUI.text)
             Text(next.map { "Next seat: \($0.name) (\($0.rank.title))" } ?? "You hold the title. Defend it!")
                 .font(.poke(8.5)).foregroundStyle(PokeUI.dim).lineLimit(1)
+            Text("Reputation \(r.reputation) · badges given \(r.badgesGiven)\(r.rank == .champion ? " · \(r.titleDefenses) title defenses" : "")")
+                .font(.poke(8.5).monospacedDigit()).foregroundStyle(PokeUI.dim).lineLimit(1)
         }
         .padding(.horizontal, 4)
     }

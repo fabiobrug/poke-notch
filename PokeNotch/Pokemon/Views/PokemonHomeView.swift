@@ -23,6 +23,8 @@ struct PokemonHomeView: View {
 
     /// Once a region's League is beaten, the League Network is the main screen.
     private var leagueIsMain: Bool { !game.unlockedNetworkRegions.isEmpty }
+    /// With a gym of your own, the League's home has your partner too: no Partner tab.
+    private var partnerInLeague: Bool { leagueIsMain && game.leagueCareer != nil }
     private var tab: Tab { picked ?? (leagueIsMain ? .league : .companion) }
 
     var body: some View {
@@ -36,7 +38,8 @@ struct PokemonHomeView: View {
 
     private var home: some View {
         VStack(spacing: 7) {
-            PokeMenuBar(tab: Binding(get: { tab }, set: { picked = $0 }), leagueFirst: leagueIsMain)
+            PokeMenuBar(tab: Binding(get: { tab }, set: { picked = $0 }), leagueFirst: leagueIsMain,
+                        showsPartner: !partnerInLeague)
                 .padding(.top, 2)
                 .padding(.horizontal, 14)
 
@@ -51,7 +54,7 @@ struct PokemonHomeView: View {
                             commitsToday: game.todayActivitySnapshot()?.commitCount ?? 0,
                             charactersToday: game.liveTodayCharacters,
                             bounceTick: game.keyTick,
-                            status: companionStatus(now: timeline.date),
+                            status: game.homeStatus(now: timeline.date),
                             candy: game.candy,
                             feedCost: partner.map(game.feedCost) ?? 1,
                             canFeed: partner.map(game.canFeed) ?? false,
@@ -91,12 +94,14 @@ struct PokemonHomeView: View {
         // Pin the whole thing to the top so the tabs never shift between Companion/Box.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
+}
 
+extension GameStore {
     /// The companion card's footer: the most useful thing to know right now.
     /// What the text box says on the home screen, in the games' voice.
-    private func companionStatus(now: Date) -> CompanionStatus {
-        let name = game.activePokemon()?.displayName ?? "Your Pokémon"
-        if let raid = game.raid {
+    func homeStatus(now: Date) -> CompanionStatus {
+        let name = activePokemon()?.displayName ?? "Your Pokémon"
+        if let raid = raid {
             switch raid.status {
             case .won:
                 return CompanionStatus(icon: "flag.checkered",
@@ -110,23 +115,23 @@ struct PokemonHomeView: View {
             case .lost: break
             }
         }
-        if let mega = game.megaStatusLine(now: now) { return mega }
-        if let hatch = game.eggStatusLine() { return hatch }
-        if let league = game.leagueStatusLine() { return league }
-        if let mood = game.moodLine(now: now) { return mood }
-        if let event = game.eventStatusLine(now: now) { return event }
-        if game.needsBreak() {
+        if let mega = megaStatusLine(now: now) { return mega }
+        if let hatch = eggStatusLine() { return hatch }
+        if let league = leagueStatusLine() { return league }
+        if let mood = moodLine(now: now) { return mood }
+        if let event = eventStatusLine(now: now) { return event }
+        if needsBreak() {
             return CompanionStatus(icon: "cup.and.saucer.fill",
-                                   title: "\(name) looks tired after \(game.minutesWorkedInBlock()) minutes… Take a 5-minute break and come back Rested!")
+                                   title: "\(name) looks tired after \(minutesWorkedInBlock()) minutes… Take a 5-minute break and come back Rested!")
         }
-        if game.isRested() {
+        if isRested() {
             return CompanionStatus(icon: "leaf.fill",
                                    title: "\(name) is well rested! It gains \(Int(BreakTracker.restedBonus * 100))% more Exp. Points for a while.")
         }
         // Today's tasks pay out automatically; surface the next unfinished one here.
-        let quests = game.todayQuests()
-        let snapshot = game.questSnapshot()
-        let done = game.completedQuestCount()
+        let quests = todayQuests()
+        let snapshot = questSnapshot()
+        let done = completedQuestCount()
         if let next = quests.first(where: { snapshot.value(for: $0.kind) < $0.target }) {
             let value = min(snapshot.value(for: next.kind), next.target)
             return CompanionStatus(icon: next.icon,
@@ -143,6 +148,8 @@ private struct PokeMenuBar: View {
     @Binding var tab: PokemonHomeView.Tab
     /// The League leads the menu once it's your main screen.
     var leagueFirst = false
+    /// Hidden once your partner lives in the League's home.
+    var showsPartner = true
 
     private var items: [PokeTabBar<PokemonHomeView.Tab>.Item] {
         let league = PokeTabBar<PokemonHomeView.Tab>.Item(id: .league, title: "League", short: "League")
@@ -154,7 +161,8 @@ private struct PokeMenuBar: View {
             .init(id: .dex, title: "Pokédex", short: "Dex"),
             .init(id: .trainer, title: "Trainer", short: "Card"),
         ]
-        return leagueFirst ? [league] + rest : Array(rest.prefix(3)) + [league] + Array(rest.dropFirst(3))
+        let others = showsPartner ? rest : rest.filter { $0.id != .companion }
+        return leagueFirst ? [league] + others : Array(others.prefix(3)) + [league] + Array(others.dropFirst(3))
     }
 
     var body: some View {
