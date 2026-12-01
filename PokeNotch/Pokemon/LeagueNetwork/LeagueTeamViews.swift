@@ -13,6 +13,8 @@ struct TeamScreen: View {
     @EnvironmentObject var game: GameStore
     let region: GymRegion
     @State private var editingMoves: UUID?
+    /// The bench shows Pokémon of your type, or any type for your ace.
+    @State private var pickingAce = false
 
     var body: some View {
         if let id = editingMoves, let mon = game.leagueTeam(region).first(where: { $0.uuid == id }) {
@@ -24,13 +26,16 @@ struct TeamScreen: View {
 
     private var team: some View {
         let team = game.leagueTeam(region)
-        let candidates = game.leagueCandidates(region)
+        let specialty = game.leagueSpecialty(region)
+        let aceMode = pickingAce && specialty != nil
+        let candidates = aceMode ? game.leagueAceCandidates(region) : game.leagueCandidates(region)
+        let offTypeAce = game.leagueAceIsOffType(region)
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 SectionLabel(text: "Defense team")
-                if let type = game.leagueSpecialty(region) {
+                if let type = specialty {
                     TypeChip(type: type, height: 11)
-                    Text("ONLY").font(.poke(8.5)).foregroundStyle(PokeUI.dim)
+                    Text("ONLY · ACE: ANY TYPE").font(.poke(8.5)).foregroundStyle(PokeUI.dim)
                 } else {
                     Text("CHAMPION · ANY TYPE").font(.poke(8.5)).foregroundStyle(PokeUI.gold)
                 }
@@ -41,7 +46,8 @@ struct TeamScreen: View {
             HStack(spacing: 4) {
                 ForEach(0..<LeagueBalance.teamSize, id: \.self) { i in
                     if i < team.count {
-                        TeamSlot(mon: team[i], isAce: i == 0, picked: !game.chosenMoves(for: team[i]).isEmpty) {
+                        TeamSlot(mon: team[i], isAce: i == 0, offType: i == 0 && offTypeAce,
+                                 picked: !game.chosenMoves(for: team[i]).isEmpty) {
                             editingMoves = team[i].uuid
                         } onAce: {
                             game.setLeagueAce(team[i], region: region)
@@ -55,25 +61,43 @@ struct TeamScreen: View {
                     }
                 }
             }
-            Text(candidates.isEmpty
-                 ? "No more \(game.leagueSpecialty(region)?.capitalized ?? "") Pokémon to add."
-                 : "ADD (\(candidates.count))")
-                .font(.poke(8.5)).foregroundStyle(PokeUI.dim).lineLimit(1)
+            HStack(spacing: 4) {
+                if let type = specialty {
+                    benchTab("ADD \(type.uppercased()) (\(game.leagueCandidates(region).count))", selected: !aceMode) { pickingAce = false }
+                    benchTab("ACE OF ANY TYPE (\(game.leagueAceCandidates(region).count))", selected: aceMode) { pickingAce = true }
+                    Spacer(minLength: 2)
+                    Text(aceMode ? (offTypeAce ? "Picking another one replaces your current ace" : "Only one Pokémon: your ace")
+                                 : (offTypeAce ? "Making a \(type.capitalized) Pokémon your ace sends the other back" : ""))
+                        .font(.poke(8)).foregroundStyle(PokeUI.dim).lineLimit(1).minimumScaleFactor(0.8)
+                } else {
+                    Text(candidates.isEmpty ? "No more Pokémon to add." : "ADD (\(candidates.count))")
+                        .font(.poke(8.5)).foregroundStyle(PokeUI.dim).lineLimit(1)
+                }
+            }
+            .frame(height: 14)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 3) {
                     ForEach(candidates, id: \.uuid) { mon in
-                        Button { game.addToLeagueTeam(mon, region: region) } label: {
+                        let block = aceMode ? game.leagueAceBlockReason(mon, region: region)
+                                            : game.leagueTeamBlockReason(mon, region: region)
+                        Button {
+                            if aceMode { game.setLeagueAce(mon, region: region) } else { game.addToLeagueTeam(mon, region: region) }
+                        } label: {
                             VStack(spacing: 0) {
                                 SpriteImage(path: mon.spriteLocalPath, size: 34, trimmed: true)
                                 LevelText(level: mon.level, size: 8.5)
                             }
                             .frame(width: 44, height: 48)
                             .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.panel))
-                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.keyline, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(aceMode ? PokeUI.gold.opacity(0.6) : PokeUI.keyline, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
-                        .disabled(game.leagueTeamBlockReason(mon, region: region) != nil)
-                        .help(game.leagueTeamBlockReason(mon, region: region) ?? "Add \(mon.displayName)")
+                        .disabled(block != nil)
+                        .help(block ?? (aceMode ? "Make \(mon.displayName) your ace" : "Add \(mon.displayName)"))
+                    }
+                    if candidates.isEmpty, specialty != nil {
+                        Text(aceMode ? "No Pokémon of another type." : "No more \(specialty!.capitalized) Pokémon to add.")
+                            .font(.poke(8.5)).foregroundStyle(PokeUI.dim)
                     }
                 }
             }
@@ -81,9 +105,22 @@ struct TeamScreen: View {
         }
     }
 
+    private func benchTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                PokeArrow(size: 5).opacity(selected ? 1 : 0)
+                Text(title).font(.poke(8.5)).foregroundStyle(selected ? PokeUI.text : PokeUI.dim)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private struct TeamSlot: View {
         let mon: OwnedPokemon
         let isAce: Bool
+        /// The ace is off your specialty (shown with its own type).
+        let offType: Bool
         /// You picked its moves (vs automatic).
         let picked: Bool
         let onMoves: () -> Void
@@ -106,6 +143,9 @@ struct TeamScreen: View {
                     if isAce {
                         Text("ACE").font(.poke(7.5)).foregroundStyle(PokeUI.ink)
                             .padding(.horizontal, 3).background(RoundedRectangle(cornerRadius: 2).fill(PokeUI.gold))
+                    }
+                    if offType, let type = mon.types.first {
+                        TypeIcon(type: type, size: 10).help("Your ace may be any type")
                     }
                     if picked {
                         Text("MOVES").font(.poke(7.5)).foregroundStyle(.white)

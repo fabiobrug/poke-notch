@@ -299,6 +299,40 @@ struct LeagueNetworkStoreTests {
         #expect(store.activeLeagueRegions == [.kanto])
     }
 
+    @Test func yourAceMayBeAnyTypeButOnlyOne() throws {
+        let (store, gengar, mismagius, venusaur) = try makeLeagueStore()
+        store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
+        store.addToLeagueTeam(mismagius, region: .kanto)
+        #expect(store.leagueTeamBlockReason(venusaur, region: .kanto)?.hasPrefix("Only your ace") == true)
+        #expect(store.leagueAceCandidates(.kanto).map(\.uuid) == [venusaur.uuid])     // Gengar is Ghost
+
+        // Venusaur (Grass) joins as the ace and leads.
+        store.setLeagueAce(venusaur, region: .kanto)
+        #expect(store.leagueTeam(.kanto).map(\.uuid) == [venusaur.uuid, mismagius.uuid])
+        #expect(store.leagueAceIsOffType(.kanto))
+        store.addToLeagueTeam(gengar, region: .kanto)
+        #expect(store.leagueTeam(.kanto).count == 3)
+
+        // A Ghost ace takes over: the Grass one was only allowed as the ace, so it leaves.
+        store.setLeagueAce(gengar, region: .kanto)
+        #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, mismagius.uuid])
+        #expect(!store.regionLeague(.kanto).team.contains(venusaur.uuid) && !store.leagueAceIsOffType(.kanto))
+
+        // Removing an off-type ace hands the lead to a Ghost.
+        store.setLeagueAce(venusaur, region: .kanto)
+        store.removeFromLeagueTeam(venusaur, region: .kanto)
+        #expect(store.leagueAce(.kanto)?.types.contains("ghost") == true)
+
+        // As Champion anything goes; back in the Elite Four the off-type ace stays, other off-types leave.
+        store.setLeagueAce(venusaur, region: .kanto)
+        store.updateRegion(.kanto) { $0.rank = .champion; $0.pdl = 0 }
+        store.checkLeagueThresholds(.kanto, now: now)
+        let c = store.regionLeague(.kanto).pending.first { $0.kind == .permanence }!
+        _ = store.finishLeagueNetworkBattle(region: .kanto, challengeID: c.id, won: false, fighters: [], now: now)
+        #expect(store.regionLeague(.kanto).rank == .eliteFour)
+        #expect(store.leagueAce(.kanto)?.uuid == venusaur.uuid && store.leagueTeam(.kanto).count == 3)
+    }
+
     @Test func movingStartsOverAndHandsTheSeatBack() throws {
         let (store, gengar, mismagius, _) = try makeLeagueStore()
         var draft = PlayerGym(name: "Haunt", type: "ghost", badgeName: "Wisp Badge", badgeArt: 4, look: 3,

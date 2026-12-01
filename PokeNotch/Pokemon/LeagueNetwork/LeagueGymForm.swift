@@ -201,8 +201,8 @@ struct GymForm: View {
         switch mode {
         case .edit: game.leagueAce(region)
         case .found, .move:
-            // Your current ace if it fits the new type, else your strongest of that type.
-            game.leagueCareer.flatMap { game.leagueAce($0) }.flatMap { $0.types.contains(type) ? $0 : nil }
+            // Your current ace (it may be any type), else your strongest of that type.
+            game.leagueCareer.flatMap { game.leagueAce($0) }
                 ?? game.allOwned().filter { $0.types.contains(type) }.max { $0.level < $1.level }
         }
     }

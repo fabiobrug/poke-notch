@@ -185,8 +185,9 @@ extension GameStore {
         let old = regionLeague(from)
         let reign = old.rankSince.map { Int(now.timeIntervalSince($0) / 86_400) } ?? 0
         let ownedTypes = Dictionary(allOwned().map { ($0.uuid, $0.types) }, uniquingKeysWith: { a, _ in a })
-        // Gym Leaders battle with one type: keep the members that still fit, the ace first.
-        var team = old.team.filter { (ownedTypes[$0] ?? []).contains(draft.type) }
+        // Gym Leaders battle with one type: keep the members that still fit, plus your ace
+        // (it may be any type), the ace first.
+        var team = old.team.filter { (ownedTypes[$0] ?? []).contains(draft.type) || $0 == old.gym?.aceID }
         if let ace = old.gym?.aceID, let i = team.firstIndex(of: ace), i > 0 { team.insert(team.remove(at: i), at: 0) }
 
         let leaving: String
@@ -222,12 +223,14 @@ extension GameStore {
         return gym.type
     }
 
-    /// Registered team, ace first, skipping Pokémon that no longer qualify.
+    /// Registered team, ace first, skipping Pokémon that no longer qualify. Your ace may
+    /// be any type; everyone else shares your specialty (Leaders and the Elite Four).
     func leagueTeam(_ region: GymRegion) -> [OwnedPokemon] {
         let r = regionLeague(region)
         let owned = Dictionary(allOwned().map { ($0.uuid, $0) }, uniquingKeysWith: { a, _ in a })
         let specialty = leagueSpecialty(region)
-        var team = r.team.compactMap { owned[$0] }.filter { specialty == nil || $0.types.contains(specialty!) }
+        var team = r.team.compactMap { owned[$0] }
+            .filter { specialty == nil || $0.types.contains(specialty!) || $0.uuid == r.gym?.aceID }
         if let ace = r.gym?.aceID, let i = team.firstIndex(where: { $0.uuid == ace }), i > 0 {
             team.insert(team.remove(at: i), at: 0)
         }
@@ -248,9 +251,34 @@ extension GameStore {
         if r.team.contains(mon.uuid) { return nil }
         if leagueTeam(region).count >= LeagueBalance.teamSize { return "The team is full (\(LeagueBalance.teamSize))" }
         if let type = leagueSpecialty(region), !mon.types.contains(type) {
-            return "\(r.rank.title)s use \(type.capitalized) Pokémon only"
+            return "Only your ace can be another type than \(type.capitalized)"
         }
         return nil
+    }
+
+    /// Your ace is off your specialty (allowed: one Pokémon only).
+    func leagueAceIsOffType(_ region: GymRegion) -> Bool {
+        guard let type = leagueSpecialty(region), let ace = leagueAce(region) else { return false }
+        return !ace.types.contains(type)
+    }
+
+    /// Pokémon of another type that could become your ace (Leaders and the Elite Four).
+    func leagueAceCandidates(_ region: GymRegion) -> [OwnedPokemon] {
+        guard let specialty = leagueSpecialty(region) else { return [] }
+        let r = regionLeague(region)
+        return allOwned()
+            .filter { !$0.types.contains(specialty) && $0.uuid != r.gym?.aceID }
+            .sorted { $0.level != $1.level ? $0.level > $1.level : $0.speciesID < $1.speciesID }
+    }
+
+    /// Why `mon` can't become your ace (nil if it can).
+    func leagueAceBlockReason(_ mon: OwnedPokemon, region: GymRegion) -> String? {
+        let r = regionLeague(region)
+        guard r.isFounded else { return "Found your gym first" }
+        if r.team.contains(mon.uuid) { return nil }
+        // Joining as the ace: an off-type ace already there makes room for it.
+        let room = leagueTeam(region).count - (leagueAceIsOffType(region) ? 1 : 0)
+        return room >= LeagueBalance.teamSize ? "The team is full (\(LeagueBalance.teamSize)): remove one first" : nil
     }
 
     /// Pokémon that could join (right type, not on the team yet).
@@ -275,15 +303,25 @@ extension GameStore {
     }
 
     func removeFromLeagueTeam(_ mon: OwnedPokemon, region: GymRegion) {
-        updateRegion(region) { r in
-            r.team.removeAll { $0 == mon.uuid }
-            if r.gym?.aceID == mon.uuid { r.gym?.aceID = r.team.first }
-        }
+        let wasAce = regionLeague(region).gym?.aceID == mon.uuid
+        updateRegion(region) { $0.team.removeAll { $0 == mon.uuid } }
+        // The next ace is the first member that fits your specialty.
+        if wasAce { updateRegion(region) { [team = leagueTeam(region).map(\.uuid)] r in r.gym?.aceID = team.first } }
     }
 
+    /// Makes `mon` your ace — joining the team if needed, whatever its type. Only the
+    /// ace may be off your specialty, so an off-type ace it replaces leaves the team.
     func setLeagueAce(_ mon: OwnedPokemon, region: GymRegion) {
-        guard regionLeague(region).team.contains(mon.uuid) else { return }
-        updateRegion(region) { $0.gym?.aceID = mon.uuid }
+        guard leagueAceBlockReason(mon, region: region) == nil else { return }
+        let outgoing = leagueAceIsOffType(region) ? leagueAce(region)?.uuid : nil
+        updateRegion(region) { r in
+            if let outgoing, outgoing != mon.uuid { r.team.removeAll { $0 == outgoing } }
+            if !r.team.contains(mon.uuid) { r.team.insert(mon.uuid, at: 0) }
+            r.gym?.aceID = mon.uuid
+        }
+        if network.lastArrivalAt == nil {
+            extras.update { $0.leagueNetwork.lastArrivalAt = Date() }
+        }
     }
 
     // MARK: - The world, on demand
@@ -566,9 +604,10 @@ extension GameStore {
                 let weakest = LeagueHierarchy.npcs(region).filter { $0.rank == .eliteFour }
                     .min { LeagueHierarchy.rating($0, in: s) < LeagueHierarchy.rating($1, in: s) }
                 s.displacedNPC = weakest?.id
-                // The Elite Four is monotype again: off-type members leave the team.
-                s.team.removeAll { !(ownedTypes[$0] ?? []).contains(gym.type) }
-                if let ace = s.gym?.aceID, !s.team.contains(ace) { s.gym?.aceID = s.team.first }
+                // The Elite Four is monotype again: off-type members leave the team, except
+                // your ace (it may be any type).
+                let ace = s.gym?.aceID
+                s.team.removeAll { !(ownedTypes[$0] ?? []).contains(gym.type) && $0 != ace }
             } else {
                 s.displacedNPC = nil
             }
