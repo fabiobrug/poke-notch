@@ -16,9 +16,12 @@ struct PokemonHomeView: View {
     /// The screen you picked; nil = the main one (the League once it's unlocked,
     /// else your partner).
     @State private var picked: Tab?
+    /// Which Battle page opens first (Raid unless asked).
+    private let battleMode: BattleTabView.Mode
 
-    init(initialTab: Tab? = nil) {
+    init(initialTab: Tab? = nil, battleMode: BattleTabView.Mode = .raid) {
         _picked = State(initialValue: initialTab)
+        self.battleMode = battleMode
     }
 
     /// Once a region's League is beaten, the League Network is the main screen.
@@ -74,7 +77,7 @@ struct PokemonHomeView: View {
                 case .team:
                     TeamView()
                 case .battle:
-                    BattleTabView()
+                    BattleTabView(initialMode: battleMode)
                 case .league:
                     LeagueNetworkView()
                 case .box:

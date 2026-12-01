@@ -47,6 +47,9 @@ struct TeamView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: editing)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: showBoosts)
         }
+        // No scroll bar: with a mouse attached macOS reserves its width and the
+        // party stops short of the menu's edge. The fade below says it scrolls.
+        .scrollIndicators(.never)
         // The list fades out at the bottom (it scrolls on to the eggs and boosts)
         // instead of ending on a hard, sliced-off edge.
         .mask {

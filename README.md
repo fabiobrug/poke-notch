@@ -37,7 +37,10 @@
 - **A partner in the notch.** Pick a starter from any generation. It idles by the camera, runs while you type fast, jumps when you commit, naps when you're away and sleeps at night.
 - **Work earns EXP.** Each keystroke counts toward EXP (only the count is kept, never what you type). GitHub commits, merged PRs, reviews and closed issues count too. Level up, evolve, and raise friendship.
 - **Catch them all while you work.** Wild Pokémon appear at milestones, with night spawns, seasonal events, Community Days and shinies. You catch them with a Poké Ball throw in the notch.
-- **A real game underneath.** Raids, Gyms, the Elite Four and Champion, a Battle Tower, Mega Evolution, eggs, a Day Care, a PC Box, and a regional Pokédex with rewards.
+- **A real game underneath.** Raids, Gyms, the Elite Four and Champion, a Battle Tower, trainers who challenge you on the road, Mega Evolution, eggs, a PC Box, and a regional Pokédex with rewards.
+- **Battles that look like the DS games.** Real battle backgrounds, your Pokémon seen from behind, the light HP boxes, the white text box and the HGSS party screen.
+- **Your own gym after the League.** Beat a region's League and found a gym there. Challengers arrive while you work, and you climb from Gym Leader to the Elite Four and Champion.
+- **A Trainer Card like the DS one.** It changes colour as you earn stars and saves as an image you can share.
 - **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
 - **The PokéDock.** A full dock replacement with magnification, launch bounce, drag-to-reorder and resizing. It has 14 looks, from Liquid Glass and frosted to Poké Ball and Master Ball, and it hides the macOS Dock if you want.
 - **31 Pokétch apps.** These are dock widgets redrawn as Pokétch apps. Pin any of them to the dock as a live tile.
@@ -46,23 +49,31 @@
 
 ## Your partner, in the notch
 
-Hover the notch to open it. Tabs for **Partner**, **Party**, **Battle**, **PC Box** and **Pokédex** sit under the camera.
+Hover the notch to open it. The menu under the camera has **League** (once you've beaten one), **Partner**, **Party**, **Battle**, **PC Box**, **Pokédex** and **Trainer**.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/notch-partner.png" alt="Partner tab"></td>
-    <td width="50%"><img src="docs/screenshots/notch-party.png" alt="Party tab"></td>
+    <td width="50%"><img src="docs/screenshots/notch-partner.png" alt="Partner screen"></td>
+    <td width="50%"><img src="docs/screenshots/notch-party.png" alt="Party screen"></td>
   </tr>
   <tr>
-    <td align="center"><b>Partner:</b> level, EXP, friendship, today's commits and keys.</td>
-    <td align="center"><b>Party:</b> your team of six, their types and candy.</td>
+    <td align="center"><b>Partner:</b> level, EXP, friendship, today's commits and keys, and candy to feed it.</td>
+    <td align="center"><b>Party:</b> the HGSS party screen. Pick a Pokémon to make it your partner, feed it or choose its four moves.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/notch-box.png" alt="PC Box"></td>
+    <td width="50%"><img src="docs/screenshots/notch-trainer.png" alt="Trainer Card"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>PC Box:</b> every catch in Pokédex order, with search, favorites and transfers for candy.</td>
+    <td align="center"><b>Trainer Card:</b> drawn like the DS card. It changes colour with your stars and saves as an image.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-league.png" alt="Your gym in the League"></td>
     <td width="50%"><img src="docs/screenshots/notch-music.png" alt="PokéGear music player in the notch"></td>
   </tr>
   <tr>
-    <td align="center"><b>PC Box:</b> every catch, with search, Day Care and transfers.</td>
+    <td align="center"><b>League:</b> your own gym, with your team walking around. You see your rank, your PDL and your record.</td>
     <td align="center"><b>PokéGear:</b> the music player, with the party dancing.</td>
   </tr>
 </table>
@@ -81,10 +92,36 @@ Evolutions use real PokéAPI rules: level, friendship, time of day and branches 
 
 ### Battles
 
-- **Raids:** every character you type is a hit and every commit hits hard. Shields, enrage and a 72h timer.
-- **Gyms → Elite Four → Champion:** beat the Gym Leaders, then take on the League.
-- **Battle Tower:** flat level 50 battles, 3v3, with streak prizes and a Tycoon who uses Mega Evolution.
+Battles look like the DS games: a real battle background, your Pokémon seen from behind, the light HP boxes and the white text box. The battle plays itself. You can switch Pokémon, skip ahead or run.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-fight.png" alt="A gym battle"></td>
+    <td width="50%"><img src="docs/screenshots/notch-raid.png" alt="A raid"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Trainer battles:</b> gym leaders, the League, the Tower and trainers met on the road.</td>
+    <td align="center"><b>Raids:</b> every key you type is a hit and every commit hits hard.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-gyms.png" alt="Gyms and the League"></td>
+    <td width="50%"><img src="docs/screenshots/notch-tower.png" alt="Battle Tower"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Gyms → Elite Four → Champion:</b> the real leaders and their teams, region by region, with every badge in the case.</td>
+    <td align="center"><b>Battle Tower:</b> flat level 50, 3v3, with streak prizes and Palmer, the Tycoon, who uses Mega Evolution.</td>
+  </tr>
+</table>
+
+- **Raids:** shields that only commits break, enrage at 25% HP and a 72h timer. Catch the boss when it falls.
+- **Gyms and the League:** set who leads with **Order**. In the League, your HP carries over from battle to battle.
+- **Trainers on the road:** while you type, a trainer may challenge you. Win for EXP, items such as X Attack, X Speed and Lucky Egg, and Eggs.
 - **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
+- **Moves:** pick the four moves each Pokémon battles with from the Party. They're used in every battle.
+
+### The League Network
+
+Once you've beaten a region's League, the League becomes your home screen. You found a gym there, pick its type, room and badge, and your party defends it while you work. Challengers come every few hours. Your gym handles most of them, and the tough ones wait for you. You win and lose PDL, climb to the Elite Four and then to Champion, and the region's news keeps track of what happens.
 
 ---
 
@@ -218,7 +255,7 @@ To update, quit PokeNotch and drag the new version over the old one. Your save s
 ### Build from source
 
 ```bash
-git clone git@github.com:kizzcross/poke-notch.git
+git clone https://github.com/kizzcross/poke-notch.git
 cd poke-notch
 ```
 
@@ -261,7 +298,7 @@ Releases are built and published by GitHub Actions when a `v*` tag is pushed. Se
 | **Pokétch** | One `PoketchHub` that samples CPU, memory, network, battery and SMC fans only while something is on screen. Each app's rules are pure, tested logic. |
 | **Media** | `MediaRemote` through an Apple-signed helper process, so it works with Music, Spotify and browsers. |
 
-The project has close to **300 tests** (Swift Testing) covering the rules, XP, evolutions, battles, the save format and the dock layout.
+The project has close to **400 tests** (Swift Testing) covering the rules, XP, evolutions, battles, the save format and the dock layout.
 
 ```bash
 xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch \
@@ -284,13 +321,7 @@ If PokeNotch made your workday a little more fun, you can buy me a coffee with *
 
 Se o PokeNotch deixou seu dia de trabalho mais divertido, me pague um café via **Pix**:
 
-<!-- TODO(pix): put your Pix key below and save the QR code as docs/images/pix-qr.png, then uncomment the image. -->
-
-**Chave Pix:** `SUA-CHAVE-PIX-AQUI`
-
-<!--
-<img src="docs/images/pix-qr.png" alt="Pix QR code" width="220">
--->
+**Chave Pix:** `jvcastrocunha@gmail.com`
 
 Thank you! Obrigado! 💛
 
