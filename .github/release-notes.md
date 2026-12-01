@@ -6,19 +6,23 @@
 
 Needs macOS 26.3 or later, on Apple Silicon or Intel. Macs without a notch get a notch-shaped bar.
 
-### "Apple could not verify PokeNotch"
+### "Apple could not verify PokeNotch is free of malware"
 
-PokeNotch isn't notarized by Apple yet, so macOS blocks the first launch. To allow it once:
+It's not a virus: macOS shows this for every app that isn't notarized by Apple (that needs a paid developer account PokeNotch doesn't have yet). Allow it once:
 
-1. Click **Done** on the warning.
-2. Open **System Settings ▸ Privacy & Security**, scroll down, and click **Open Anyway** next to PokeNotch.
-3. Confirm with your password or Touch ID. After that it opens normally.
+1. Click **Done** on the warning, not *Move to Trash*.
+2. Open **System Settings ▸ Privacy & Security** (*Ajustes do Sistema ▸ Privacidade e Segurança*), scroll down, and click **Open Anyway** (*Abrir Mesmo Assim*) next to PokeNotch.
+3. Confirm with your password or Touch ID, open PokeNotch again, and click **Open Anyway**.
 
-Or run this in Terminal:
+If it says the app is **damaged**, or you prefer Terminal, run this once:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/PokeNotch.app
 ```
+
+### Let typing earn EXP
+
+Menu bar icon ▸ **Settings ▸ Productivity**, turn on **Keyboard XP**. Then turn **PokeNotch** on in **System Settings ▸ Privacy & Security ▸ Input Monitoring** (*Monitoramento de Entrada*), and under **Accessibility** if macOS asks, and click **Start**. PokeNotch counts keys, never what you type.
 
 ### Updating (your save is kept)
 

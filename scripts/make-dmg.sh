@@ -70,19 +70,48 @@ echo "▸ Zipping…"
 ditto -c -k --keepParent "$APP" "$OUT/PokeNotch.zip"
 
 echo "▸ Creating the disk image…"
-STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-cp -R "$APP" "$STAGE/PokeNotch.app"
-ln -s /Applications "$STAGE/Applications"
-# hdiutil sometimes fails with "Resource busy" on CI runners; a retry clears it.
-for attempt in 1 2 3; do
-  if hdiutil create -volname "PokeNotch" -srcfolder "$STAGE" -ov -format UDZO "$OUT/PokeNotch.dmg" >/dev/null; then
-    break
+# The pretty window (background, icon layout, volume icon) comes from dmgbuild,
+# which writes Finder's layout itself: no Finder/AppleScript, so it works on CI
+# too. It's installed once into a local venv; without it (offline), a plain image.
+DMGBUILD=""
+if command -v dmgbuild >/dev/null 2>&1; then
+  DMGBUILD="$(command -v dmgbuild)"
+else
+  VENV="build/dmgbuild-venv"
+  if [ ! -x "$VENV/bin/dmgbuild" ]; then
+    python3 -m venv "$VENV" >/dev/null 2>&1 && "$VENV/bin/pip" install -q "dmgbuild>=1.6,<2" >/dev/null 2>&1 || true
   fi
-  [ "$attempt" = 3 ] && { echo "✗ hdiutil failed 3 times"; exit 1; }
-  echo "  hdiutil failed, retrying…"
-  sleep 5
-done
+  [ -x "$VENV/bin/dmgbuild" ] && DMGBUILD="$VENV/bin/dmgbuild"
+fi
+
+built=false
+if [ -n "$DMGBUILD" ]; then
+  # hdiutil sometimes fails with "Resource busy" on CI runners; a retry clears it.
+  for attempt in 1 2 3; do
+    if "$DMGBUILD" -s scripts/dmg/dmgbuild-settings.py -D app="$APP" \
+         -D background="scripts/dmg/background.tiff" PokeNotch "$OUT/PokeNotch.dmg" >/dev/null; then
+      built=true
+      break
+    fi
+    echo "  dmgbuild failed, retrying…"
+    sleep 5
+  done
+fi
+if [ "$built" != true ]; then
+  echo "⚠︎ dmgbuild unavailable: making a plain disk image"
+  STAGE="$(mktemp -d)"
+  trap 'rm -rf "$STAGE"' EXIT
+  cp -R "$APP" "$STAGE/PokeNotch.app"
+  ln -s /Applications "$STAGE/Applications"
+  for attempt in 1 2 3; do
+    if hdiutil create -volname "PokeNotch" -srcfolder "$STAGE" -ov -format UDZO "$OUT/PokeNotch.dmg" >/dev/null; then
+      break
+    fi
+    [ "$attempt" = 3 ] && { echo "✗ hdiutil failed 3 times"; exit 1; }
+    echo "  hdiutil failed, retrying…"
+    sleep 5
+  done
+fi
 
 (cd "$OUT" && shasum -a 256 PokeNotch.dmg PokeNotch.zip > SHA256SUMS.txt)
 

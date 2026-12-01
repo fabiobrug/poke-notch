@@ -22,7 +22,7 @@
 
   <a href="https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-PokeNotch.dmg-E3350D?style=for-the-badge&logo=apple&logoColor=white" alt="Download PokeNotch for macOS" height="40"></a>
 
-  <sub>macOS 26.3+ · Apple Silicon and Intel · <a href="#install">install steps</a> · <a href="https://github.com/kizzcross/poke-notch/releases">all releases</a></sub>
+  <sub>macOS 26.3+ · Apple Silicon and Intel · <a href="#install">install steps</a> · <a href="#if-macos-says-it-cant-verify-pokenotch">"can't verify"?</a> · <a href="#let-typing-earn-exp-input-monitoring">typing EXP</a> · <a href="https://github.com/kizzcross/poke-notch/releases">all releases</a></sub>
 
   <br><br>
 
@@ -240,15 +240,40 @@ PokeNotch is **local first**. There's no account, no analytics and no server of 
 
 ### Download
 
-1. Download **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)** (the newest release; older ones are on the [Releases page](https://github.com/kizzcross/poke-notch/releases)).
-2. Open it and drag **PokeNotch** into **Applications**.
-3. Open PokeNotch from Applications.
+1. Download **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)**. It's always the newest release; older ones are on the [Releases page](https://github.com/kizzcross/poke-notch/releases).
+2. Open it. A window shows **PokeNotch** on the left and **Applications** on the right: drag PokeNotch onto Applications.
+3. Open PokeNotch from Applications (or Spotlight). The first time, macOS warns you. That's expected, see the next step.
 
-PokeNotch isn't notarized by Apple yet, so the first launch shows **"Apple could not verify PokeNotch"**. Click **Done**, then go to **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**. You only do this once. Or, in Terminal:
+### If macOS says it can't verify PokeNotch
+
+On first launch macOS says **"Apple could not verify 'PokeNotch' is free of malware that may harm your Mac or compromise your privacy."** It's not a virus warning: macOS shows it for every app that isn't *notarized* by Apple. Notarization needs a paid Apple Developer account, which PokeNotch doesn't have yet. The app is open source, so you can read every line here or build it yourself.
+
+You only allow it once:
+
+1. On the warning, click **Done**, not **Move to Trash**.
+2. Open **System Settings ▸ Privacy & Security** (*Ajustes do Sistema ▸ Privacidade e Segurança*).
+3. Scroll down to **Security**. It says *"PokeNotch" was blocked to protect your Mac.* Click **Open Anyway** (*Abrir Mesmo Assim*) and confirm with your password or Touch ID.
+4. Open PokeNotch again and click **Open Anyway** on the last prompt. That's it.
+
+Right-click ▸ Open no longer skips this on macOS 15 and later. If macOS instead says **"PokeNotch is damaged and can't be opened"**, or you'd rather use Terminal, run this once, then open the app again:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/PokeNotch.app
 ```
+
+Each update is a new build, so macOS may ask once more after updating. Allow it the same way.
+
+### Let typing earn EXP (Input Monitoring)
+
+PokeNotch counts **how many** keys you press, never **which** ones. macOS asks for permission first, and it takes a minute:
+
+1. Click the PokeNotch icon in the menu bar ▸ **Settings** (or press ⌘,).
+2. Open **Productivity** and turn on **Keyboard XP**.
+3. macOS shows one or two prompts: one to *receive keystrokes* (**Input Monitoring**) and one to *control this computer* (**Accessibility**). Click **Open System Settings** on them, or use the **Open Input Monitoring** and **Open Accessibility** buttons in PokeNotch.
+4. In **System Settings ▸ Privacy & Security**, turn **PokeNotch** on under **Input Monitoring** (*Monitoramento de Entrada*) and under **Accessibility** (*Acessibilidade*) if it's listed there. If PokeNotch isn't in a list, click **+** and pick it from Applications.
+5. Back in PokeNotch, click **Start**. It should say **"Counting your keystrokes"**. If it doesn't, quit PokeNotch and open it again.
+
+After an update, macOS treats the new build as a new app. If typing stops earning EXP, turn PokeNotch **off and on again** in Input Monitoring (and Accessibility). If that doesn't work, remove it with **−** and add it again with **+**.
 
 ### Updating (your save is kept)
 
@@ -292,7 +317,7 @@ Releases are built and published by GitHub Actions when a `v*` tag is pushed. Se
 ### First run
 
 1. Go through the welcome in the notch and **pick your starter**.
-2. Allow **Input Monitoring** (Settings ▸ Productivity) so typing earns EXP.
+2. Let typing earn EXP: see **[Input Monitoring](#let-typing-earn-exp-input-monitoring)** above.
 3. Optional: connect **GitHub** in Settings (a personal access token, stored in the Keychain) for commit and PR EXP.
 4. The **PokéDock** greets you with a welcome card. Choose whether to hide the macOS Dock, then pick a look.
 
