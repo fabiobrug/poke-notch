@@ -22,7 +22,7 @@ struct TrainerTabView: View {
     var body: some View {
         Group {
             if picking {
-                TrainerPicker(selected: game.trainerSpriteID) { id in
+                TrainerPicker(characters: game.trainerLooks, selected: game.trainerSpriteID) { id in
                     game.chooseTrainer(id)
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { picking = false }
                 } onBack: {
@@ -187,11 +187,16 @@ private struct TrainerBackdrop: View {
 // MARK: - Picking your look
 
 struct TrainerPicker: View {
+    let characters: [PlayerCharacter]
     let selected: String
     let onPick: (String) -> Void
     let onBack: () -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+    /// Always three rows, so the grid fits the tab however many looks there are.
+    private var columns: [GridItem] {
+        let count = max(7, (characters.count + 2) / 3)
+        return Array(repeating: GridItem(.flexible(), spacing: 4), count: count)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -201,7 +206,7 @@ struct TrainerPicker: View {
                 Button("Back", action: onBack).buttonStyle(PokeMiniButtonStyle())
             }
             LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(TrainerArt.playerCharacters) { character in
+                ForEach(characters) { character in
                     PickerCell(character: character, selected: character.id == selected) {
                         onPick(character.id)
                     }
@@ -215,6 +220,9 @@ struct TrainerPicker: View {
         let selected: Bool
         let action: () -> Void
         @State private var hovering = false
+
+        /// Your own looks get a gold edge.
+        private var idleStroke: Color { character.exclusive ? PokeUI.gold.opacity(0.7) : PokeUI.keyline }
 
         var body: some View {
             Button(action: action) {
@@ -232,13 +240,13 @@ struct TrainerPicker: View {
                 .frame(height: 54)
                 .background(RoundedRectangle(cornerRadius: 5).fill(selected ? PokeUI.cell : PokeUI.panel))
                 .overlay(RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(selected ? PokeUI.red : (hovering ? PokeUI.frame.opacity(0.7) : PokeUI.keyline),
+                    .strokeBorder(selected ? PokeUI.red : (hovering ? PokeUI.frame.opacity(0.7) : idleStroke),
                                   lineWidth: selected ? 2 : 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .help(character.name)
+            .help(character.exclusive ? "\(character.name) (only yours)" : character.name)
             .accessibilityLabel("\(character.name)\(selected ? ", chosen" : "")")
         }
     }

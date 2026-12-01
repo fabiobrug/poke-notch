@@ -14,6 +14,8 @@ import os
 nonisolated struct PlayerCharacter: Sendable, Equatable, Identifiable {
     let id: String
     let name: String
+    /// Not a player character in the games: only offered to one trainer.
+    var exclusive = false
 }
 
 nonisolated enum TrainerArt {
@@ -31,6 +33,18 @@ nonisolated enum TrainerArt {
         .init(id: "victor", name: "Victor"), .init(id: "gloria", name: "Gloria"),
         .init(id: "florian-s", name: "Florian"), .init(id: "juliana-s", name: "Juliana"),
     ]
+
+    /// Personal looks, offered only to the trainer with that GitHub username
+    /// (lowercased) — nobody else sees them in the picker.
+    static let exclusiveCharacters: [String: [PlayerCharacter]] = [
+        "kizzcross": [.init(id: "n", name: "N", exclusive: true)],
+    ]
+
+    /// What the picker offers you: everyone's looks, plus your own.
+    static func characters(forUser username: String) -> [PlayerCharacter] {
+        let key = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return playerCharacters + (exclusiveCharacters[key] ?? [])
+    }
 
     static var directory: URL { AppPaths.sprites.appendingPathComponent("trainers", isDirectory: true) }
 

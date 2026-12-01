@@ -85,8 +85,21 @@ struct TrainerRulesTests {
             #expect(TrainerArt.isValidID(c.sprite))
         }
         #expect(TrainerArt.playerCharacters.allSatisfy { TrainerArt.isValidID($0.id) })
+        #expect(TrainerArt.exclusiveCharacters.values.joined().allSatisfy { TrainerArt.isValidID($0.id) && $0.exclusive })
         #expect(!TrainerArt.isValidID("../etc"))
         #expect(!TrainerArt.isValidID("red.png"))
+    }
+
+    @Test func personalLooksOnlyForTheirTrainer() {
+        let everyone = TrainerArt.playerCharacters
+        #expect(TrainerArt.characters(forUser: "") == everyone)
+        #expect(TrainerArt.characters(forUser: "someone-else") == everyone)
+        #expect(!everyone.contains { $0.id == "n" })
+        for user in ["kizzcross", "KizzCross", " kizzcross "] {
+            let mine = TrainerArt.characters(forUser: user)
+            #expect(mine.count == everyone.count + 1)
+            #expect(mine.last == PlayerCharacter(id: "n", name: "N", exclusive: true))
+        }
     }
 
     @Test func itemsStartExtendAndRunOut() {

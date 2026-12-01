@@ -42,6 +42,11 @@ extension GameStore {
     var trainerSpriteID: String { trainer.spriteID.isEmpty ? "red" : trainer.spriteID }
     var hasChosenTrainer: Bool { !trainer.spriteID.isEmpty }
 
+    /// The looks you can pick (some are yours alone, by GitHub username).
+    var trainerLooks: [PlayerCharacter] {
+        TrainerArt.characters(forUser: xp.gameSettings().githubUsername)
+    }
+
     func chooseTrainer(_ id: String) {
         guard TrainerArt.isValidID(id) else { return }
         extras.update { $0.trainer.spriteID = id }
