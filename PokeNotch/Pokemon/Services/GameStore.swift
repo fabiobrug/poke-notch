@@ -294,7 +294,9 @@ final class GameStore: ObservableObject {
         var name = encounter.name
         var types = encounter.types
         var evolutionChainID = encounter.evolutionChainID
-        if spritePath == nil, let resolved = try? await repository.resolve(idOrName: String(encounter.speciesID), shiny: encounter.isShiny) {
+        // By pokemon id, so a regional form stays regional (offline placeholders
+        // store the species id there).
+        if spritePath == nil, let resolved = try? await repository.resolve(idOrName: String(encounter.pokemonID), shiny: encounter.isShiny) {
             spritePath = resolved.spriteLocalPath
             name = resolved.name
             types = resolved.types
@@ -433,7 +435,8 @@ final class GameStore: ObservableObject {
         let pool = PokemonPool(maxGeneration: settings.maxGeneration)
         let speciesID = pool.pick(rarityRoll: Double.random(in: 0..<1), indexRoll: Double.random(in: 0..<1))
         let shiny = settings.shinyEnabled && Int.random(in: 1...max(1, settings.shinyOdds)) == 1
-        guard let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: shiny) else { return }
+        let form = await encounters.regionalForm(speciesID: speciesID)
+        guard let resolved = try? await repository.resolve(idOrName: form ?? String(speciesID), shiny: shiny) else { return }
         context.insert(PendingEncounter(
             pokemonID: resolved.pokemonID, speciesID: resolved.speciesID, name: resolved.name,
             isShiny: resolved.isShiny, spriteLocalPath: resolved.spriteLocalPath,

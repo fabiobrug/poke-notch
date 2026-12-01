@@ -41,7 +41,9 @@ actor PokemonRepository {
 
         var speciesID = pokemon.species.id ?? pokemon.id
         var evolutionChainID: Int?
-        var displayName = pokemon.name.capitalized
+        // Species slug, not the pokemon's ("vulpix", not "vulpix-alola"): the
+        // regional prefix is added below.
+        var displayName = pokemon.species.name.capitalized
         var captureRate = CaptureService.defaultCaptureRate
 
         if let species = try? await api.species(String(speciesID)) {
@@ -50,6 +52,8 @@ actor PokemonRepository {
             displayName = species.localizedName(language: "en")
             captureRate = species.captureRate ?? CaptureService.defaultCaptureRate
         }
+        // Regional forms keep the species name with their region ("Alolan Vulpix").
+        displayName = RegionalForms.displayName(speciesName: displayName, formName: pokemon.name)
 
         let remote = shiny ? pokemon.sprites.frontShiny : pokemon.sprites.frontDefault
         let fallbackRemote = remote ?? pokemon.sprites.frontDefault

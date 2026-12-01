@@ -47,7 +47,7 @@ struct EvolutionPromptView: View {
                     .font(.poke(17))
                 HStack(spacing: 5) {
                     Text("Into").font(.poke(11)).foregroundStyle(.secondary)
-                    Text(candidate?.toSpeciesName.capitalized ?? "its next form")
+                    Text(candidate?.displayName ?? "its next form")
                         .font(.poke(12))
                         .foregroundStyle(LinearGradient(colors: [PokeColors.lavender, PokeColors.orchid], startPoint: .leading, endPoint: .trailing))
                     ForEach(pokemon?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
@@ -56,7 +56,7 @@ struct EvolutionPromptView: View {
                     HStack(spacing: 4) {
                         ForEach(choices) { choice in
                             let selected = choice == candidate
-                            Button(choice.toSpeciesName.capitalized) { onChoose(choice) }
+                            Button(choice.displayName) { onChoose(choice) }
                                 .buttonStyle(GameButtonStyle(tint: selected ? PokeColors.lilac : Color.white.opacity(0.25),
                                                              prominent: selected, compact: true))
                         }

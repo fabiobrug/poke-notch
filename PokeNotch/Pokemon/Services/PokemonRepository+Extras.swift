@@ -32,6 +32,25 @@ extension PokemonRepository {
         try? await api.speciesDetails(id: speciesID)
     }
 
+    /// Every pokemon slug of a type, alternate forms included. Nil offline.
+    func typePokemonNames(_ type: String) async -> Set<String>? {
+        try? await api.type(type).pokemonNames
+    }
+
+    /// The catchable regional forms of a species ("vulpix-alola"). Empty when it
+    /// has none; nil offline.
+    func regionalVarieties(speciesID: Int) async -> [String]? {
+        await speciesDetails(speciesID)?.regionalVarieties
+    }
+
+    /// The PokéAPI slug of a Pokémon form by its pokemon id ("vulpix-alola" for
+    /// 10103), from the species' varieties (cached with the species) or the
+    /// pokemon itself. Nil offline.
+    func formName(pokemonID: Int, speciesID: Int) async -> String? {
+        if let name = await speciesDetails(speciesID)?.varietyName(pokemonID: pokemonID) { return name }
+        return try? await api.pokemon(id: pokemonID).name
+    }
+
     /// Root species of the chain (Pichu for Raichu's line). Falls back to itself.
     func chainRoot(speciesID: Int) async -> Int {
         guard let graph = try? await evolutionGraph(forSpecies: String(speciesID)) else { return speciesID }

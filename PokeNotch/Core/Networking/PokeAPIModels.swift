@@ -274,6 +274,14 @@ nonisolated struct PokemonSpeciesDetailsDTO: Codable, Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Regional varieties ("vulpix-alola", "meowth-galar") — see RegionalForms.
+    var regionalVarieties: [String] { RegionalForms.regionalVarieties(varieties.map(\.pokemon.name)) }
+
+    /// The slug of the variety with this pokemon id ("vulpix-alola" for 10103).
+    func varietyName(pokemonID: Int) -> String? {
+        varieties.first { $0.pokemon.id == pokemonID }?.pokemon.name
+    }
+
     /// Mega / Primal varieties ("charizard-mega-x", "kyogre-primal").
     var megaVarieties: [NamedAPIResource] {
         varieties.map(\.pokemon).filter { $0.name.contains("-mega") || $0.name.hasSuffix("-primal") }
@@ -294,6 +302,10 @@ nonisolated struct PokemonTypeDTO: Codable, Sendable {
 
     /// Default-form species ids (alt forms are ≥ 10000 and excluded).
     var speciesIDs: [Int] { pokemon.compactMap(\.pokemon.id).filter { $0 < 10_000 } }
+
+    /// Every pokemon slug of this type, alternate forms included ("vulpix-alola"
+    /// is Ice) — lets a type-themed encounter keep regional forms on theme.
+    var pokemonNames: Set<String> { Set(pokemon.map(\.pokemon.name)) }
 }
 
 /// `/item-category/{name}/` — used to list every Mega Stone.
@@ -336,7 +348,7 @@ nonisolated struct EvolutionChainDTO: Codable, Sendable {
 
     /// One way a species can evolve. PokéAPI expresses many trigger types; PokeNotch
     /// only needs a simplified subset (see EvolutionRuleResolver, Phase 6).
-    nonisolated struct EvolutionDetail: Codable, Sendable {
+    nonisolated struct EvolutionDetail: Codable, Sendable, Hashable {
         let minLevel: Int?
         let minHappiness: Int?
         let trigger: NamedAPIResource?
@@ -347,9 +359,17 @@ nonisolated struct EvolutionChainDTO: Codable, Sendable {
         let gender: Int?
         let minAffection: Int?
         let knownMoveType: NamedAPIResource?
+        /// Only this form evolves this way ("vulpix-alola" → Ice Stone). Regional
+        /// lines and form-only evolutions (Galarian Meowth → Perrserker) use it.
+        var requiredPokemonForm: NamedAPIResource? = nil
+        /// The form it evolves into when not the default one ("ninetales-alola").
+        var evolvedPokemonForm: NamedAPIResource? = nil
+        /// Evolving in this region gives a regional form (Pikachu → Alolan Raichu
+        /// in Alola). PokeNotch has no regions, so these paths are ignored.
+        var region: NamedAPIResource? = nil
 
         enum CodingKeys: String, CodingKey {
-            case trigger, item, gender
+            case trigger, item, gender, region
             case minLevel = "min_level"
             case minHappiness = "min_happiness"
             case minAffection = "min_affection"
@@ -357,6 +377,8 @@ nonisolated struct EvolutionChainDTO: Codable, Sendable {
             case heldItem = "held_item"
             case timeOfDay = "time_of_day"
             case knownMove = "known_move"
+            case requiredPokemonForm = "required_pokemon_form"
+            case evolvedPokemonForm = "evolved_pokemon_form"
         }
     }
 }

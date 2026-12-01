@@ -3,8 +3,9 @@
 //  PokeNotch
 //
 //  Turns productivity milestones into wild encounters. Each newly-crossed milestone
-//  spawns one Pokémon (base species, rarity-weighted, with a shiny roll) and persists
-//  it as a PendingEncounter so it survives restarts and is never lost or duplicated.
+//  spawns one Pokémon (species rarity-weighted, sometimes in a regional form — see
+//  RegionalForms — with a shiny roll) and persists it as a PendingEncounter so it
+//  survives restarts and is never lost or duplicated.
 //
 
 import Foundation
@@ -107,25 +108,31 @@ final class EncounterService {
         }()
         var odds = shinyOdds
         var note: String?
+        // Which regional forms this draw may turn into (see RegionalFilter).
+        var formFilter: RegionalFilter = .any
         if !forceLegendary {
             switch EncounterBias.flavor(ctx, roll: Double.random(in: 0..<1), pickRoll: Double.random(in: 0..<1)) {
             case let .species(id, label, boost) where id <= pool.lastSpeciesID:
                 speciesID = id
                 note = label
                 if odds > 0 { odds = max(1, odds / max(1, boost)) }
+                // Featured species are hand-picked for their event: keep them as listed.
+                formFilter = .keepDefault
             case let .type(type, label):
                 if let list = await repository.typeSpecies(type),
                    let id = EncounterBias.pickSpecies(from: list, pool: pool, roll: Double.random(in: 0..<1)) {
                     speciesID = id
                     note = label
+                    formFilter = .type(type)
                 }
             default:
                 break
             }
         }
         let isShiny = odds > 0 && Int.random(in: 1...odds) == 1
+        let form = await regionalForm(speciesID: speciesID, filter: formFilter)
 
-        if let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: isShiny) {
+        if let resolved = try? await repository.resolve(idOrName: form ?? String(speciesID), shiny: isShiny) {
             let encounter = PendingEncounter(
                 pokemonID: resolved.pokemonID,
                 speciesID: resolved.speciesID,
@@ -152,5 +159,33 @@ final class EncounterService {
             ))
             Log.pokemon.info("wild encounter (offline placeholder) #\(speciesID) @\(milestoneXP)XP")
         }
+    }
+
+    // MARK: - Regional forms
+
+    nonisolated enum RegionalFilter: Equatable, Sendable {
+        /// Any of the species' regional forms may appear.
+        case any
+        /// Keep the default form (featured event species).
+        case keepDefault
+        /// Only forms still of this type, so a themed draw stays on theme: a
+        /// night-time "ghost" Yamask may be Galarian (Ground/Ghost); a "dark"
+        /// Sneasel never turns Hisuian (Fighting/Poison).
+        case type(String)
+    }
+
+    /// Rolls whether a drawn species appears in one of its regional forms
+    /// (`RegionalForms.spawnChance`). Returns the form's slug, or nil for the
+    /// default form (also when offline or the species has none).
+    func regionalForm(speciesID: Int, filter: RegionalFilter = .any) async -> String? {
+        guard filter != .keepDefault,
+              var varieties = await repository.regionalVarieties(speciesID: speciesID),
+              !varieties.isEmpty else { return nil }
+        if case let .type(type) = filter {
+            guard let names = await repository.typePokemonNames(type) else { return nil }
+            varieties = varieties.filter(names.contains)
+        }
+        return RegionalForms.spawnForm(varieties: varieties, roll: Double.random(in: 0..<1),
+                                       pickRoll: Double.random(in: 0..<1))
     }
 }

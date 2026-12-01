@@ -78,9 +78,20 @@ actor PokeAPIClient {
     }
 
     func evolutionChain(id: Int) async throws -> EvolutionChainDTO {
-        // v2 key: entries cached before friendship/time-of-day support lack those fields.
-        try await fetch("evolution-chain/\(id)", cacheKey: "evolution-chain-v2/\(id)", as: EvolutionChainDTO.self,
-                        ttl: PokeAPICache.TTL.evolution)
+        // v3 key: entries cached before regional-form support (v2) lack the
+        // required/evolved form fields; v2 added friendship and time of day.
+        do {
+            return try await fetch("evolution-chain/\(id)", cacheKey: "evolution-chain-v3/\(id)",
+                                   as: EvolutionChainDTO.self, ttl: PokeAPICache.TTL.evolution)
+        } catch {
+            // Offline: an older v2 entry still evolves default forms correctly
+            // (regional forms simply find no path until it's refreshed).
+            if let stale = await cache.value(EvolutionChainDTO.self, key: "evolution-chain-v2/\(id)",
+                                             ttl: .infinity) {
+                return stale
+            }
+            throw error
+        }
     }
 
     /// Convenience: resolve a Pokémon's full evolution chain in one call.

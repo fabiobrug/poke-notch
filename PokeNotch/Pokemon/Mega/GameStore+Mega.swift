@@ -45,7 +45,12 @@ extension GameStore {
     /// Cached Mega forms of a species (nil = not looked up yet).
     func cachedMegaForms(speciesID: Int) -> [MegaForm]? { extras.state.mega.forms[speciesID] }
 
-    func megaForms(of mon: OwnedPokemon) -> [MegaForm] { cachedMegaForms(speciesID: mon.speciesID) ?? [] }
+    /// Its Mega forms. Regional forms have none (a Galarian Slowbro can't become
+    /// Mega Slowbro), even though Megas are looked up by species.
+    func megaForms(of mon: OwnedPokemon) -> [MegaForm] {
+        guard !RegionalForms.isAlternateForm(pokemonID: mon.pokemonID) else { return [] }
+        return cachedMegaForms(speciesID: mon.speciesID) ?? []
+    }
 
     /// Looks up (once) which Mega forms a species has.
     @discardableResult
@@ -59,7 +64,8 @@ extension GameStore {
 
     @discardableResult
     func loadMegaForms(for mon: OwnedPokemon) async -> [MegaForm] {
-        await loadMegaForms(speciesID: mon.speciesID, name: mon.name)
+        guard !RegionalForms.isAlternateForm(pokemonID: mon.pokemonID) else { return [] }
+        return await loadMegaForms(speciesID: mon.speciesID, name: mon.name)
     }
 
     // MARK: - Stones
@@ -102,7 +108,7 @@ extension GameStore {
     func grantRandomUsefulStone(reason: String) async -> Bool {
         var candidates: [MegaForm] = []
         for mon in allOwned() where !PokemonPool.legendaryIDs.contains(mon.speciesID) {
-            let forms = cachedMegaForms(speciesID: mon.speciesID) ?? []
+            let forms = megaForms(of: mon)
             candidates += forms.filter { !hasStone($0) && $0.stoneSlug != nil }
         }
         guard let pick = candidates.randomElement() else { return false }

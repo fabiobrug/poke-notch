@@ -20,6 +20,18 @@ nonisolated struct EvolutionCandidate: Sendable, Equatable, Identifiable {
     let wasConverted: Bool
     var minAffection: Int? = nil
     var timeOfDay: String? = nil
+    /// The regional variety it becomes ("ninetales-alola"); nil = default form.
+    var toFormName: String? = nil
+    /// The regional form it may become instead (see RegionalForms.evolvesRegionally).
+    var regionalFormName: String? = nil
+
+    /// What to resolve in the PokéAPI to get the evolved Pokémon.
+    var resolveKey: String { toFormName ?? String(toSpeciesID) }
+
+    /// What the evolution prompt calls it: "Ninetales", "Alolan Ninetales".
+    var displayName: String {
+        RegionalForms.displayName(speciesName: toSpeciesName.capitalized, formName: toFormName)
+    }
 
     var rule: EvolutionRuleResolver.ResolvedRule {
         EvolutionRuleResolver.ResolvedRule(requiredLevel: requiredLevel, originalTrigger: originalTrigger,
@@ -46,13 +58,15 @@ final class EvolutionService {
     }
 
     /// All next-step evolutions for a species (branching supported), with resolved
-    /// PokeNotch level requirements. Empty for final forms or on network failure.
-    func candidates(speciesID: Int, speciesName: String = "") async -> [EvolutionCandidate] {
+    /// PokeNotch level requirements. `form` is the PokéAPI slug of a regional
+    /// form ("vulpix-alola"), which only follows its own regional paths; nil =
+    /// the default form. Empty for final forms or on network failure.
+    func candidates(speciesID: Int, form: String? = nil) async -> [EvolutionCandidate] {
         // Look up the chain by species id (robust to display-name quirks).
         guard let graph = try? await repository.evolutionGraph(forSpecies: String(speciesID)) else {
             return []
         }
-        let options = graph.options(fromSpeciesID: speciesID)
+        let options = graph.options(fromSpeciesID: speciesID, form: form)
         return options.map { option in
             let rule = resolver.resolve(option)
             return EvolutionCandidate(
@@ -62,16 +76,39 @@ final class EvolutionService {
                 originalTrigger: rule.originalTrigger,
                 wasConverted: rule.wasConverted,
                 minAffection: rule.minAffection,
-                timeOfDay: rule.timeOfDay
+                timeOfDay: rule.timeOfDay,
+                toFormName: option.toFormName,
+                regionalFormName: option.regionalFormName
             )
         }
         .filter { $0.toSpeciesID > 0 }
     }
 
+    /// Every next-step evolution of this Pokémon's own form (regional forms keep
+    /// to their regional line). Empty when its form can't be identified offline,
+    /// so a regional form never evolves down the default line by mistake.
+    /// A default form that can evolve into a regional one (Pikachu → Alolan Raichu)
+    /// does so by its own fixed roll, so the prompt already shows what it becomes.
+    func candidates(for pokemon: OwnedPokemon) async -> [EvolutionCandidate] {
+        guard RegionalForms.isAlternateForm(pokemonID: pokemon.pokemonID) else {
+            return await candidates(speciesID: pokemon.speciesID).map { candidate in
+                guard let regional = candidate.regionalFormName, candidate.toFormName == nil,
+                      RegionalForms.evolvesRegionally(pokemon: pokemon.uuid, into: regional) else { return candidate }
+                var c = candidate
+                c.toFormName = regional
+                return c
+            }
+        }
+        guard let form = await repository.formName(pokemonID: pokemon.pokemonID, speciesID: pokemon.speciesID) else {
+            return []
+        }
+        return await candidates(speciesID: pokemon.speciesID, form: form)
+    }
+
     /// Candidates the Pokémon currently qualifies for (level, friendship, time of day).
     func eligibleCandidates(for pokemon: OwnedPokemon, affection: Int = BondRules.maxAffection,
                             now: Date = Date()) async -> [EvolutionCandidate] {
-        let all = await candidates(speciesID: pokemon.speciesID)
+        let all = await candidates(for: pokemon)
         let time = TimeOfDay.at(now)
         return all.filter {
             EvolutionRuleResolver.qualifies($0.rule, level: pokemon.level, affection: affection, timeOfDay: time)
@@ -82,8 +119,10 @@ final class EvolutionService {
     /// sprite, and updates the OwnedPokemon in place (keeping level/XP/identity).
     @discardableResult
     func evolve(_ pokemon: OwnedPokemon, to candidate: EvolutionCandidate, in context: ModelContext) async -> Bool {
-        guard let resolved = try? await repository.resolve(idOrName: String(candidate.toSpeciesID), shiny: pokemon.isShiny) else {
-            Log.pokemon.error("evolution resolve failed for species \(candidate.toSpeciesID)")
+        // A regional line resolves its own variety ("ninetales-alola"); never fall
+        // back to the default form, or an Alolan Vulpix would become a Kanto Ninetales.
+        guard let resolved = try? await repository.resolve(idOrName: candidate.resolveKey, shiny: pokemon.isShiny) else {
+            Log.pokemon.error("evolution resolve failed for \(candidate.resolveKey, privacy: .public)")
             return false
         }
         pokemon.pokemonID = resolved.pokemonID
