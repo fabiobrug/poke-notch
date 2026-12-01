@@ -21,6 +21,8 @@ struct BoxView: View {
     @State private var selectedID: UUID?
     @State private var query = ""
     @State private var confirmTransfer = false
+    /// The Pokémon whose Summary is open (replaces the box meanwhile).
+    @State private var summaryFor: UUID?
 
     var body: some View {
         let all = game.ownedInDexOrder()
@@ -30,10 +32,23 @@ struct BoxView: View {
         let slice = Array(filtered.dropFirst(box * Self.perBox).prefix(Self.perBox))
         let selected = slice.first { $0.uuid == selectedID } ?? all.first { $0.uuid == selectedID } ?? slice.first
 
-        HStack(alignment: .top, spacing: 6) {
-            BoxPreviewPanel(mon: selected)
-                .frame(width: 184)
-            boxWindow(slice, selected: selected, box: box, boxCount: boxCount)
+        Group {
+            if let id = summaryFor, let index = filtered.firstIndex(where: { $0.uuid == id }) {
+                // ▲ ▼ step through the Box in its order (search included).
+                PokemonSummaryView(mon: filtered[index], onBack: { summaryFor = nil }) { step in
+                    let next = filtered[(index + step + filtered.count) % filtered.count]
+                    summaryFor = next.uuid
+                    selectedID = next.uuid
+                    boxIndex = (filtered.firstIndex { $0.uuid == next.uuid } ?? 0) / Self.perBox
+                }
+                .id(id)
+            } else {
+                HStack(alignment: .top, spacing: 6) {
+                    BoxPreviewPanel(mon: selected) { summaryFor = $0.uuid }
+                        .frame(width: 184)
+                    boxWindow(slice, selected: selected, box: box, boxCount: boxCount)
+                }
+            }
         }
         .padding(.horizontal, 14)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -113,6 +128,7 @@ struct BoxView: View {
 
     @ViewBuilder
     private func slotMenu(_ mon: OwnedPokemon) -> some View {
+        Button("Summary") { selectedID = mon.uuid; summaryFor = mon.uuid }
         Button("Make Partner", systemImage: "heart.fill") { game.setActive(mon) }
         Button("Give Candy (+1 Lv, \(game.feedCost(mon)) candy)", systemImage: "birthday.cake.fill") { game.feedCandy(mon) }
             .disabled(!game.canFeed(mon))
@@ -209,6 +225,7 @@ struct BoxWallpaper: View {
 private struct BoxPreviewPanel: View {
     @EnvironmentObject var game: GameStore
     let mon: OwnedPokemon?
+    let onSummary: (OwnedPokemon) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -222,23 +239,28 @@ private struct BoxPreviewPanel: View {
                     Spacer(minLength: 2)
                     LevelText(level: mon.level, size: 11.5)
                 }
-                HStack(spacing: 4) {
-                    Text(String(format: "No.%03d", mon.speciesID)).font(.poke(9)).foregroundStyle(PokeUI.dim)
-                    if mon.inTeam && !mon.isActive {
-                        Text("· IN PARTY").font(.poke(8.5)).foregroundStyle(PokeUI.gold)
-                    }
-                    Spacer(minLength: 2)
-                    Button { game.toggleFavorite(mon) } label: {
-                        Image(systemName: mon.favorite ? "star.fill" : "star")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(mon.favorite ? PokeUI.gold : PokeUI.dim)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(mon.favorite ? "Unmark favorite" : "Mark as favorite")
-                    .help(mon.favorite ? "Unmark" : "Mark as favorite (protects it from transfer)")
-                }
-                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 54)
+                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 50)
                     .frame(maxWidth: .infinity)
+                    // No. (and "in party") and the favorite star ride on the stage's top
+                    // corners, so the commands keep their room.
+                    .overlay(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(String(format: "No.%03d", mon.speciesID)).font(.poke(9)).foregroundStyle(PokeUI.dim)
+                            if mon.inTeam && !mon.isActive {
+                                Text("IN PARTY").font(.poke(8)).foregroundStyle(PokeUI.gold)
+                            }
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        Button { game.toggleFavorite(mon) } label: {
+                            Image(systemName: mon.favorite ? "star.fill" : "star")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(mon.favorite ? PokeUI.gold : PokeUI.dim)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(mon.favorite ? "Unmark favorite" : "Mark as favorite")
+                        .help(mon.favorite ? "Unmark" : "Mark as favorite (protects it from transfer)")
+                    }
                 HStack(spacing: 3) {
                     ForEach(mon.types, id: \.self) { TypeChip(type: $0) }
                     Spacer(minLength: 0)
@@ -268,6 +290,9 @@ private struct BoxPreviewPanel: View {
     @ViewBuilder
     private func commands(_ mon: OwnedPokemon) -> some View {
         VStack(spacing: 0) {
+            Button("Summary") { onSummary(mon) }
+                .buttonStyle(PokeMenuItemStyle())
+                .help("See its info, stats and moves")
             if mon.isActive {
                 HStack(spacing: 5) {
                     Image(systemName: "heart.fill").font(.system(size: 8)).foregroundStyle(PokeUI.gold)

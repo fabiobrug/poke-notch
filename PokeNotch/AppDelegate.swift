@@ -74,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // actual Application Support data while tests run.
         guard !AppRuntime.isRunningTests else { return }
         NSApp.setActivationPolicy(.accessory)
+        // A new version saves a copy of the game before anything else runs.
+        gameStore.backUpOnUpdate(version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")
         // The Pokétch state and the PokéDock come up first so the menu bar icon's
         // menu already lists the dock.
         PoketchHub.shared.attach(extras: gameStore.extras, game: gameStore)

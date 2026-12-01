@@ -98,3 +98,43 @@ struct SaveSafetyTests {
         ]))
     }
 }
+
+/// Updating keeps a copy of the game: the first launch of a new version writes a
+/// backup into SaveBackups/ (restorable with Import Save).
+@MainActor
+struct UpdateBackupTests {
+    /// The test stores share one temp folder, so count what each test adds.
+    private func backupCount(_ store: GameStore) -> Int {
+        let folder = store.extras.directory.appendingPathComponent("SaveBackups")
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix("update-") }.count
+    }
+
+    @Test func aNewVersionBacksUpTheGameOnce() throws {
+        let (store, ctx) = try makeStore()
+        addMon(ctx, level: 30, speciesID: 25, types: ["electric"])
+        store.defaults.set("1.3.1", forKey: "lastLaunchedVersion")
+        let before = backupCount(store)
+
+        #expect(store.backUpOnUpdate(version: "1.3.1") == nil)          // same version: nothing
+        let url = try #require(store.backUpOnUpdate(version: "1.4.0"))
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(url.lastPathComponent.hasPrefix("update-from-1.3.1-"))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(store.backUpOnUpdate(version: "1.4.0") == nil)          // only the first launch
+        #expect(backupCount(store) == before + 1)
+    }
+
+    @Test func comingFromAVersionThatDidNotRecordItself() throws {
+        let (store, ctx) = try makeStore()
+        addMon(ctx, level: 30, speciesID: 25, types: ["electric"])
+        let url = try #require(store.backUpOnUpdate(version: "1.3.1"))
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(url.lastPathComponent.hasPrefix("update-from-older-"))
+    }
+
+    @Test func aFreshInstallHasNothingToBackUp() throws {
+        let (store, _) = try makeStore()
+        #expect(store.backUpOnUpdate(version: "1.3.1") == nil)
+        #expect(store.defaults.string(forKey: "lastLaunchedVersion") == "1.3.1")
+    }
+}

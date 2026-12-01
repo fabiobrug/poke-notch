@@ -412,7 +412,7 @@ struct PokemonExpandedView: View {
 
 /// One row of the Summary info table: a solid label cell and the value, on
 /// alternating stripes — the games' info pane.
-private struct InfoRow<Value: View>: View {
+struct InfoRow<Value: View>: View {
     let label: String
     let index: Int
     @ViewBuilder var value: Value
@@ -439,7 +439,7 @@ private struct InfoRow<Value: View>: View {
 
 /// The partner window's backdrop: a flat type-tinted wall, a patch of ground and
 /// a faint Poké Ball watermark — like the Summary screen's Pokémon pane.
-private struct PortraitBackdrop: View {
+struct PortraitBackdrop: View {
     let color: Color
     var night = false
 

@@ -20,8 +20,15 @@ Or run this in Terminal:
 xattr -dr com.apple.quarantine /Applications/PokeNotch.app
 ```
 
-### Updating
+### Updating (your save is kept)
 
-Quit PokeNotch and drag the new version over the old one in Applications. Your save stays in `~/Library/Application Support/PokeNotch`.
+Your game lives in `~/Library/Application Support/PokeNotch`, not inside the app, so updating never touches it.
 
-If typing stops earning EXP after an update, turn PokeNotch off and on again in **System Settings ▸ Privacy & Security ▸ Input Monitoring**.
+1. *(Optional)* **Settings ▸ Productivity ▸ Export Save…** saves a copy of your game.
+2. Quit PokeNotch (menu bar icon ▸ **Quit PokeNotch**).
+3. Drag the new **PokeNotch** into **Applications** and click **Replace**.
+4. Open it. If macOS blocks it, use **Open Anyway** again, as on the first install.
+
+From 1.3.1 on, the first launch of a new version also backs up your game on its own (**Settings ▸ Productivity ▸ Show Backups**; **Import Save…** restores it).
+
+If typing stops earning EXP after an update, turn PokeNotch off and on again in **System Settings ▸ Privacy & Security ▸ Input Monitoring**. Don't remove the old version with an "uninstaller" app: those delete your save too.

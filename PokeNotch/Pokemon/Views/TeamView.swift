@@ -18,6 +18,8 @@ struct TeamView: View {
 
     /// The member whose moves you're picking (replaces the party screen meanwhile).
     @State private var movesFor: UUID?
+    /// The member whose Summary is open (replaces the party screen meanwhile).
+    @State private var summaryFor: UUID?
 
     var body: some View {
         if let id = movesFor, let mon = game.teamMembers().first(where: { $0.uuid == id }) {
@@ -25,6 +27,16 @@ struct TeamView: View {
                 .id(mon.uuid)
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
+        } else if let id = summaryFor {
+            let team = game.teamMembers()
+            if let index = team.firstIndex(where: { $0.uuid == id }) {
+                PokemonSummaryView(mon: team[index], onBack: { summaryFor = nil }) { step in
+                    summaryFor = team[(index + step + team.count) % team.count].uuid
+                }
+                .id(id)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+            }
         } else {
             party
         }
@@ -33,7 +45,7 @@ struct TeamView: View {
     private var party: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                PartyScreen(editing: $editing) { movesFor = $0.uuid }
+                PartyScreen(editing: $editing, onMoves: { movesFor = $0.uuid }, onSummary: { summaryFor = $0.uuid })
                 if editing {
                     BenchPicker()
                         .transition(.opacity.combined(with: .move(edge: .top)))

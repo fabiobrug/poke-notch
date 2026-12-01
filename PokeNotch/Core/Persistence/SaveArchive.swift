@@ -218,6 +218,20 @@ extension GameStore {
         Log.app.info("save exported (\(self.allOwned().count) Pokémon)")
     }
 
+    /// The first launch of a new version saves a copy of the game first
+    /// (SaveBackups/update-from-<old>-<time>.pokenotch), so an update can always be
+    /// undone with Import Save. Versions before 1.3.1 didn't record themselves: an
+    /// unknown last version with a game already in progress counts as an update.
+    @discardableResult
+    func backUpOnUpdate(version: String) -> URL? {
+        let key = "lastLaunchedVersion"
+        let last = defaults.string(forKey: key)
+        defaults.set(version, forKey: key)
+        guard last != version else { return nil }
+        if last == nil && allOwned().isEmpty { return nil }   // a fresh install
+        return writeAutomaticBackup(reason: "update-from-\(last ?? "older")")
+    }
+
     /// A safety copy written automatically before an import replaces everything.
     @discardableResult
     func writeAutomaticBackup(reason: String, now: Date = Date()) -> URL? {

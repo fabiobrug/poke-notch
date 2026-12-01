@@ -128,11 +128,16 @@ struct PartyScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Opens the picked member's move picker (the Party is also your League team).
     let onMoves: (OwnedPokemon) -> Void
+    /// Opens the picked member's Summary.
+    let onSummary: (OwnedPokemon) -> Void
 
-    init(editing: Binding<Bool>, initialSelection: UUID? = nil, onMoves: @escaping (OwnedPokemon) -> Void = { _ in }) {
+    init(editing: Binding<Bool>, initialSelection: UUID? = nil,
+         onMoves: @escaping (OwnedPokemon) -> Void = { _ in },
+         onSummary: @escaping (OwnedPokemon) -> Void = { _ in }) {
         _editing = editing
         _selected = State(initialValue: initialSelection)
         self.onMoves = onMoves
+        self.onSummary = onSummary
     }
 
     static let cardHeight: CGFloat = 42
@@ -251,6 +256,9 @@ struct PartyScreen: View {
                 Button("Done") { editing = false }
                     .buttonStyle(.game(PokeGameColors.run, compact: true))
             } else if let mon = picked {
+                Button("Summary") { onSummary(mon) }
+                    .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
+                    .help("See \(mon.displayName)'s info, stats and moves")
                 if !mon.isActive {
                     Button("Partner") { game.setActive(mon) }
                         .buttonStyle(.game(PokeGameColors.pokemon, compact: true))

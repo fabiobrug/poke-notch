@@ -58,14 +58,14 @@ Hover the notch to open it. The menu under the camera has **League** (once you'v
   </tr>
   <tr>
     <td align="center"><b>Partner:</b> level, EXP, friendship, today's commits and keys, and candy to feed it.</td>
-    <td align="center"><b>Party:</b> the HGSS party screen. Pick a Pokémon to make it your partner, feed it or choose its four moves.</td>
+    <td align="center"><b>Party:</b> the HGSS party screen. Pick a Pokémon to see its <b>Summary</b> (info, stats, moves), make it your partner, feed it or choose its moves.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/notch-box.png" alt="PC Box"></td>
     <td width="50%"><img src="docs/screenshots/notch-trainer.png" alt="Trainer Card"></td>
   </tr>
   <tr>
-    <td align="center"><b>PC Box:</b> every catch in Pokédex order, with search, favorites and transfers for candy.</td>
+    <td align="center"><b>PC Box:</b> every catch in Pokédex order, with search, favorites, a Summary for each and transfers for candy.</td>
     <td align="center"><b>Trainer Card:</b> drawn like the DS card. It changes colour with your stars and saves as an image.</td>
   </tr>
   <tr>
@@ -250,7 +250,19 @@ PokeNotch isn't notarized by Apple yet, so the first launch shows **"Apple could
 xattr -dr com.apple.quarantine /Applications/PokeNotch.app
 ```
 
-To update, quit PokeNotch and drag the new version over the old one. Your save stays put. If typing stops earning EXP after an update, turn PokeNotch off and on again in **Privacy & Security ▸ Input Monitoring**.
+### Updating (your save is kept)
+
+Your game doesn't live inside the app. It's in `~/Library/Application Support/PokeNotch`, so replacing the app never touches your Pokémon, badges or progress.
+
+1. *(Optional, for peace of mind)* **Settings ▸ Productivity ▸ Export Save…** saves your whole game to a `.pokenotch` file.
+2. Quit PokeNotch: menu bar icon ▸ **Quit PokeNotch**. Quitting also puts the macOS Dock back.
+3. Download the new **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)**, open it, drag **PokeNotch** into **Applications** and click **Replace**.
+4. Open PokeNotch. If macOS says it can't verify it, allow it again under **Privacy & Security ▸ Open Anyway**. Each new build needs this once.
+
+From 1.3.1 on, the first launch of a new version also writes a backup of your game on its own. You can see the backups under **Settings ▸ Productivity ▸ Show Backups**. **Import Save…** restores any backup or exported file.
+
+- If typing stops earning EXP after an update, turn PokeNotch off and on again in **Privacy & Security ▸ Input Monitoring**.
+- Don't remove the old version with an "uninstaller" app (AppCleaner and the like). Those also delete `~/Library/Application Support/PokeNotch`, and your save with it. Dragging the new app over the old one is all it takes.
 
 ### Build from source
 
