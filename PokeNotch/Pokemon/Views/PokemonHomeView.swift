@@ -142,14 +142,17 @@ extension GameStore {
     }
 }
 
-/// The home menu: words in the game font, the ▶ cursor and a framed box on the
-/// screen you're on — like a handheld game's menu, not an icon toolbar.
+/// The home menu: words in the game font spread evenly across the whole width
+/// (lined up with the windows below), the ▶ cursor and a red bar under the
+/// screen you're on. Sub-screens use the slotted `PokeSegmentBar` instead, so the
+/// two levels never look alike.
 private struct PokeMenuBar: View {
     @Binding var tab: PokemonHomeView.Tab
     /// The League leads the menu once it's your main screen.
     var leagueFirst = false
     /// Hidden once your partner lives in the League's home.
     var showsPartner = true
+    @Namespace private var indicator
 
     private var items: [PokeTabBar<PokemonHomeView.Tab>.Item] {
         let league = PokeTabBar<PokemonHomeView.Tab>.Item(id: .league, title: "League", short: "League")
@@ -166,7 +169,63 @@ private struct PokeMenuBar: View {
     }
 
     var body: some View {
-        PokeTabBar(items: items, selection: $tab)
+        ViewThatFits(in: .horizontal) {
+            row(short: false)
+            row(short: true)
+        }
+    }
+
+    private func row(short: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(items, id: \.id) { item in
+                MainMenuTab(title: short ? (item.short ?? item.title) : item.title,
+                            selected: tab == item.id, indicator: indicator) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = item.id }
+                }
+                .help(item.title)
+                .accessibilityLabel(item.title)
+            }
+        }
+        .background(alignment: .bottom) { Rectangle().fill(PokeUI.keyline.opacity(0.7)).frame(height: 1) }
+    }
+}
+
+/// One word of the home menu: an equal share of the row, ▶ + red bar when selected.
+private struct MainMenuTab: View {
+    let title: String
+    let selected: Bool
+    let indicator: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                PokeArrow(size: 7)
+                    .opacity(selected ? 1 : (hovering ? 0.55 : 0))
+                Text(title).font(.poke(12)).fixedSize()
+                    .foregroundStyle(selected ? PokeUI.text : (hovering ? PokeUI.text.opacity(0.85) : PokeUI.dim))
+                    .pokeTextShadow()
+            }
+            // The cursor hangs in the margin so the word itself sits centered.
+            .padding(.trailing, 9)
+            .padding(.horizontal, 4)
+            .frame(height: 23)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) {
+                if selected {
+                    Capsule().fill(PokeUI.red)
+                        .overlay(Capsule().strokeBorder(PokeUI.ink.opacity(0.5), lineWidth: 0.75))
+                        .frame(height: 3)
+                        .padding(.horizontal, 6)
+                        .matchedGeometryEffect(id: "indicator", in: indicator)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

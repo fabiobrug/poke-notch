@@ -17,9 +17,10 @@ struct BattleTabView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            PokeTabBar(items: [.init(id: Mode.raid, title: "Raid"), .init(id: Mode.gyms, title: "Gyms"),
-                               .init(id: Mode.tower, title: "Battle Tower", short: "Tower")],
-                       selection: $mode, size: 11)
+            PokeSegmentBar(items: [.init(id: Mode.raid, title: "Raid"), .init(id: Mode.gyms, title: "Gyms"),
+                                   .init(id: Mode.tower, title: "Battle Tower", short: "Tower")],
+                           selection: $mode)
+                .padding(.horizontal, 14)
 
             switch mode {
             case .raid: RaidView()

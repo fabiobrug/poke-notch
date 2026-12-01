@@ -277,6 +277,99 @@ struct PokePagePlate: View {
     }
 }
 
+/// A screen's own pages (League: Gym / Challengers…, Battle: Raid / Gyms…): one
+/// dark slot across the whole width, split into equal segments; the page you're on
+/// is a framed plate inside it. `leading` (e.g. the League's region) sits at the
+/// slot's start behind a divider. Deliberately unlike the home menu above it, so
+/// the two levels read apart.
+struct PokeSegmentBar<ID: Hashable, Leading: View>: View {
+    struct Item {
+        let id: ID
+        let title: String
+        var short: String? = nil
+        /// A count to flag (challengers waiting…); hidden when 0.
+        var badge = 0
+    }
+
+    let items: [Item]
+    @Binding var selection: ID
+    var height: CGFloat = 22
+    @ViewBuilder var leading: () -> Leading
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            bar(short: false)
+            bar(short: true)
+        }
+    }
+
+    private func bar(short: Bool) -> some View {
+        HStack(spacing: 2) {
+            if Leading.self != EmptyView.self {
+                leading()
+                Rectangle().fill(PokeUI.keyline).frame(width: 1).padding(.vertical, 3)
+                    .padding(.trailing, 1)
+            }
+            ForEach(items, id: \.id) { item in
+                Segment(title: short ? (item.short ?? item.title) : item.title, badge: item.badge,
+                        selected: selection == item.id) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selection = item.id }
+                }
+                .help(item.title)
+                .accessibilityLabel(item.badge > 0 ? "\(item.title) (\(item.badge))" : item.title)
+            }
+        }
+        .padding(2)
+        .frame(height: height)
+        .background(RoundedRectangle(cornerRadius: 6).fill(PokeUI.panel.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(PokeUI.keyline.opacity(0.9), lineWidth: 1))
+    }
+
+    private struct Segment: View {
+        let title: String
+        let badge: Int
+        let selected: Bool
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 4) {
+                    Text(title).font(.poke(10)).fixedSize()
+                        .foregroundStyle(selected ? PokeUI.text : (hovering ? PokeUI.text.opacity(0.85) : PokeUI.dim))
+                        .pokeTextShadow()
+                    if badge > 0 {
+                        Text("\(badge)").font(.poke(8).monospacedDigit()).foregroundStyle(.white)
+                            .padding(.horizontal, 4).frame(minWidth: 13, minHeight: 12)
+                            .background(Capsule().fill(PokeUI.red))
+                            .fixedSize()
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 4).fill(PokeUI.cell)
+                        RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.frame, lineWidth: 1.5)
+                    } else if hovering {
+                        RoundedRectangle(cornerRadius: 4).fill(PokeUI.panelAlt)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    }
+}
+
+extension PokeSegmentBar where Leading == EmptyView {
+    init(items: [Item], selection: Binding<ID>, height: CGFloat = 22) {
+        self.init(items: items, selection: selection, height: height) { EmptyView() }
+    }
+}
+
 /// A command in a game menu list ("MAKE PARTNER", "TRANSFER"…): plain words in
 /// the game font; the ▶ cursor and a highlight appear on the one you point at.
 struct PokeMenuItemStyle: ButtonStyle {

@@ -168,18 +168,15 @@ private struct CareerScreen: View {
     var body: some View {
         let r = game.regionLeague(region)
         VStack(spacing: 5) {
-            HStack(spacing: 6) {
-                RegionPlate(region: region, action: onRegions)
-                Spacer(minLength: 2)
-                PokeTabBar(items: [.init(id: LeagueNetworkView.CareerPage.gym, title: "Gym"),
+            // Your gym first, then what needs you (challengers), then setup and standing.
+            PokeSegmentBar(items: [.init(id: LeagueNetworkView.CareerPage.gym, title: "Gym"),
+                                   .init(id: .challenges, title: "Challengers", short: "Fights", badge: r.pending.count),
                                    .init(id: .team, title: "Team"),
                                    .init(id: .ranking, title: "Ranking", short: "Rank"),
-                                   .init(id: .challenges, title: r.pending.isEmpty ? "Challengers" : "Challengers (\(r.pending.count))",
-                                         short: r.pending.isEmpty ? "Fights" : "Fights (\(r.pending.count))"),
                                    .init(id: .legacy, title: "Legacy")],
-                           selection: $page, size: 10)
+                           selection: $page) {
+                RegionPlate(region: region, action: onRegions)
             }
-            .frame(height: 24)
 
             Group {
                 switch page {
@@ -195,7 +192,8 @@ private struct CareerScreen: View {
     }
 }
 
-/// The region your career runs in; click to move to another one.
+/// The region your career runs in, as the label at the start of the League's page
+/// slot (gold, like a place name); click to move to another one.
 private struct RegionPlate: View {
     let region: GymRegion
     let action: () -> Void
@@ -203,14 +201,14 @@ private struct RegionPlate: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Text(region.name.uppercased()).font(.poke(12.5)).foregroundStyle(PokeUI.text).pokeTextShadow()
-                PokeArrow(color: hovering ? PokeUI.frame : PokeUI.dim, size: 6).rotationEffect(.degrees(90))
+            HStack(spacing: 4) {
+                Text(region.name.uppercased()).font(.poke(10.5)).fixedSize()
+                    .foregroundStyle(PokeUI.gold).pokeTextShadow()
+                PokeArrow(color: hovering ? PokeUI.frame : PokeUI.dim, size: 5).rotationEffect(.degrees(90))
             }
-            .padding(.horizontal, 9)
-            .frame(height: 22)
-            .background(alignment: .bottom) { Rectangle().fill(PokeUI.red).frame(height: 3).padding(.horizontal, 3).padding(.bottom, 3) }
-            .pokeWindow(fill: hovering ? PokeUI.cell : PokeUI.panelAlt, radius: 5)
+            .padding(.horizontal, 7)
+            .frame(maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 4).fill(hovering ? PokeUI.panelAlt : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
