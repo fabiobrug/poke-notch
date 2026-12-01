@@ -420,6 +420,22 @@ final class WindowManager: NSObject {
             return false
         }
 
+        // Swipes are a trackpad / Magic Mouse gesture (they have phases and precise
+        // deltas). A plain mouse wheel only ever scrolls: it never opens or closes
+        // the notch (tools like Mos or Logi Options also flip its direction behind
+        // macOS's back, so its "up" can't be trusted).
+        guard event.hasPreciseScrollingDeltas, !(event.phase.isEmpty && event.momentumPhase.isEmpty) else {
+            resetScrollGesture()
+            return false
+        }
+
+        // Open, the notch's lists (PC Box, Pokédex, moves…) get their scrolling; only
+        // a swipe over the top strip (camera + menu) closes it.
+        if appState.isExpanded, !Self.isOverTopStrip(NSEvent.mouseLocation, of: gestureFrame) {
+            resetScrollGesture()
+            return false
+        }
+
         if shouldLetExpandedCalendarHandleScroll(in: gestureFrame) {
             resetScrollGesture()
             return false
@@ -469,10 +485,24 @@ final class WindowManager: NSObject {
         normalizedScrollDelta(for: event, value: event.scrollingDeltaY)
     }
 
+    /// The swipe in the direction the fingers moved (negative = down), whatever the
+    /// Mac's "natural scrolling" setting: macOS flips the deltas for natural
+    /// scrolling and says so in `isDirectionInvertedFromDevice`.
     private func normalizedScrollDelta(for event: NSEvent, value: CGFloat) -> CGFloat {
-        let multiplier: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 8
-        let inversion: CGFloat = event.isDirectionInvertedFromDevice ? -1 : 1
+        Self.fingerDelta(value, inverted: event.isDirectionInvertedFromDevice, precise: event.hasPreciseScrollingDeltas)
+    }
+
+    nonisolated static func fingerDelta(_ value: CGFloat, inverted: Bool, precise: Bool) -> CGFloat {
+        let multiplier: CGFloat = precise ? 1 : 8
+        let inversion: CGFloat = inverted ? -1 : 1
         return value * multiplier * inversion
+    }
+
+    /// The top of the open notch: the camera and the menu (screen coordinates, y up).
+    nonisolated static let topStripHeight: CGFloat = 72
+
+    nonisolated static func isOverTopStrip(_ point: NSPoint, of frame: NSRect) -> Bool {
+        point.y >= frame.maxY - topStripHeight && point.x >= frame.minX && point.x <= frame.maxX
     }
 
     private func isVerticalScrollSwipe(_ delta: CGPoint) -> Bool {

@@ -110,9 +110,13 @@ final class PokeDockController: NSObject {
                 MacDockControl.apply(mode, prefs: &d)
             }
         }
+        // `@Published` sends on willSet: hop to the next turn so `prefs` (read from
+        // the hub) is already the new value. Without it "Show PokéDock" off kept the
+        // bar, and every dock setting applied one change late.
         hub.$state
             .map(\.dock)
             .removeDuplicates()
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.applyPrefs() }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -356,7 +360,9 @@ final class PokeDockController: NSObject {
         show.target = self
         show.state = prefs.enabled ? .on : .off
         menu.addItem(show)
-        let settings = NSMenuItem(title: "PokéDock Settings…", action: #selector(openSettings), keyEquivalent: "")
+        // Not "…Settings…": macOS adds a gear to such titles, which pushed this whole
+        // section of the menu out of line with the rest.
+        let settings = NSMenuItem(title: "Customize PokéDock…", action: #selector(openSettings), keyEquivalent: "")
         settings.target = self
         settings.isEnabled = prefs.enabled
         menu.addItem(settings)
