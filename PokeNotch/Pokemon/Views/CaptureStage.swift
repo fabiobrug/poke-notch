@@ -3,7 +3,8 @@
 //  PokeNotch
 //
 //  The wild-encounter arena, drawn from one `CaptureFrame` of the capture
-//  choreography: the wild Pokémon on its platform (top-right), your partner
+//  choreography, like a DS battle: the place (a real battle background), the
+//  wild Pokémon on its patch of ground (top-right), your partner seen from behind
 //  (bottom-left), the ball, and its flat effects (the pop, the red energy, the
 //  dust where it lands, the stars of a catch). No state and no animation of its
 //  own — the caller supplies the moment (TimelineView), so frames are exact.
@@ -21,6 +22,8 @@ struct CaptureStage<HUD: View>: View {
     var aura: Color?
     var partnerPath: String?
     var partnerColor: Color
+    /// The battle background (Showdown art path); nil = the flat arena.
+    var art: String? = nil
     /// Your partner's emotion bubble ("!" when the wild one appears, joy on a catch…).
     var partnerReaction: PartnerReaction? = nil
     var partnerMood: EmoteKind? = nil
@@ -39,9 +42,13 @@ struct CaptureStage<HUD: View>: View {
             let g = CaptureGeometry(size: proxy.size)
             let f = frame(in: g)
             ZStack {
-                ArenaBackground(left: partnerColor, right: wildColor)
+                if let art {
+                    BattleBackdrop(art: art, fallbackLeft: partnerColor, fallbackRight: wildColor)
+                } else {
+                    ArenaBackground(left: partnerColor, right: wildColor)
+                }
 
-                BattlePlatform(color: wildColor, width: 110)
+                GroundBase(width: 124)
                     .position(g.wildPlatform)
                 if let aura {
                     LoopingPhase(period: 2) { p in
@@ -56,11 +63,11 @@ struct CaptureStage<HUD: View>: View {
                 }
                 wildSprite(f, g)
 
-                BattlePlatform(color: partnerColor, width: 100)
+                GroundBase(width: 150)
                     .position(g.partnerPlatform)
                 if let partnerPath {
-                    SpriteImage(path: partnerPath, size: g.partnerSpriteSize, grounded: true)
-                        .scaleEffect(x: -1, y: 1)
+                    // From behind, like your Pokémon in a DS battle.
+                    BattleSprite(frontPath: partnerPath, back: true, size: g.partnerSpriteSize)
                         .pokemonIdle(amplitude: 1.2, period: 1.4)
                         .overlay(alignment: .topTrailing) {
                             MoodBubble(reaction: partnerReaction, mood: partnerMood, size: 24, animated: !reduceMotion)

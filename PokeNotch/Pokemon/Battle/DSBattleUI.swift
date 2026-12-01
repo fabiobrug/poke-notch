@@ -141,6 +141,13 @@ enum BattleScenery {
         GymLook.suggested(for: type ?? "normal").art
     }
 
+    /// Where a wild Pokémon turns up: the place that fits its type, and a route
+    /// (tall grass) for the everyday Normal ones.
+    static func wildArt(forType type: String?) -> String {
+        guard let type, type != "normal" else { return routeArt }
+        return art(forType: type)
+    }
+
     /// The Elite Four's room and the Champion's.
     static func leagueArt(champion: Bool) -> String {
         champion ? ChampionRoomLook.skyPillar.art : EliteRoomLook.crystal.art
@@ -289,6 +296,25 @@ struct DSHPBar: View {
                 }
                 .padding(1.5)
             }
+            .background(RoundedRectangle(cornerRadius: 2).fill(DSBattleColors.track))
+        }
+    }
+}
+
+/// A plain DS gauge (catch chance…): a dark track with a colored fill.
+struct DSMeter: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color(hex: 0x506058))
+                Rectangle()
+                    .fill(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .top, endPoint: .bottom))
+                    .frame(width: geo.size.width * min(1, max(0, fraction)))
+            }
+            .padding(1.5)
             .background(RoundedRectangle(cornerRadius: 2).fill(DSBattleColors.track))
         }
     }

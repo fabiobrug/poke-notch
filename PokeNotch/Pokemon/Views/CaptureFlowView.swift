@@ -2,8 +2,9 @@
 //  CaptureFlowView.swift
 //  PokeNotch
 //
-//  A wild encounter, staged like the games: the wild Pokémon on its platform
-//  top-right, your partner bottom-left, the in-game text box and battle commands.
+//  A wild encounter, staged like a DS battle: a real background, the wild Pokémon
+//  on its ground top-right with its light plate, your partner bottom-left seen
+//  from behind, the white text box and the battle commands.
 //  Throw a Poké Ball and it plays out like the games (CaptureChoreography): the
 //  Pokémon is caught or breaks free based on its catch chance (PokéAPI
 //  capture_rate).
@@ -100,6 +101,7 @@ struct CaptureFlowView: View {
                 aura: isLegendary ? PokeColors.lilac : (encounter?.isShiny == true ? Color.yellow : nil),
                 partnerPath: partnerPath,
                 partnerColor: partnerColor,
+                art: BattleScenery.wildArt(forType: encounter?.types.first),
                 partnerReaction: spottedReaction,
                 partnerMood: partnerMood,
                 ball: ball,
@@ -114,9 +116,7 @@ struct CaptureFlowView: View {
                     .position(x: size.width - 70, y: size.height - 20)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .pokeStage()
     }
 
     private func elapsed(at date: Date) -> Double {
@@ -124,12 +124,18 @@ struct CaptureFlowView: View {
         return runSettled ? run.total : date.timeIntervalSince(runStart)
     }
 
+    /// The wild Pokémon's DS plate: name, types, NEW (or the ball if it's in your
+    /// Pokédex), then the catch chance as a gold bar.
     private var wildCard: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                if isLegendary { Image(systemName: "crown.fill").font(.system(size: 8)).foregroundStyle(PokeColors.lilac) }
-                Text(name).font(.poke(12)).lineLimit(1)
-                if encounter?.isShiny == true { Image(systemName: "sparkles").font(.system(size: 9)).foregroundStyle(.yellow) }
+                if isLegendary {
+                    Image(systemName: "crown.fill").font(.system(size: 8)).foregroundStyle(Color(hex: 0xB07818))
+                }
+                Text(name).font(.poke(12)).dsText().lineLimit(1).minimumScaleFactor(0.7)
+                if encounter?.isShiny == true {
+                    ShinyStar().fill(Color(hex: 0xE8B020)).frame(width: 9, height: 9).help("Shiny!")
+                }
                 ForEach(encounter?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
                 Spacer(minLength: 2)
                 if isNewSpecies {
@@ -142,13 +148,13 @@ struct CaptureFlowView: View {
                 }
             }
             HStack(spacing: 4) {
-                Text("CATCH").font(.poke(8)).foregroundStyle(PokeUI.gold)
-                GameBar(fraction: probability, colors: [PokeUI.gold], height: 5)
-                Text("\(chancePercent)%").font(.poke(8).monospacedDigit()).foregroundStyle(.secondary)
+                Text("CATCH").font(.poke(8)).foregroundStyle(Color(hex: 0xB07818))
+                DSMeter(fraction: probability, color: Color(hex: 0xF0B828)).frame(height: 6)
+                Text("\(chancePercent)%").font(.poke(8.5).monospacedDigit()).dsText()
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .pokeWindow(fill: PokeUI.panel, radius: 7)
+        .padding(.leading, 9).padding(.trailing, 15).padding(.vertical, 6)
+        .dsPlate(pointsRight: true)
     }
 
     private var ballsCard: some View {
@@ -158,7 +164,7 @@ struct CaptureFlowView: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .pokeWindow(fill: PokeUI.panel, radius: 6)
+        .dsPlate()
         .help("\(attemptsLeft) \(ball.displayName)s left")
     }
 
@@ -181,7 +187,7 @@ struct CaptureFlowView: View {
 
     private var commandBar: some View {
         HStack(spacing: 8) {
-            PokeDialogBox(text: message)
+            PokeDialogBox(text: message, light: true)
             if phase == .ready || phase == .brokeFree {
                 VStack(spacing: 4) {
                     HStack(spacing: 4) {
@@ -195,7 +201,7 @@ struct CaptureFlowView: View {
                         .buttonStyle(.game(masterBall ? Color(hex: 0x7E22CE) : PokeGameColors.fight, compact: true))
                         if !masterBall {
                             Button(action: onRun) {
-                                Label("RUN", systemImage: "figure.run").frame(maxWidth: .infinity)
+                                Text("RUN").frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.game(PokeGameColors.run, compact: true))
                             .help("Run away — skips this Pokémon for good")
