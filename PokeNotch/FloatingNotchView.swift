@@ -1101,11 +1101,12 @@ struct FloatingNotchView: View {
     /// still runs, naps and emotes like in the bare notch.
     private var musicWingPartner: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            // Smaller than the bare-notch partner: the song is the star here.
             PartnerSprite(path: game.collapsedPartnerSpritePath(now: timeline.date),
-                          size: max(18, Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)) - 4),
+                          size: max(16, Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)) - 9),
                           activity: game.companionActivity(now: timeline.date),
                           bounceTick: game.keyTick, hopTick: game.hopTick, reaction: game.partnerReaction,
-                          balloonSize: 13, balloonLift: 0.2, paceDistance: 3)
+                          balloonSize: 11, balloonLift: 0.2, paceDistance: 3)
                 .padding(.top, 3)
                 .allowsHitTesting(false)
         }

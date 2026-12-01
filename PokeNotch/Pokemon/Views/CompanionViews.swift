@@ -71,10 +71,11 @@ struct CollapsedCompanionView: View {
 // MARK: - Feature companion
 
 /// A small companion that peeks beside a notch feature chip (HUD, battery, focus…)
-/// so the Pokémon feels present across the app, not just in music.
+/// so the Pokémon feels present across the app — a detail, never bigger than the
+/// alert it sits next to.
 struct FeatureCompanionView: View {
     let spritePath: String?
-    var size: CGFloat = 26
+    var size: CGFloat = 19
     var animationsEnabled: Bool = true
 
     var body: some View {

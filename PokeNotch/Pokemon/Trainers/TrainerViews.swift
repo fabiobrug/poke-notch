@@ -55,7 +55,7 @@ struct TrainerTabView: View {
     private var portrait: some View {
         let partner = game.activePokemon()
         return ZStack {
-            TrainerBackdrop(color: partner?.typeColor ?? PokeUI.blue)
+            TrainerBackdrop(color: PokeUI.blue)
             VStack(spacing: 0) {
                 HStack(spacing: 4) {
                     Text(game.trainerName)
@@ -68,13 +68,15 @@ struct TrainerTabView: View {
                 }
                 .padding(.horizontal, 9).padding(.top, 7)
                 Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: -6) {
+                // Your card: you in front, your partner smaller beside you.
+                HStack(alignment: .bottom, spacing: -10) {
                     TrainerSprite(id: game.trainerSpriteID, size: 96)
+                        .zIndex(1)
                     if let partner {
-                        SpriteImage(path: partner.spriteLocalPath, size: 56, grounded: true)
+                        SpriteImage(path: partner.spriteLocalPath, size: 38, grounded: true)
                             .scaleEffect(x: -1, y: 1)
-                            .pokemonIdle(amplitude: 1.2, period: 1.6)
-                            .padding(.bottom, 4)
+                            .pokemonIdle(amplitude: 1, period: 1.8)
+                            .padding(.bottom, 5)
                     }
                 }
                 .padding(.bottom, 6)
