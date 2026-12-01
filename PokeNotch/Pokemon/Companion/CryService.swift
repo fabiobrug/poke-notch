@@ -39,11 +39,14 @@ actor CryService {
             try? data.write(to: target, options: .atomic)
             return target
         }
-        let id = Self.showdownID(pokemonSlug: dto.name, speciesSlug: dto.species.name, isDefaultForm: dto.id < 10_000)
-        if let url = URL(string: "https://play.pokemonshowdown.com/audio/cries/\(id).mp3"),
-           let data = try? await transport.data(from: url), Self.isNativelyPlayable(data) {
-            try? data.write(to: target, options: .atomic)
-            return target
+        // The form's own cry, else the species' (Showdown has no "raichu-alola": a
+        // regional form cries like its species in the games).
+        for id in Self.showdownIDs(pokemonSlug: dto.name, speciesSlug: dto.species.name, isDefaultForm: dto.id < 10_000) {
+            if let url = URL(string: "https://play.pokemonshowdown.com/audio/cries/\(id).mp3"),
+               let data = try? await transport.data(from: url), Self.isNativelyPlayable(data) {
+                try? data.write(to: target, options: .atomic)
+                return target
+            }
         }
         failed.insert(pokemonID)
         Log.pokemon.info("no playable cry for #\(pokemonID)")
@@ -60,6 +63,14 @@ actor CryService {
         if head == "RIFF" || head == "FORM" || head == "caff" { return true }
         if bytes.count >= 8, String(decoding: bytes[4..<8], as: UTF8.self) == "ftyp" { return true }
         return false
+    }
+
+    /// Showdown ids to try, best first: the form's ("raichu-alola"), then the
+    /// species' ("raichu").
+    nonisolated static func showdownIDs(pokemonSlug: String, speciesSlug: String, isDefaultForm: Bool) -> [String] {
+        let form = showdownID(pokemonSlug: pokemonSlug, speciesSlug: speciesSlug, isDefaultForm: isDefaultForm)
+        let species = showdownID(pokemonSlug: speciesSlug, speciesSlug: speciesSlug, isDefaultForm: true)
+        return form == species ? [form] : [form, species]
     }
 
     /// Showdown's id: the species slug without punctuation, plus the form for

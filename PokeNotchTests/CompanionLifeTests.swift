@@ -137,6 +137,10 @@ struct CryAndMeetingTests {
         #expect(CryService.showdownID(pokemonSlug: "charizard-mega-x", speciesSlug: "charizard", isDefaultForm: false) == "charizard-megax")
         #expect(CryService.showdownID(pokemonSlug: "deoxys-normal", speciesSlug: "deoxys", isDefaultForm: true) == "deoxys")
         #expect(CryService.showdownID(pokemonSlug: "kyogre-primal", speciesSlug: "kyogre", isDefaultForm: false) == "kyogre-primal")
+        // A regional form without its own cry falls back to its species'.
+        #expect(CryService.showdownIDs(pokemonSlug: "raichu-alola", speciesSlug: "raichu", isDefaultForm: false)
+                == ["raichu-alola", "raichu"])
+        #expect(CryService.showdownIDs(pokemonSlug: "pikachu", speciesSlug: "pikachu", isDefaultForm: true) == ["pikachu"])
     }
 
     @Test func onlyNativeAudioFormatsArePlayable() {
