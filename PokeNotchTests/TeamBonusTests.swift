@@ -191,7 +191,8 @@ struct TeamBonusTests {
         let team = Array(repeating: member(50, ["electric"], legendary: false), count: 5)
             + [member(50, ["electric"], legendary: true)]
         let bonus = TeamBonusCalculator.compute(team: team)
-        #expect(bonus.keyboardMultiplier <= TeamBonusCalculator.maxXPMultiplier)
+        #expect(bonus.keyboardMultiplier <= TeamBonusCalculator.maxKeyboardMultiplier)
+        #expect(bonus.commitMultiplier <= TeamBonusCalculator.maxXPMultiplier)
     }
 
     @Test func fairyPairGivesOneExtraAttemptCappedAtOne() {

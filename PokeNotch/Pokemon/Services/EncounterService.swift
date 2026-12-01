@@ -23,8 +23,9 @@ final class EncounterService {
     }
 
     /// One encounter for every N commits and every M characters, independently.
+    /// Typing was far stingier than commits at 5000; 1700 is ~3x as frequent.
     static let commitInterval = 5
-    static let characterInterval = 5000
+    static let characterInterval = 1700
     /// Every this much total XP, a legendary Pokémon appears (a rare "benchmark").
     static let legendaryBenchmarkXP = 10_000
 

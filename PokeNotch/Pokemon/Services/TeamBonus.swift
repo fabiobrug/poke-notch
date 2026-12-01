@@ -105,7 +105,7 @@ nonisolated enum TeamBonusCalculator {
     static let encounterTypes: Set<String> = ["fire", "dark", "ghost", "poison"]
 
     /// Per-activated-type buff amounts.
-    static let keyboardPerPair = 0.20
+    static let keyboardPerPair = 0.35
     static let commitPerPair = 0.20
     static let sharedPerPair = 0.05
     static let encounterPerPair = 0.05
@@ -126,6 +126,8 @@ nonisolated enum TeamBonusCalculator {
     static let maxExpeditionSpeedup = 0.60
     /// Hard cap on the keyboard/commit multipliers so stacking can't run away.
     static let maxXPMultiplier = 3.0
+    /// Typing gets a higher ceiling than commits (it was the weaker XP source).
+    static let maxKeyboardMultiplier = 4.0
     /// A legendary in the team multiplies every buff. "Por ter lendário aumenta o buff."
     static let legendaryBoost = 1.5
     /// A "type storm": 3+ of one type counts as this much of a pair (extra oomph).
@@ -220,7 +222,7 @@ nonisolated enum TeamBonusCalculator {
                               + groundPerPair * groundStrength + 0.5 * versatility) * globalFactor
 
         return TeamBonus(
-            keyboardMultiplier: min(maxXPMultiplier, 1.0 + keyboardDelta),
+            keyboardMultiplier: min(maxKeyboardMultiplier, 1.0 + keyboardDelta),
             commitMultiplier: min(maxXPMultiplier, 1.0 + commitDelta),
             sharedXPFraction: min(maxSharedFraction, sharedDelta),
             encounterRateBonus: encounterDelta,

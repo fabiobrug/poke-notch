@@ -12,7 +12,7 @@ nonisolated struct TypingComboTracker {
     static let windowSeconds: TimeInterval = 8
     static let threshold = 120
     /// Extra fraction of the batch's keyboard XP granted while a combo is active.
-    static let comboReward = 0.25
+    static let comboReward = 0.50
 
     private var events: [(time: TimeInterval, count: Int)] = []
 

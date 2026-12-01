@@ -199,10 +199,10 @@ nonisolated struct BreakTracker: Sendable {
 // MARK: - Music groove
 
 nonisolated enum GrooveBonus {
-    static let perDancer = 0.03
-    static let cap = 0.15
+    static let perDancer = 0.05
+    static let cap = 0.30
 
-    /// Keyboard XP bonus while music plays: +3% per team member dancing, cap +15%.
+    /// Keyboard XP bonus while music plays: +5% per team member dancing, cap +30%.
     static func bonus(dancers: Int, isPlaying: Bool) -> Double {
         guard isPlaying else { return 0 }
         return min(cap, perDancer * Double(max(0, dancers)))

@@ -83,8 +83,9 @@ struct ProductivityPerkRuleTests {
 
     @Test func grooveScalesWithDancers() {
         #expect(GrooveBonus.bonus(dancers: 3, isPlaying: false) == 0)
-        #expect(abs(GrooveBonus.bonus(dancers: 3, isPlaying: true) - 0.09) < 1e-9)
+        #expect(abs(GrooveBonus.bonus(dancers: 3, isPlaying: true) - 0.15) < 1e-9)
         #expect(GrooveBonus.bonus(dancers: 6, isPlaying: true) == GrooveBonus.cap)
+        #expect(GrooveBonus.bonus(dancers: 7, isPlaying: true) == GrooveBonus.cap)
     }
 
     @Test func extrasCountersRollOverDaily() {

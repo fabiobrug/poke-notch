@@ -165,7 +165,7 @@ struct TeamDanceFloorView: View {
             if isPlaying && grooveBonus > 0 {
                 GameChip(text: "GROOVE +\(Int((grooveBonus * 100).rounded()))% KEYS", icon: "music.note",
                          color: PokeColors.lilac, filled: true)
-                .help("Each dancing team member adds +3% keyboard XP while music plays (max +15%)")
+                .help("Each dancing team member adds +\(Int((GrooveBonus.perDancer * 100).rounded()))% keyboard XP while music plays (max +\(Int((GrooveBonus.cap * 100).rounded()))%)")
             }
         }
         .padding(.horizontal, 6)
