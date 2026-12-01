@@ -2,8 +2,9 @@
 //  PokemonHomeView.swift
 //  PokeNotch
 //
-//  The default expanded-notch home: a Pokémon-style menu bar (Partner, Party,
-//  Battle, PC Box) over the selected screen.
+//  The default expanded-notch home: a Pokémon-style menu bar over the selected
+//  screen. It opens on your partner — or on the League Network once you've beaten
+//  a region's League (it then leads the menu too).
 //
 
 import SwiftUI
@@ -12,11 +13,17 @@ struct PokemonHomeView: View {
     @EnvironmentObject var game: GameStore
 
     enum Tab: Hashable { case companion, team, battle, league, box, dex, trainer }
-    @State private var tab: Tab
+    /// The screen you picked; nil = the main one (the League once it's unlocked,
+    /// else your partner).
+    @State private var picked: Tab?
 
-    init(initialTab: Tab = .companion) {
-        _tab = State(initialValue: initialTab)
+    init(initialTab: Tab? = nil) {
+        _picked = State(initialValue: initialTab)
     }
+
+    /// Once a region's League is beaten, the League Network is the main screen.
+    private var leagueIsMain: Bool { !game.unlockedNetworkRegions.isEmpty }
+    private var tab: Tab { picked ?? (leagueIsMain ? .league : .companion) }
 
     var body: some View {
         if let session = game.battle {
@@ -29,7 +36,7 @@ struct PokemonHomeView: View {
 
     private var home: some View {
         VStack(spacing: 7) {
-            PokeMenuBar(tab: $tab)
+            PokeMenuBar(tab: Binding(get: { tab }, set: { picked = $0 }), leagueFirst: leagueIsMain)
                 .padding(.top, 2)
                 .padding(.horizontal, 14)
 
@@ -134,16 +141,21 @@ struct PokemonHomeView: View {
 /// screen you're on — like a handheld game's menu, not an icon toolbar.
 private struct PokeMenuBar: View {
     @Binding var tab: PokemonHomeView.Tab
+    /// The League leads the menu once it's your main screen.
+    var leagueFirst = false
 
-    private let items: [PokeTabBar<PokemonHomeView.Tab>.Item] = [
-        .init(id: .companion, title: "Partner", short: "Partner"),
-        .init(id: .team, title: "Party", short: "Party"),
-        .init(id: .battle, title: "Battle", short: "Battle"),
-        .init(id: .league, title: "League", short: "League"),
-        .init(id: .box, title: "PC Box", short: "Box"),
-        .init(id: .dex, title: "Pokédex", short: "Dex"),
-        .init(id: .trainer, title: "Trainer", short: "Card"),
-    ]
+    private var items: [PokeTabBar<PokemonHomeView.Tab>.Item] {
+        let league = PokeTabBar<PokemonHomeView.Tab>.Item(id: .league, title: "League", short: "League")
+        let rest: [PokeTabBar<PokemonHomeView.Tab>.Item] = [
+            .init(id: .companion, title: "Partner", short: "Partner"),
+            .init(id: .team, title: "Party", short: "Party"),
+            .init(id: .battle, title: "Battle", short: "Battle"),
+            .init(id: .box, title: "PC Box", short: "Box"),
+            .init(id: .dex, title: "Pokédex", short: "Dex"),
+            .init(id: .trainer, title: "Trainer", short: "Card"),
+        ]
+        return leagueFirst ? [league] + rest : Array(rest.prefix(3)) + [league] + Array(rest.dropFirst(3))
+    }
 
     var body: some View {
         PokeTabBar(items: items, selection: $tab)

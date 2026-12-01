@@ -246,7 +246,10 @@ extension GameStore {
     func leagueCandidates(_ region: GymRegion) -> [OwnedPokemon] { leagueRoster(region).candidates }
 
     func addToLeagueTeam(_ mon: OwnedPokemon, region: GymRegion) {
-        guard leagueTeamBlockReason(mon, region: region) == nil, !regionLeague(region).team.contains(mon.uuid) else { return }
+        let stored = regionLeague(region).team
+        guard !stored.contains(mon.uuid) else { return }
+        // Only when the saved list looks full, check who is really still there.
+        if stored.count >= LeagueBalance.teamSize, leagueTeam(region).count >= LeagueBalance.teamSize { return }
         updateRegion(region) { r in
             r.team.append(mon.uuid)
             if r.gym?.aceID == nil { r.gym?.aceID = mon.uuid }
@@ -823,9 +826,16 @@ struct LeagueRoster {
             team.insert(team.remove(at: i), at: 0)
         }
         self.team = team
+        // Read each Pokémon's sort keys once (SwiftData property reads are slow;
+        // a plain sort read them thousands of times per render).
         let taken = registered
-        candidates = owned.filter { !taken.contains($0.uuid) }
-            .sorted { $0.level != $1.level ? $0.level > $1.level : $0.speciesID < $1.speciesID }
+        var keyed: [(mon: OwnedPokemon, level: Int, species: Int)] = []
+        keyed.reserveCapacity(owned.count)
+        for mon in owned where !taken.contains(mon.uuid) {
+            keyed.append((mon: mon, level: mon.level, species: mon.speciesID))
+        }
+        keyed.sort { a, b in a.level != b.level ? a.level > b.level : a.species < b.species }
+        candidates = keyed.map(\.mon)
     }
 
     var ace: OwnedPokemon? { team.first }

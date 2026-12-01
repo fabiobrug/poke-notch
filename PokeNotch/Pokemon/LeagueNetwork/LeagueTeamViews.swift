@@ -36,7 +36,7 @@ struct TeamScreen: View {
                 SectionLabel(text: "Defense team")
                 if let type = roster.bonusType { BonusTag(type: type) }
                 Spacer()
-                Text(team.isEmpty ? "" : "Click: moves · double-click: goes first").font(.poke(8)).foregroundStyle(PokeUI.dim)
+                Text(team.isEmpty ? "" : "Click: moves · hover: first / remove").font(.poke(8)).foregroundStyle(PokeUI.dim)
                 Text("\(team.count)/\(LeagueBalance.teamSize)").font(.poke(9.5).monospacedDigit()).foregroundStyle(PokeUI.dim)
             }
             HStack(spacing: 4) {
@@ -146,18 +146,30 @@ struct TeamScreen: View {
                     }
                     .buttonStyle(.plain).padding(2)
                     .help("Remove from the team")
+                    if !first {
+                        Button(action: onFirst) {
+                            Text("1ST").font(.poke(7)).foregroundStyle(PokeUI.ink)
+                                .padding(.horizontal, 3).padding(.vertical, 1)
+                                .background(RoundedRectangle(cornerRadius: 2).fill(PokeUI.frame))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(3)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .help("Send it out first")
+                    }
                 }
             }
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
-            .onTapGesture(count: 2, perform: onFirst)
-            .onTapGesture(count: 1, perform: onMoves)
+            // One tap only: a double-tap gesture made every click wait to see if a
+            // second one was coming.
+            .onTapGesture(perform: onMoves)
             .contextMenu {
                 Button("Moves…", action: onMoves)
                 Button("Goes first", action: onFirst)
                 Button("Remove", action: onRemove)
             }
-            .help("\(mon.displayName): click to pick its moves\(first ? "" : ", double-click to send it out first")")
+            .help("\(mon.displayName): click to pick its moves")
         }
     }
 }
