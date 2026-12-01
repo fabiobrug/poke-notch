@@ -27,13 +27,13 @@ struct CollapsedCompanionView: View {
     var activity: CompanionActivity = .idle
     /// Bumped for a one-shot hop (commit, waking up).
     var hopTick: Int = 0
-    /// Bumped on each pet (heart balloon).
-    var petTick: Int = 0
+    /// A one-shot emotion bubble (pet, level up, "!" when something shows up…).
+    var reaction: PartnerReaction? = nil
 
     var body: some View {
         PartnerSprite(path: spritePath, size: spriteSize, activity: activity, bounceTick: bounceTick,
-                      hopTick: hopTick, petTick: petTick, animationsEnabled: animationsEnabled,
-                      balloonSize: 11, paceDistance: 5)
+                      hopTick: hopTick, reaction: reaction, animationsEnabled: animationsEnabled,
+                      balloonSize: 16, balloonLift: 0.25, paceDistance: 5)
             .background {
                 if let pendingGlow {
                     LoopingPhase(period: 1.8, active: animationsEnabled && activity != .busy) { p in
@@ -240,7 +240,8 @@ struct PokemonExpandedView: View {
     var affection: Int? = nil
     var activity: CompanionActivity = .idle
     var timeOfDay: TimeOfDay = .day
-    var petTick: Int = 0
+    /// The partner's latest emotion bubble (pet, level up, a win…).
+    var reaction: PartnerReaction? = nil
     var hopTick: Int = 0
     var onPet: () -> Void = {}
     /// Extra content in the portrait's corner (Mega Evolution controls).
@@ -251,6 +252,8 @@ struct PokemonExpandedView: View {
 
     /// Fixed heights so the screen always fits under the menu bar in the notch.
     static let windowHeight: CGFloat = 144
+    /// Where the emotion bubble sits relative to the stage's top-right corner.
+    static let bubbleOffset = CGSize(width: 4, height: -14)
     static let dialogHeight: CGFloat = 42
 
     private var shownName: String { megaForm?.displayName ?? pokemon?.displayName ?? "—" }
@@ -329,16 +332,11 @@ struct PokemonExpandedView: View {
             .saturation(activity.isResting ? 0.7 : 1)
             .pokemonBounce(on: bounceTick, anchor: .bottom)
             .pokemonHop(on: hopTick, height: 8)
-            .overlay(alignment: .top) { HeartBurst(tick: petTick).allowsHitTesting(false) }
             .overlay(alignment: .topTrailing) {
-                if let emote = EmoteKind.for(activity) {
-                    LoopingPhase(period: 1.6, curve: .linear, active: animationsEnabled) { phase in
-                        EmoteBalloon(kind: emote, size: 18, phase: phase)
-                    }
-                    .offset(x: -4, y: 2)
-                    .transition(.scale(scale: 0.2, anchor: .bottomLeading).combined(with: .opacity))
-                    .allowsHitTesting(false)
-                }
+                // Talks like a follower in HGSS: a bubble over its head.
+                MoodBubble(reaction: reaction, mood: EmoteKind.for(activity), size: 32,
+                           animated: animationsEnabled)
+                    .offset(x: Self.bubbleOffset.width, y: Self.bubbleOffset.height)
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: activity)
             .contentShape(Rectangle())
@@ -680,28 +678,5 @@ struct FriendshipHearts: View {
         .help("Friendship \(affection)/\(BondRules.maxAffection) — \(BondRules.label(affection)) · \(timeOfDay.label)")
         .accessibilityElement()
         .accessibilityLabel("Friendship \(hearts) of 5 hearts. \(BondRules.label(affection))")
-    }
-}
-
-/// Little hearts floating up when you pet your partner.
-struct HeartBurst: View {
-    let tick: Int
-    @State private var progress: CGFloat = 1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<3, id: \.self) { i in
-                Image(systemName: "heart.fill")
-                    .font(.system(size: i == 1 ? 11 : 8, weight: .bold))
-                    .foregroundStyle(Color(hex: 0xF0A3C4))
-                    .offset(x: CGFloat(i - 1) * 14, y: -progress * (22 + CGFloat(i % 2) * 8))
-                    .opacity(Double(1 - progress))
-            }
-        }
-        .onChange(of: tick) { _, _ in
-            progress = 0
-            withAnimation(.easeOut(duration: reduceMotion ? 0.3 : 0.9)) { progress = 1 }
-        }
     }
 }

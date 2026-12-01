@@ -21,6 +21,9 @@ struct CaptureStage<HUD: View>: View {
     var aura: Color?
     var partnerPath: String?
     var partnerColor: Color
+    /// Your partner's emotion bubble ("!" when the wild one appears, joy on a catch…).
+    var partnerReaction: PartnerReaction? = nil
+    var partnerMood: EmoteKind? = nil
     var ball: PokeballStyle = .poke
     /// The throw in progress (nil: nothing thrown).
     var choreography: CaptureChoreography?
@@ -59,6 +62,10 @@ struct CaptureStage<HUD: View>: View {
                     SpriteImage(path: partnerPath, size: g.partnerSpriteSize, grounded: true)
                         .scaleEffect(x: -1, y: 1)
                         .pokemonIdle(amplitude: 1.2, period: 1.4)
+                        .overlay(alignment: .topTrailing) {
+                            MoodBubble(reaction: partnerReaction, mood: partnerMood, size: 24, animated: !reduceMotion)
+                                .offset(x: 6, y: -6)
+                        }
                         .offset(f.partnerOffset)
                         .position(g.partnerCenter)
                 }

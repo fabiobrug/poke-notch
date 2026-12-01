@@ -58,6 +58,10 @@ extension GameStore {
         streakEggCheck(now: now)
         challengeTick(now: now)
         leagueNetworkTick(now: now)
+        // Worked 50 minutes straight: the partner breaks a sweat (once per block).
+        let tired = needsBreak(now: now)
+        if tired, !tiredNoticed { react(.sweat, duration: PartnerReaction.longDuration, now: now) }
+        tiredNoticed = tired
     }
 
     /// Combined account-wide XP multiplier from perks (Pokédex + rested).
@@ -159,6 +163,7 @@ extension GameStore {
         autoClaimQuests()
         objectWillChange.send()
         if mon.isActive {
+            react(.heart)
             Task {
                 await checkEvolution()
                 await checkLevelMilestone()

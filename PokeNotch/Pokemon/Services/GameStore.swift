@@ -69,8 +69,11 @@ final class GameStore: ObservableObject {
     var companionClock = CompanionClock()
     /// Bumps when the partner should hop (commit, pet, waking up).
     @Published var hopTick = 0
-    /// Bumps on every pet (heart burst on the Partner screen).
-    @Published var petTick = 0
+    /// The partner's latest emotion bubble (pet, level up, a win…), HGSS-style.
+    @Published var partnerReaction: PartnerReaction?
+    var reactionSerial = 0
+    /// Whether the "you've worked a long time" sweat drop was already shown.
+    var tiredNoticed = false
     /// True while a calendar meeting is in progress (the partner keeps quiet).
     @Published var inMeeting = false
     /// Every evolution the partner qualifies for right now (branching species).
@@ -196,6 +199,7 @@ final class GameStore: ObservableObject {
         if outcome.didLevelUp {
             bondForLevelUp(levels: outcome.levelsGained)
             playPartnerCry(volume: 0.3)
+            react(.joy)
         }
         autoClaimQuests()
         updateExpeditionProgress()
@@ -323,6 +327,7 @@ final class GameStore: ObservableObject {
         currentEncounter = nil
         refresh()
         refreshEncounter()
+        react(.joy, duration: PartnerReaction.longDuration)
     }
 
     /// Hides the current encounter for now; it stays pending and re-appears later.
@@ -467,6 +472,7 @@ final class GameStore: ObservableObject {
         evolutionChoices = []
         playCry(pokemonID: mon.pokemonID, volume: 0.4)
         refresh()
+        react(.joy, duration: PartnerReaction.longDuration)
     }
 
     /// Dismisses the pending evolution (user tapped "Later"). Can re-appear later.
@@ -544,8 +550,11 @@ final class GameStore: ObservableObject {
     // MARK: - Companion selection
 
     func setActive(_ mon: OwnedPokemon) {
+        let changed = !mon.isActive
         activate(mon)
         refresh()
+        // The new partner greets you.
+        if changed { react(.heart) }
     }
 
     func toggleFavorite(_ mon: OwnedPokemon) {

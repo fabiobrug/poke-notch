@@ -63,6 +63,20 @@ struct CaptureFlowView: View {
         return PokemonPool.legendaryIDs.contains(id)
     }
 
+    /// The partner's "!" when the wild Pokémon appears.
+    @State private var spottedReaction = PartnerReaction(kind: .exclaim, at: Date(), duration: 2.2)
+
+    /// How the partner feels about the throw.
+    private var partnerMood: EmoteKind? {
+        switch phase {
+        case .ready, .throwing: nil
+        case .wobbling: .ellipsis
+        case .caught: .joy
+        case .breakingOut, .brokeFree: .sweat
+        case .fled: .sad
+        }
+    }
+
     private var wildColor: Color { TypePalette.color(encounter?.types.first ?? "normal") }
     private var partnerColor: Color { TypePalette.color(partnerTypes.first ?? "normal") }
 
@@ -86,6 +100,8 @@ struct CaptureFlowView: View {
                 aura: isLegendary ? PokeColors.lilac : (encounter?.isShiny == true ? Color.yellow : nil),
                 partnerPath: partnerPath,
                 partnerColor: partnerColor,
+                partnerReaction: spottedReaction,
+                partnerMood: partnerMood,
                 ball: ball,
                 choreography: run,
                 elapsed: elapsed(at: context.date),

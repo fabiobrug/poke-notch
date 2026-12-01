@@ -68,11 +68,12 @@ extension GameStore {
     }
 
     /// The player pets the partner. The first few pets each day deepen the bond;
-    /// it always reacts. Returns true when the pet counted toward friendship.
+    /// it always reacts — with a bubble that depends on how close you are.
+    /// Returns true when the pet counted toward friendship.
     @discardableResult
-    func pet(now: Date = Date()) -> Bool {
+    func pet(now: Date = Date(), roll: Double = .random(in: 0..<1)) -> Bool {
         guard let mon = activePokemon() else { return false }
-        petTick &+= 1
+        let resting = companionActivity(now: now).isResting
         hopTick &+= 1
         let today = DayKey.string(for: now)
         var counted = false
@@ -90,7 +91,21 @@ extension GameStore {
             addAffection(BondRules.petGain, to: mon)
             playCry(pokemonID: mon.pokemonID, volume: 0.22)
         }
+        react(resting ? .sleep : ReactionRules.petEmote(affection: affection(of: mon), roll: roll), now: now)
         return counted
+    }
+
+    // MARK: - Emotion bubbles
+
+    /// Pops an emotion bubble over the partner (wherever it's on screen).
+    func react(_ kind: EmoteKind, duration: TimeInterval = PartnerReaction.defaultDuration, now: Date = Date()) {
+        reactionSerial &+= 1
+        partnerReaction = PartnerReaction(kind: kind, at: now, duration: duration, serial: reactionSerial)
+    }
+
+    /// The bubble a team member answers with when you pick it in the party.
+    func greetingEmote(for mon: OwnedPokemon, roll: Double = .random(in: 0..<1)) -> EmoteKind {
+        ReactionRules.petEmote(affection: affection(of: mon), roll: roll)
     }
 
     var petsLeftToday: Int {

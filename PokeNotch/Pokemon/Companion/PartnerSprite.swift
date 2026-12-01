@@ -10,90 +10,6 @@
 
 import SwiftUI
 
-/// The little speech-balloon emotes followers show in the games.
-enum EmoteKind: Equatable {
-    case exclaim, sleep, music, heart, ellipsis
-
-    static func `for`(_ activity: CompanionActivity) -> EmoteKind? {
-        switch activity {
-        case .sleeping, .napping: .sleep
-        case .waking: .exclaim
-        case .celebrating, .dancing: .music
-        case .busy: .ellipsis
-        case .idle, .typing, .running: nil
-        }
-    }
-}
-
-/// White balloon with a black outline and a tail — the emote itself is drawn inside.
-struct EmoteBalloon: View {
-    let kind: EmoteKind
-    var size: CGFloat = 12
-    /// 0…1 clock phase for the little animations inside (Zz drift, note bob).
-    var phase: Double = 0
-
-    var body: some View {
-        ZStack {
-            BalloonShape()
-                .fill(Color.white)
-            BalloonShape()
-                .stroke(Color.black.opacity(0.85), lineWidth: max(0.75, size / 14))
-            glyph
-                .offset(y: -size * 0.08)
-        }
-        .frame(width: size, height: size * 1.05)
-        .shadow(color: .black.opacity(0.35), radius: 1, y: 0.5)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var glyph: some View {
-        let ink = Color(red: 0.1, green: 0.1, blue: 0.14)
-        switch kind {
-        case .exclaim:
-            Text("!")
-                .font(.system(size: size * 0.78, weight: .black, design: .rounded))
-                .foregroundStyle(Color(red: 0.86, green: 0.15, blue: 0.15))
-        case .sleep:
-            HStack(alignment: .bottom, spacing: 0) {
-                Text("Z").font(.system(size: size * 0.5, weight: .black, design: .rounded))
-                Text("z").font(.system(size: size * 0.38, weight: .black, design: .rounded))
-                    .offset(y: -size * 0.12 * (0.5 + 0.5 * sin(phase * 2 * .pi)))
-            }
-            .foregroundStyle(Color(red: 0.2, green: 0.3, blue: 0.62))
-        case .music:
-            Image(systemName: "music.note")
-                .font(.system(size: size * 0.55, weight: .black))
-                .foregroundStyle(ink)
-                .rotationEffect(.degrees(-10 + 20 * sin(phase * 2 * .pi)))
-        case .heart:
-            Image(systemName: "heart.fill")
-                .font(.system(size: size * 0.52, weight: .black))
-                .foregroundStyle(Color(red: 0.9, green: 0.3, blue: 0.45))
-                .scaleEffect(1 + 0.12 * sin(phase * 2 * .pi))
-        case .ellipsis:
-            Text("…")
-                .font(.system(size: size * 0.6, weight: .black, design: .rounded))
-                .foregroundStyle(ink)
-        }
-    }
-}
-
-/// Rounded balloon with a tail at the bottom-left (pointing at the Pokémon's head).
-struct BalloonShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let body = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 0.8)
-        let r = min(body.width, body.height) * 0.28
-        var p = Path(roundedRect: body, cornerRadius: r, style: .continuous)
-        var tail = Path()
-        tail.move(to: CGPoint(x: body.minX + body.width * 0.18, y: body.maxY - 0.5))
-        tail.addLine(to: CGPoint(x: body.minX + body.width * 0.08, y: rect.maxY))
-        tail.addLine(to: CGPoint(x: body.minX + body.width * 0.42, y: body.maxY - 0.5))
-        tail.closeSubpath()
-        p.addPath(tail)
-        return p
-    }
-}
-
 /// The animated partner. `compact` = the collapsed notch (tiny balloons, small moves).
 struct PartnerSprite: View {
     let path: String?
@@ -101,25 +17,29 @@ struct PartnerSprite: View {
     var activity: CompanionActivity = .idle
     var bounceTick = 0
     var hopTick = 0
-    var petTick = 0
+    /// A one-shot bubble (pet, level up, battle won…) that wins over the mood's own.
+    var reaction: PartnerReaction? = nil
     var animationsEnabled = true
     var trimmed = true
-    /// Balloon size; ~11 in the notch, bigger on the Partner screen.
-    var balloonSize: CGFloat = 11
+    /// Bubble size: 16 = one point per pixel of the 16×16 art.
+    var balloonSize: CGFloat = 16
+    /// How far above the sprite's top the bubble starts (fraction of its size);
+    /// the notch has almost no headroom, the Partner screen has plenty.
+    var balloonLift: CGFloat = 0.25
     /// How far it paces left/right while running.
     var paceDistance: CGFloat = 5
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var heartShownAt: Date = .distantPast
 
     private var moving: Bool { animationsEnabled && !reduceMotion }
 
     /// The clock only ticks for the animations that need it (no idle CPU).
     private var needsClock: Bool {
         guard moving else { return false }
+        if reaction?.isShowing(at: Date()) == true { return true }
         switch activity {
         case .running, .dancing, .napping, .sleeping, .celebrating, .waking: return true
-        default: return Date().timeIntervalSince(heartShownAt) < 2.4
+        default: return false
         }
     }
 
@@ -127,13 +47,12 @@ struct PartnerSprite: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !needsClock)) { timeline in
             frame(at: timeline.date)
         }
-        .onChange(of: petTick) { _, _ in heartShownAt = Date() }
     }
 
     private func frame(at date: Date) -> some View {
         let t = date.timeIntervalSinceReferenceDate
-        let showHeart = date.timeIntervalSince(heartShownAt) < 2.4
-        let emote: EmoteKind? = showHeart ? .heart : EmoteKind.for(activity)
+        let oneShot = reaction.flatMap { r in r.appearance(at: moving ? date : r.at.addingTimeInterval(EmotePop.settleTime)).map { (r, $0) } }
+        let mood = oneShot == nil ? EmoteKind.for(activity) : nil
         let motion = Motion(activity: activity, t: moving ? t : 0, pace: paceDistance, size: size)
 
         return SpriteImage(path: path, size: size, trimmed: trimmed, grounded: true)
@@ -157,13 +76,21 @@ struct PartnerSprite: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if let emote {
-                    EmoteBalloon(kind: emote, size: balloonSize, phase: (t / 1.6).truncatingRemainder(dividingBy: 1))
-                        .offset(x: balloonSize * 0.55 + motion.dx, y: -balloonSize * 0.35 + motion.dy)
-                        .transition(.scale(scale: 0.2, anchor: .bottomLeading).combined(with: .opacity))
+                Group {
+                    if let shot = oneShot {
+                        EmoteBalloon(kind: shot.0.kind, size: balloonSize,
+                                     phase: (date.timeIntervalSince(shot.0.at) / 1.2).truncatingRemainder(dividingBy: 1))
+                            .scaleEffect(shot.1.scale, anchor: UnitPoint(x: 0.25, y: 1))
+                            .opacity(shot.1.opacity)
+                    } else if let mood {
+                        EmoteBalloon(kind: mood, size: balloonSize, phase: (t / 1.6).truncatingRemainder(dividingBy: 1))
+                            .transition(.scale(scale: 0.2, anchor: UnitPoint(x: 0.25, y: 1)).combined(with: .opacity))
+                    }
                 }
+                .offset(x: balloonSize * 0.55 + motion.dx, y: -balloonSize * balloonLift + motion.dy)
+                .allowsHitTesting(false)
             }
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: emote)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: mood)
             .animation(.easeInOut(duration: 0.35), value: activity)
     }
 

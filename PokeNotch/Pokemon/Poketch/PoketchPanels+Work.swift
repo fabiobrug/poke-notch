@@ -140,7 +140,8 @@ struct RadioApp: View {
             VStack(spacing: 3) {
                 Spacer(minLength: 0)
                 PartnerSprite(path: partner?.spriteLocalPath, size: 54, activity: playing ? .dancing : .idle,
-                              bounceTick: game.keyTick)
+                              bounceTick: game.keyTick, reaction: game.partnerReaction,
+                              balloonSize: 20, balloonLift: 0.5)
                     .background(alignment: .bottom) {
                         BattlePlatform(color: partner?.typeColor ?? PokeUI.blue, width: 60).offset(y: 6)
                     }

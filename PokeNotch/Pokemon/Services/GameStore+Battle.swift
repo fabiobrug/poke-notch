@@ -217,7 +217,10 @@ extension GameStore {
             raidHit = hit
             raidHitTick &+= 1
         }
-        if hit.defeated { Log.pokemon.info("raid boss defeated") }
+        if hit.defeated {
+            Log.pokemon.info("raid boss defeated")
+            react(.joy, duration: PartnerReaction.longDuration, now: now)
+        }
         objectWillChange.send()
     }
 
@@ -384,6 +387,10 @@ extension GameStore {
     }
 
     func closeBattle() {
+        // Back from the battle: the partner shows how it went.
+        if case .finished(let won) = battle?.phase {
+            react(won ? .joy : .sad, duration: PartnerReaction.longDuration)
+        }
         battle?.cancel()
         battle = nil
     }

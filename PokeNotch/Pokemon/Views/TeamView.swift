@@ -18,7 +18,7 @@ struct TeamView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                SquadSection(editing: $editing)
+                PartyScreen(editing: $editing)
                 if editing {
                     BenchPicker()
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -32,12 +32,12 @@ struct TeamView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: editing)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: showBoosts)
         }
-        // The list fades out at the bottom (it scrolls on to the Day Care and
-        // boosts) instead of ending on a hard, sliced-off edge.
+        // The list fades out at the bottom (it scrolls on to the eggs and boosts)
+        // instead of ending on a hard, sliced-off edge.
         .mask {
             VStack(spacing: 0) {
                 Color.black
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 8)
             }
         }
     }
@@ -253,107 +253,14 @@ private struct SynergyChip: View {
 
 /// A grid cell: a team member, an open slot, or a level-locked slot. Stable ids so
 /// SwiftUI diffs cleanly when the counts change (avoids `ForEach(0..<n)` glitches).
-private struct TeamSlotItem: Identifiable {
+struct TeamSlotItem: Identifiable {
     enum Kind { case member(OwnedPokemon); case open; case locked(requiredLevel: Int) }
     let id: String
     let kind: Kind
 }
 
-private func slotItems(team: [OwnedPokemon], slots: Int) -> [TeamSlotItem] {
-    var items = team.map { TeamSlotItem(id: "m-\($0.uuid.uuidString)", kind: .member($0)) }
-    let open = max(0, slots - team.count)
-    items += (0..<open).map { TeamSlotItem(id: "open-\($0)", kind: .open) }
-    // Locked slots sit at positions `slots ..< max`; each shows the level that unlocks it.
-    for position in slots..<TeamBonusCalculator.maxTeamSize {
-        items.append(TeamSlotItem(id: "locked-\(position)",
-                                  kind: .locked(requiredLevel: GameStore.levelForSlot(position))))
-    }
-    return items
-}
-
-/// The star of the tab: your six, big, on their platforms.
-private struct SquadSection: View {
-    @EnvironmentObject var game: GameStore
-    @Binding var editing: Bool
-    /// The member being dragged while reordering (Manage mode).
-    @State private var dragging: UUID?
-
-    var body: some View {
-        let team = game.teamMembers()
-        let slots = game.unlockedTeamSlots()
-        let items = slotItems(team: team, slots: slots)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: TeamBonusCalculator.maxTeamSize)
-
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                SectionLabel(text: "Your team", icon: "shield.lefthalf.filled")
-                Text("\(team.count)/\(slots)").font(.poke(9).monospacedDigit()).foregroundStyle(.tertiary)
-                Spacer()
-                GameChip(text: "\(game.candy) candy", icon: "birthday.cake.fill", color: PokeColors.lilac, filled: true)
-                    .help("Tap +1 Lv under a Pokémon to feed it a level")
-                Button {
-                    editing.toggle()
-                } label: {
-                    Text(editing ? "Done" : "Manage")
-                }
-                .buttonStyle(editing ? .game(compact: true) : .gameSecondary(compact: true))
-            }
-
-            // One ForEach over stably-identified items — a dynamic `ForEach(0..<n)`
-            // range glitches when the slot count changes on add/remove.
-            LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(items) { item in
-                    switch item.kind {
-                    case .member(let mon):
-                        let slot = TeamSlot(mon: mon,
-                                            isLegendary: game.isLegendary(mon),
-                                            editing: editing,
-                                            canRemove: !mon.isActive && mon.expeditionID == nil,
-                                            feedCost: game.feedCost(mon),
-                                            canFeed: game.canFeed(mon),
-                                            onRemove: { game.setInTeam(mon, false) },
-                                            onFeed: { game.feedCandy(mon) })
-                        if editing {
-                            // Drag a member onto another to reorder; the row reflows live.
-                            slot
-                                .opacity(dragging == mon.uuid ? 0.35 : 1)
-                                .onDrag {
-                                    dragging = mon.uuid
-                                    return NSItemProvider(object: mon.uuid.uuidString as NSString)
-                                }
-                                .onDrop(of: [.text], delegate: TeamReorderDropDelegate(
-                                    target: mon.uuid, dragging: $dragging, game: game))
-                        } else {
-                            slot
-                        }
-                    case .open:
-                        Button { editing = true } label: { EmptySlot(requiredLevel: nil) }
-                            .buttonStyle(.plain)
-                            .help("Add a Pokémon")
-                    case .locked(let requiredLevel):
-                        EmptySlot(requiredLevel: requiredLevel)
-                    }
-                }
-            }
-
-            if editing {
-                Label("Drag to reorder — the order is who steps up first in raids and dances first.",
-                      systemImage: "hand.draw")
-                    .font(.poke(9)).foregroundStyle(.tertiary)
-            }
-            if editing, let next = game.nextSlotUnlockLevel() {
-                Label("Next slot unlocks at Lv. \(next) — your highest is Lv. \(game.highestOwnedLevel())",
-                      systemImage: "lock.open")
-                    .font(.poke(9)).foregroundStyle(.tertiary)
-            }
-        }
-        .padding(10)
-        .gamePanel(tint: game.activePokemon()?.typeColor ?? PokeColors.primary, glow: UnitPoint(x: 0.5, y: 0.35), strength: 0.8)
-    }
-}
-
 /// Live reorder: hovering a dragged member over another moves it into that spot.
-private struct TeamReorderDropDelegate: DropDelegate {
+struct TeamReorderDropDelegate: DropDelegate {
     let target: UUID
     @Binding var dragging: UUID?
     let game: GameStore
@@ -510,118 +417,6 @@ struct SearchField: View {
         .padding(.horizontal, 6).frame(height: 18)
         .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.ink.opacity(0.55)))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1))
-    }
-}
-
-private struct TeamSlot: View {
-    let mon: OwnedPokemon
-    let isLegendary: Bool
-    var editing = false
-    let canRemove: Bool
-    var feedCost: Int = 1
-    var canFeed: Bool = false
-    let onRemove: () -> Void
-    var onFeed: () -> Void = {}
-
-    private var xpFraction: Double {
-        let levels = LevelService()
-        guard mon.level < levels.maxLevel else { return 1 }
-        return Double(mon.currentXP) / Double(max(1, levels.xpToNext(level: mon.level)))
-    }
-
-    /// Every party card is the same height (feed button or not) so the row lines up.
-    static let height: CGFloat = 124
-
-    var body: some View {
-        VStack(spacing: 3) {
-            PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 48)
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .topLeading) {
-                    if editing {
-                        Image(systemName: "line.3.horizontal")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(PokeUI.dim)
-                            .help("Drag to reorder")
-                    } else {
-                        VStack(spacing: 2) { ForEach(mon.types, id: \.self) { TypeChip(type: $0, compact: true) } }
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if mon.isActive {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(PokeUI.gold)
-                            .help("Your partner")
-                    } else if editing, canRemove {
-                        Button(action: onRemove) {
-                            Image(systemName: "minus.circle.fill").font(.system(size: 12)).foregroundStyle(PokeUI.dim)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Remove from team")
-                    }
-                }
-            HStack(spacing: 2) {
-                if isLegendary {
-                    Image(systemName: "crown.fill").font(.system(size: 7)).foregroundStyle(PokeUI.gold)
-                }
-                Text(mon.displayName).font(.poke(11)).foregroundStyle(PokeUI.text).pokeTextShadow()
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            HStack(spacing: 3) {
-                LevelText(level: mon.level, size: 10.5)
-                if mon.prestige > 0 {
-                    HStack(spacing: 1) {
-                        Image(systemName: "star.fill").font(.system(size: 6, weight: .bold))
-                        Text("\(mon.prestige)").font(.poke(9))
-                    }
-                    .foregroundStyle(PokeUI.gold)
-                }
-            }
-            GameBar(fraction: xpFraction, colors: [PokeUI.blue], height: 3)
-                .padding(.horizontal, 6)
-            Group {
-                if mon.level < LevelService().maxLevel {
-                    Button(action: onFeed) {
-                        HStack(spacing: 2) { CandyIcon(size: 8); Text("+1 · \(feedCost)") }
-                    }
-                    .buttonStyle(PokeMiniButtonStyle())
-                    .disabled(!canFeed)
-                    .help(canFeed ? "Spend \(feedCost) candy to give +1 level"
-                                  : "Needs \(feedCost) candy — earn it from daily tasks, gym and raid wins, and Box transfers")
-                } else {
-                    Text("MAX").font(.poke(9)).foregroundStyle(PokeUI.dim)
-                }
-            }
-            .frame(height: 16)
-        }
-        .padding(.horizontal, 4).padding(.top, 6).padding(.bottom, 5)
-        .frame(height: Self.height, alignment: .top)
-        .gameTile(tint: mon.typeColor, selected: mon.isActive)
-    }
-}
-
-private struct EmptySlot: View {
-    /// nil = an open slot; a value = locked, unlocks at this level.
-    var requiredLevel: Int?
-    private var locked: Bool { requiredLevel != nil }
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Image(systemName: locked ? "lock.fill" : "plus")
-                .font(.system(size: locked ? 11 : 14))
-                .foregroundStyle(.tertiary)
-            if let requiredLevel {
-                Text("Lv. \(requiredLevel)")
-                    .font(.poke(8))
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: TeamSlot.height)
-        .background(RoundedRectangle(cornerRadius: 7).fill(PokeUI.ink.opacity(0.35)))
-        .background(RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4]))
-            .foregroundStyle(PokeUI.frame.opacity(locked ? 0.15 : 0.3)))
     }
 }
 

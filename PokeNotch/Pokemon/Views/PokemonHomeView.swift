@@ -53,7 +53,7 @@ struct PokemonHomeView: View {
                             affection: partner.map(game.affection(of:)),
                             activity: game.companionActivity(now: timeline.date),
                             timeOfDay: TimeOfDay.at(timeline.date),
-                            petTick: game.petTick,
+                            reaction: game.partnerReaction,
                             hopTick: game.hopTick,
                             onPet: { game.pet() },
                             accessory: AnyView(PartnerExtrasView()),

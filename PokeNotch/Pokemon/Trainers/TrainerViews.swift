@@ -333,10 +333,10 @@ private struct ChallengeIntro: View {
                     .position(x: w * 0.72, y: h * 0.80 - 48)
                     .offset(x: walkedIn ? 0 : 160)
                     .opacity(walkedIn ? 1 : 0)
-                ExclamationMark()
-                    .scaleEffect(spotted ? 1 : 0.1, anchor: .bottom)
+                EmoteBalloon(kind: .exclaim, size: 32)
+                    .scaleEffect(spotted ? 1 : 0.1, anchor: UnitPoint(x: 0.25, y: 1))
                     .opacity(spotted ? 1 : 0)
-                    .position(x: w * 0.72 + 26, y: h * 0.80 - 97)
+                    .position(x: w * 0.72 + 34, y: h * 0.80 - 100)
 
                 // You (your partner), facing them.
                 BattlePlatform(color: partnerColor, width: 96)
@@ -377,21 +377,5 @@ private struct ChallengeIntro: View {
             .frame(width: 200, alignment: .leading)
             .pokeWindow(fill: PokeUI.panel.opacity(0.92))
         }
-    }
-}
-
-/// The "!" that pops over a trainer who spots you.
-private struct ExclamationMark: View {
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 5).fill(Color.white)
-            RoundedRectangle(cornerRadius: 5).strokeBorder(PokeUI.ink, lineWidth: 1.5)
-            VStack(spacing: 2) {
-                Capsule().fill(PokeUI.red).frame(width: 4, height: 11)
-                Circle().fill(PokeUI.red).frame(width: 4.5, height: 4.5)
-            }
-        }
-        .frame(width: 18, height: 24)
-        .accessibilityHidden(true)
     }
 }

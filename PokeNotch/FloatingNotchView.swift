@@ -1021,6 +1021,11 @@ struct FloatingNotchView: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let waitingTrainer = game.challenge?.phase == .waiting ? game.challenge : nil
                 let showingWild = game.currentEncounter != nil || waitingTrainer != nil
+                // A trainer or wild Pokémon that just showed up pops a "!" like in the games.
+                let appearedAt = waitingTrainer?.offeredAt ?? game.currentEncounter?.createdAt
+                let spotted = appearedAt.map {
+                    PartnerReaction(kind: .exclaim, at: $0, duration: ReactionRules.spottedDuration)
+                }
                 CollapsedCompanionView(
                     spritePath: waitingTrainer?.spritePath ?? game.currentEncounter?.spriteLocalPath
                         ?? game.collapsedPartnerSpritePath(),
@@ -1034,7 +1039,7 @@ struct FloatingNotchView: View {
                         : (game.raid?.status == .won ? PokeColors.sparkle : nil)))),
                     activity: showingWild ? .idle : game.companionActivity(now: timeline.date),
                     hopTick: game.hopTick,
-                    petTick: game.petTick
+                    reaction: showingWild ? spotted : game.partnerReaction
                 )
             }
         case "collapsed-music":
@@ -1099,8 +1104,8 @@ struct FloatingNotchView: View {
             PartnerSprite(path: game.collapsedPartnerSpritePath(now: timeline.date),
                           size: max(18, Self.companionSpriteSize(notchHeight: CGFloat(settings.collapsedHeight)) - 4),
                           activity: game.companionActivity(now: timeline.date),
-                          bounceTick: game.keyTick, hopTick: game.hopTick, petTick: game.petTick,
-                          balloonSize: 10, paceDistance: 3)
+                          bounceTick: game.keyTick, hopTick: game.hopTick, reaction: game.partnerReaction,
+                          balloonSize: 13, balloonLift: 0.2, paceDistance: 3)
                 .padding(.top, 3)
                 .allowsHitTesting(false)
         }

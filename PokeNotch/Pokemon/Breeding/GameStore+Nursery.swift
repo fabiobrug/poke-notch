@@ -64,6 +64,7 @@ extension GameStore {
         checkDexRewards()
         refresh()
         objectWillChange.send()
+        react(.heart, duration: PartnerReaction.longDuration)
         Log.pokemon.info("egg hatched: \(mon.name, privacy: .public) shiny=\(mon.isShiny)")
         return mon
     }

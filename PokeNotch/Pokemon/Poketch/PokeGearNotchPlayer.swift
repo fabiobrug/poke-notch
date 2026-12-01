@@ -41,7 +41,8 @@ struct PokeGearNotchPlayer: View {
                 // Right: the partner dancing, and the volume.
                 VStack(spacing: 6) {
                     PartnerSprite(path: partner?.spriteLocalPath, size: 50, activity: playing ? .dancing : .idle,
-                                  bounceTick: game.keyTick)
+                                  bounceTick: game.keyTick, reaction: game.partnerReaction,
+                                  balloonSize: 16, balloonLift: 0.3)
                         .background(alignment: .bottom) {
                             BattlePlatform(color: partner?.typeColor ?? PokeUI.blue, width: 56).offset(y: 5)
                         }
