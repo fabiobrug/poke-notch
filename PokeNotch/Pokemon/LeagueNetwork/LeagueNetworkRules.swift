@@ -387,7 +387,7 @@ nonisolated enum LeagueChallengers {
         return min(5, max(1, s))
     }
 
-    /// A challenger for your gym. `teamLevel` is your defense team's average level.
+    /// A challenger for your gym. `teamLevel` is your party's average level.
     static func make(kind: LeagueChallengeKind, rank: LeagueRank, gymType: String, teamLevel: Int,
                      rival: LeagueRival?, lastSpeciesID: Int, seed: UInt64, now: Date = Date()) -> LeagueFoe {
         var rng = SeededGenerator(seed: seed)

@@ -209,6 +209,8 @@ nonisolated struct PlayerGym: Codable, Sendable, Equatable {
     var winLine = ""
     var loseLine = ""
     /// Your ace: leads every battle.
+    /// Legacy: the old League team's lead. Your party is the team now (its order is
+    /// battle order); kept only so older saves round-trip.
     var aceID: UUID?
     var foundedAt: Date
     /// The League member who handed you their gym (returns if you move up).
@@ -260,7 +262,8 @@ nonisolated struct RegionLeagueState: Codable, Sendable, Equatable {
     var rankSince: Date?
     var pdl = LeagueBalance.startPDL
     var bestPDL = LeagueBalance.startPDL
-    /// Registered defense team.
+    /// Legacy: the old separate defense team. Your party defends your gym now; kept
+    /// only so older saves round-trip.
     var team: [UUID] = []
     var wins = 0
     var losses = 0

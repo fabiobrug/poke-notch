@@ -2,9 +2,10 @@
 //  TeamView.swift
 //  PokeNotch
 //
-//  The Team tab: your six are the star. Managing (add/remove/feed) and the boost
-//  breakdown (type synergies, legendary amplifier, perks) stay out of the way until
-//  you ask for them.
+//  The Party tab: your six are the star. They're also your League team (party
+//  order = battle order), and each one's moves are picked from here (Moves).
+//  Managing (add/remove/feed) and the boost breakdown (type synergies, legendary
+//  amplifier, perks) stay out of the way until you ask for them.
 //
 
 import SwiftUI
@@ -15,10 +16,24 @@ struct TeamView: View {
     @State private var editing = false
     @State private var showBoosts = false
 
+    /// The member whose moves you're picking (replaces the party screen meanwhile).
+    @State private var movesFor: UUID?
+
     var body: some View {
+        if let id = movesFor, let mon = game.teamMembers().first(where: { $0.uuid == id }) {
+            MovePicker(mon: mon) { movesFor = nil }
+                .id(mon.uuid)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+        } else {
+            party
+        }
+    }
+
+    private var party: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                PartyScreen(editing: $editing)
+                PartyScreen(editing: $editing) { movesFor = $0.uuid }
                 if editing {
                     BenchPicker()
                         .transition(.opacity.combined(with: .move(edge: .top)))

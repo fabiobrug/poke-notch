@@ -286,7 +286,7 @@ struct GymForm: View {
         guard !loaded else { return }
         loaded = true
         owned = game.allOwned()
-        currentTeam = isEdit ? game.leagueTeam(region) : (game.leagueCareer.map { game.leagueTeam($0) } ?? [])
+        currentTeam = game.teamMembers()   // your party defends the gym
         // Editing, or moving: start from your gym as it is.
         let current: PlayerGym? = switch mode {
         case .edit(let r): game.regionLeague(r).gym

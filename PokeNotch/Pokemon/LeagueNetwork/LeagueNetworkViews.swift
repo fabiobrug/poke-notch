@@ -3,10 +3,11 @@
 //  PokeNotch
 //
 //  The League tab. Before your career starts: every region, pick where to found
-//  your gym. After: your career's screens (your gym, defense team, ranking,
-//  challengers, legacy) and, from the region plate, moving to another region.
+//  your gym. After: your career's screens (your gym, challengers, ranking,
+//  legacy) and, from the region plate, moving to another region. Your party is
+//  the team that defends your gym (Party tab, with its moves).
 //  DS-game look: framed windows, the game font, pixel sprites, flat colors.
-//  The gym form lives in LeagueGymForm.swift, the team and moves in LeagueTeamViews.swift.
+//  The gym form lives in LeagueGymForm.swift, the move picker in Views/MovePicker.swift.
 //
 
 import SwiftUI
@@ -16,7 +17,7 @@ struct LeagueNetworkView: View {
     @State private var screen: Screen
     @State private var page: CareerPage
 
-    enum CareerPage: Hashable { case gym, team, ranking, challenges, legacy }
+    enum CareerPage: Hashable { case gym, ranking, challenges, legacy }
     enum Screen: Equatable {
         /// Your career (or, before it starts, the region list).
         case home
@@ -168,10 +169,10 @@ private struct CareerScreen: View {
     var body: some View {
         let r = game.regionLeague(region)
         VStack(spacing: 5) {
-            // Your gym first, then what needs you (challengers), then setup and standing.
+            // Your gym first, then what needs you (challengers), then your standing. Your
+            // team is your Party (main menu), with its moves.
             PokeSegmentBar(items: [.init(id: LeagueNetworkView.CareerPage.gym, title: "Gym"),
                                    .init(id: .challenges, title: "Challengers", short: "Fights", badge: r.pending.count),
-                                   .init(id: .team, title: "Team"),
                                    .init(id: .ranking, title: "Ranking", short: "Rank"),
                                    .init(id: .legacy, title: "Legacy")],
                            selection: $page) {
@@ -181,7 +182,6 @@ private struct CareerScreen: View {
             Group {
                 switch page {
                 case .gym: GymScreen(region: region)
-                case .team: TeamScreen(region: region)
                 case .ranking: RankingScreen(region: region)
                 case .challenges: ChallengesScreen(region: region)
                 case .legacy: LegacyScreen()
@@ -233,7 +233,7 @@ private struct GymScreen: View {
         } else if let gym = r.gym {
             VStack(spacing: 5) {
                 HStack(alignment: .top, spacing: 6) {
-                    GymScene(gym: gym, rank: r.rank, team: game.leagueTeam(region), gymLevel: r.gymLevel) { editing = true }
+                    GymScene(gym: gym, rank: r.rank, team: game.teamMembers(), gymLevel: r.gymLevel) { editing = true }
                         .frame(width: 250)
                     panel(r)
                 }

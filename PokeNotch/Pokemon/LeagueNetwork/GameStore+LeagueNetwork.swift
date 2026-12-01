@@ -60,9 +60,9 @@ extension GameStore {
             }
     }
 
-    /// The region that receives challengers: your career, once a defense team is registered.
+    /// The region that receives challengers: your career (your party defends it).
     var activeLeagueRegions: [GymRegion] {
-        guard let career = leagueCareer, !leagueTeam(career).isEmpty else { return [] }
+        guard let career = leagueCareer, !teamMembers().isEmpty else { return [] }
         return [career]
     }
 
@@ -109,21 +109,19 @@ extension GameStore {
     }
 
     /// Starts your League career in `region` (only when you have none yet).
-    func foundGym(region: GymRegion, draft: PlayerGym, team: [UUID] = [], now: Date = Date()) {
+    func foundGym(region: GymRegion, draft: PlayerGym, now: Date = Date()) {
         guard leagueCareer == nil, networkUnlocked(region), !regionLeague(region).isFounded,
               TypeChart.allTypes.contains(draft.type) else { return }
         let replaced = LeagueHierarchy.replacedLeader(region: region, type: draft.type)
         var gym = sanitizedGym(draft)
         gym.foundedAt = now
         gym.replacedLeaderID = replaced?.id ?? ""
-        gym.aceID = team.first
         updateRegion(region) { r in
             r.gym = gym
             r.rank = .gymLeader
             r.rankSince = now
             r.pdl = LeagueBalance.startPDL
             r.bestPDL = max(r.bestPDL, LeagueBalance.startPDL)
-            r.team = team
         }
         extras.update { s in
             s.leagueNetwork.activeRegion = region.rawValue
@@ -184,9 +182,6 @@ extension GameStore {
               TypeChart.allTypes.contains(draft.type) else { return }
         let old = regionLeague(from)
         let reign = old.rankSince.map { Int(now.timeIntervalSince($0) / 86_400) } ?? 0
-        // Your whole team comes along, the lead first.
-        var team = old.team
-        if let ace = old.gym?.aceID, let i = team.firstIndex(of: ace), i > 0 { team.insert(team.remove(at: i), at: 0) }
 
         let leaving: String
         switch old.rank {
@@ -209,7 +204,7 @@ extension GameStore {
         addNews(from, leaving, personal: false, now: now)
         addLegacy(from, leaving, now: now)
         extras.update { $0.leagueNetwork.activeRegion = nil }
-        foundGym(region: region, draft: draft, team: team, now: now)
+        foundGym(region: region, draft: draft, now: now)
     }
 
     // MARK: - Defense team
@@ -218,59 +213,12 @@ extension GameStore {
     /// of this type are stronger in your League battles (LeagueTypeBonus).
     func leagueBonusType(_ region: GymRegion) -> String? { regionLeague(region).gym?.type }
 
-    /// Your team and who could join it, worked out from ONE fetch of your Pokémon.
-    /// Views read this once per render (asking per candidate refetched every Pokémon
-    /// you own each time — seconds per render with a full Box).
-    func leagueRoster(_ region: GymRegion) -> LeagueRoster {
-        LeagueRoster(state: regionLeague(region), bonusType: leagueBonusType(region), owned: allOwned())
-    }
-
-    /// Registered team, the lead first (it opens every battle).
-    func leagueTeam(_ region: GymRegion) -> [OwnedPokemon] { leagueRoster(region).team }
-
-    /// The Pokémon that opens your battles.
-    func leagueAce(_ region: GymRegion) -> OwnedPokemon? { leagueTeam(region).first }
-
-    func leagueTeamLevel(_ region: GymRegion) -> Int {
-        let team = leagueTeam(region)
+    /// Your party defends your gym — there's no separate League team. Party order is
+    /// battle order: the first one goes out first.
+    func leagueTeamLevel() -> Int {
+        let team = teamMembers()
         guard !team.isEmpty else { return activePokemon()?.level ?? 10 }
         return Int((Double(team.reduce(0) { $0 + $1.level }) / Double(team.count)).rounded())
-    }
-
-    /// Why `mon` can't join this region's team (nil if it can).
-    func leagueTeamBlockReason(_ mon: OwnedPokemon, region: GymRegion) -> String? {
-        leagueRoster(region).addBlockReason(mon)
-    }
-
-    /// Pokémon that could join (not on the team yet), strongest first.
-    func leagueCandidates(_ region: GymRegion) -> [OwnedPokemon] { leagueRoster(region).candidates }
-
-    func addToLeagueTeam(_ mon: OwnedPokemon, region: GymRegion) {
-        let stored = regionLeague(region).team
-        guard !stored.contains(mon.uuid) else { return }
-        // Only when the saved list looks full, check who is really still there.
-        if stored.count >= LeagueBalance.teamSize, leagueTeam(region).count >= LeagueBalance.teamSize { return }
-        updateRegion(region) { r in
-            r.team.append(mon.uuid)
-            if r.gym?.aceID == nil { r.gym?.aceID = mon.uuid }
-        }
-        // A team just got its first member: the clock starts for this region.
-        if network.lastArrivalAt == nil {
-            extras.update { $0.leagueNetwork.lastArrivalAt = Date() }
-        }
-    }
-
-    func removeFromLeagueTeam(_ mon: OwnedPokemon, region: GymRegion) {
-        updateRegion(region) { r in
-            r.team.removeAll { $0 == mon.uuid }
-            if r.gym?.aceID == mon.uuid { r.gym?.aceID = r.team.first }
-        }
-    }
-
-    /// Puts `mon` first: it opens every battle.
-    func setLeagueAce(_ mon: OwnedPokemon, region: GymRegion) {
-        guard regionLeague(region).team.contains(mon.uuid) else { return }
-        updateRegion(region) { $0.gym?.aceID = mon.uuid }
     }
 
     // MARK: - The world, on demand
@@ -339,7 +287,7 @@ extension GameStore {
         if kind == .rival { rival = nextRival(rng: &rng) }
 
         let lastSpecies = PokemonPool(maxGeneration: xp.gameSettings().maxGeneration).lastSpeciesID
-        let foe = LeagueChallengers.make(kind: kind, rank: r.rank, gymType: gym.type, teamLevel: leagueTeamLevel(region),
+        let foe = LeagueChallengers.make(kind: kind, rank: r.rank, gymType: gym.type, teamLevel: leagueTeamLevel(),
                                          rival: rival, lastSpeciesID: lastSpecies, seed: rng.next(), now: now)
         if kind == .regular {
             await autoDefend(region: region, foe: foe, roll: Double(rng.next() % 10_000) / 10_000, now: now)
@@ -412,7 +360,7 @@ extension GameStore {
 
     /// Your gym handles a regular challenger: a quick estimate, then the result.
     func autoDefend(region: GymRegion, foe: LeagueFoe, roll: Double, now: Date = Date()) async {
-        let team = leagueTeam(region)
+        let team = teamMembers()
         guard let gym = regionLeague(region).gym else { return }
         let outcome = AutoBattle.resolve(player: await strength(of: team, gymType: gym.type), foe: await strength(of: foe),
                                          roll: roll)
@@ -471,7 +419,7 @@ extension GameStore {
         guard r.isFounded else { return }
         if r.rank != .champion, r.pdl >= LeagueBalance.promotionPDL, !r.pending.contains(where: { $0.kind == .promotion }),
            let target = LeagueHierarchy.promotionTarget(region: region, state: r) {
-            let foe = LeagueChallengers.seatHolder(target, teamLevel: leagueTeamLevel(region))
+            let foe = LeagueChallengers.seatHolder(target, teamLevel: leagueTeamLevel())
             updateRegion(region) { $0.pending.insert(LeagueChallenge(kind: .promotion, foe: foe, createdAt: now, expiresAt: nil), at: 0) }
             let seat = target.rank == .champion ? "the title" : "a seat in the Elite Four"
             addNews(region, "1000 PDL! Beat \(target.name) to win \(seat).", personal: true, now: now)
@@ -479,7 +427,7 @@ extension GameStore {
         }
         if r.pdl <= 0, !r.pending.contains(where: { $0.kind == .permanence }), let gym = r.gym {
             let foe = LeagueChallengers.make(kind: .permanence, rank: r.rank, gymType: gym.type,
-                                             teamLevel: leagueTeamLevel(region), rival: nil,
+                                             teamLevel: leagueTeamLevel(), rival: nil,
                                              lastSpeciesID: PokemonPool(maxGeneration: xp.gameSettings().maxGeneration).lastSpeciesID,
                                              seed: UInt64.random(in: 1...UInt64.max), now: now)
             updateRegion(region) { $0.pending.insert(LeagueChallenge(kind: .permanence, foe: foe, createdAt: now, expiresAt: nil), at: 0) }
@@ -623,7 +571,7 @@ extension GameStore {
 
     func leagueBattleBlockReason(_ region: GymRegion) -> String? {
         if battle != nil { return "A battle is in progress" }
-        if leagueTeam(region).isEmpty { return "Register your defense team first" }
+        if teamMembers().isEmpty { return "Your party is empty" }
         return nil
     }
 
@@ -637,7 +585,7 @@ extension GameStore {
 
         // Your gym's type bonus: its Pokémon are stronger, its moves hit harder.
         var players: [Combatant] = []
-        for mon in leagueTeam(region) { players.append(LeagueTypeBonus.boosted(await combatant(for: mon), gymType: gym.type)) }
+        for mon in teamMembers() { players.append(LeagueTypeBonus.boosted(await combatant(for: mon), gymType: gym.type)) }
         let bonusLine = "\(gym.type.capitalized) mastery: your \(gym.type.capitalized) Pokémon and moves are stronger here!"
         var opponents: [Combatant] = []
         for (i, m) in foe.team.enumerated() {
@@ -804,48 +752,5 @@ extension GameStore {
         guard waiting > 0 else { return nil }
         return CompanionStatus(icon: "figure.walk",
                                title: "\(waiting) challenger\(waiting == 1 ? " is" : "s are") waiting for you. Open the League!")
-    }
-}
-
-/// A region's defense team and who could join it, from one snapshot of your Pokémon.
-struct LeagueRoster {
-    /// Your gym's type (its Pokémon and moves get the League bonus).
-    let bonusType: String?
-    /// The lead first; Pokémon you no longer own are skipped.
-    let team: [OwnedPokemon]
-    /// Everyone not on the team yet, strongest first.
-    let candidates: [OwnedPokemon]
-    private let registered: Set<UUID>
-
-    init(state: RegionLeagueState, bonusType: String?, owned: [OwnedPokemon]) {
-        self.bonusType = bonusType
-        registered = Set(state.team)
-        let byID = Dictionary(owned.map { ($0.uuid, $0) }, uniquingKeysWith: { a, _ in a })
-        var team = state.team.compactMap { byID[$0] }
-        if let lead = state.gym?.aceID, let i = team.firstIndex(where: { $0.uuid == lead }), i > 0 {
-            team.insert(team.remove(at: i), at: 0)
-        }
-        self.team = team
-        // Read each Pokémon's sort keys once (SwiftData property reads are slow;
-        // a plain sort read them thousands of times per render).
-        let taken = registered
-        var keyed: [(mon: OwnedPokemon, level: Int, species: Int)] = []
-        keyed.reserveCapacity(owned.count)
-        for mon in owned where !taken.contains(mon.uuid) {
-            keyed.append((mon: mon, level: mon.level, species: mon.speciesID))
-        }
-        keyed.sort { a, b in a.level != b.level ? a.level > b.level : a.species < b.species }
-        candidates = keyed.map(\.mon)
-    }
-
-    var ace: OwnedPokemon? { team.first }
-
-    /// This Pokémon shares your gym's type (stronger in League battles).
-    func getsBonus(_ mon: OwnedPokemon) -> Bool { LeagueTypeBonus.applies(to: mon.types, gymType: bonusType) }
-
-    /// Why `mon` can't join (nil if it can).
-    func addBlockReason(_ mon: OwnedPokemon) -> String? {
-        if registered.contains(mon.uuid) { return nil }
-        return team.count >= LeagueBalance.teamSize ? "The team is full (\(LeagueBalance.teamSize))" : nil
     }
 }

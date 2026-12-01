@@ -126,10 +126,13 @@ struct PartyScreen: View {
     @State private var greeting: PartnerReaction?
     @State private var greetingFor: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Opens the picked member's move picker (the Party is also your League team).
+    let onMoves: (OwnedPokemon) -> Void
 
-    init(editing: Binding<Bool>, initialSelection: UUID? = nil) {
+    init(editing: Binding<Bool>, initialSelection: UUID? = nil, onMoves: @escaping (OwnedPokemon) -> Void = { _ in }) {
         _editing = editing
         _selected = State(initialValue: initialSelection)
+        self.onMoves = onMoves
     }
 
     static let cardHeight: CGFloat = 42
@@ -269,6 +272,11 @@ struct PartyScreen: View {
                     .help(game.canFeed(mon) ? "Spend \(cost) of your \(game.candy) candy for +1 level"
                                             : "Needs \(cost) candy (you have \(game.candy)) — earn it from daily tasks, battles and Box transfers")
                 }
+                Button("Moves") { onMoves(mon) }
+                    .buttonStyle(.game(PokeGameColors.fight, compact: true))
+                    .help(game.chosenMoves(for: mon).isEmpty
+                          ? "Pick the four moves \(mon.displayName) battles with (now picked automatically)"
+                          : "Change the moves you picked for \(mon.displayName)")
                 Button("Cancel") { selected = nil }
                     .buttonStyle(.gameSecondary(PokeGameColors.run, compact: true))
             } else {
@@ -281,8 +289,10 @@ struct PartyScreen: View {
     }
 
     private func message(_ picked: OwnedPokemon?) -> String {
-        if editing { return "Drag to reorder. Tap × to send a Pokémon to the PC." }
-        guard let mon = picked else { return "Choose a Pokémon." }
+        if editing { return "Drag to reorder (the first one goes out first). × sends it to the PC." }
+        guard let mon = picked else {
+            return game.leagueCareer == nil ? "Choose a Pokémon." : "Your party defends your gym. Choose a Pokémon."
+        }
         if mon.isActive { return "\(mon.displayName) is your partner!" }
         return "Do what with \(mon.displayName)?"
     }

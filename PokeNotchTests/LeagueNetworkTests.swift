@@ -289,26 +289,22 @@ struct LeagueNetworkStoreTests {
         #expect(store.network.lastArrivalAt != nil)
     }
 
-    @Test func oneCareerWithATeamOfAnyType() throws {
-        let (store, gengar, mismagius, venusaur) = try makeLeagueStore()
+    @Test func oneCareerDefendedByYourParty() throws {
+        let (store, gengar, _, venusaur) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
         #expect(store.leagueCareer == .kanto && store.network.activeRegion == "kanto")
         // A second gym elsewhere is refused: you move instead.
         store.foundGym(region: .johto, name: "", type: "poison", badgeName: "", badgeArt: 1, look: 0, now: now)
         #expect(!store.regionLeague(.johto).isFounded)
 
-        #expect(store.leagueTeamBlockReason(venusaur, region: .kanto) == nil)       // any type may join
-        store.addToLeagueTeam(gengar, region: .kanto)
-        store.addToLeagueTeam(mismagius, region: .kanto)
-        #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, mismagius.uuid])
-        #expect(store.leagueCandidates(.kanto).map(\.uuid) == [venusaur.uuid])
-        let roster = store.leagueRoster(.kanto)
-        #expect(roster.bonusType == "ghost" && roster.getsBonus(gengar) && !roster.getsBonus(venusaur))
-        store.setLeagueAce(mismagius, region: .kanto)
-        #expect(store.leagueAce(.kanto)?.uuid == mismagius.uuid)
-        store.removeFromLeagueTeam(mismagius, region: .kanto)
-        #expect(store.leagueAce(.kanto)?.uuid == gengar.uuid)
+        // No separate League team: your party defends the gym, any type.
+        #expect(store.activeLeagueRegions.isEmpty)                                  // empty party
+        #expect(store.setInTeam(gengar, true) && store.setInTeam(venusaur, true))
         #expect(store.activeLeagueRegions == [.kanto])
+        #expect(store.leagueTeamLevel() == 58)                                      // (60 + 55) / 2
+        #expect(store.leagueBonusType(.kanto) == "ghost")
+        #expect(LeagueTypeBonus.applies(to: gengar.types, gymType: "ghost"))
+        #expect(!LeagueTypeBonus.applies(to: venusaur.types, gymType: "ghost"))
     }
 
     @Test func yourGymTypeMakesItsPokemonAndMovesStronger() throws {
@@ -339,9 +335,8 @@ struct LeagueNetworkStoreTests {
         draft.title = "the Night Owl"
         draft.introLine = "Boo."
         store.foundGym(region: .kanto, draft: draft, now: now)
-        store.addToLeagueTeam(mismagius, region: .kanto)
-        store.addToLeagueTeam(gengar, region: .kanto)
-        store.setLeagueAce(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
+        _ = store.setInTeam(mismagius, true)
         store.updateRegion(.kanto) { s in
             s.rank = .champion
             s.rankSince = self.now.addingTimeInterval(-3 * 86_400)
@@ -352,7 +347,7 @@ struct LeagueNetworkStoreTests {
         #expect(store.leagueMoveWarning(to: .kanto) == nil)
         #expect(store.leagueMoveWarning(to: .hoenn) == nil)              // League not beaten
 
-        // Move to Johto as a Poison gym: the whole team comes, Gengar still first.
+        // Move to Johto as a Poison gym: your party (the team) comes along.
         var poison = store.regionLeague(.kanto).gym!
         poison.type = "poison"
         store.moveLeagueCareer(to: .johto, draft: poison, now: now)
@@ -360,7 +355,8 @@ struct LeagueNetworkStoreTests {
         let johto = store.regionLeague(.johto)
         #expect(johto.rank == .gymLeader && johto.pdl == LeagueBalance.startPDL)
         #expect(johto.gym?.name == "Haunt" && johto.gym?.title == "the Night Owl" && johto.gym?.introLine == "Boo.")
-        #expect(johto.team == [gengar.uuid, mismagius.uuid] && johto.gym?.aceID == gengar.uuid)
+        #expect(Set(store.teamMembers().map(\.uuid)) == [gengar.uuid, mismagius.uuid])
+        #expect(store.activeLeagueRegions == [.johto])
         // Kanto: the seat went back, the world (news) stays.
         let kanto = store.regionLeague(.kanto)
         #expect(!kanto.isFounded && kanto.team.isEmpty && kanto.displacedNPC == nil && !kanto.news.isEmpty)
@@ -391,7 +387,7 @@ struct LeagueNetworkStoreTests {
     @Test func yourTitleAndLinesAreCleanedAndSpoken() throws {
         let (store, gengar, _, _) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
         var gym = store.regionLeague(.kanto).gym!
         gym.title = "  the Phantom of the Lavender Tower Opera  "
         gym.winLine = "Spooked you!"
@@ -420,7 +416,7 @@ struct LeagueNetworkStoreTests {
     @Test func pdlThresholdsOpenPromotionAndPermanence() throws {
         let (store, gengar, _, _) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
 
         #expect(store.applyLeagueResult(.kanto, foe: foe(), kind: .regular, won: true, manual: false, summary: "", now: now) == 15)
         #expect(store.applyLeagueResult(.kanto, foe: foe(), kind: .tough, won: false, manual: true, summary: "", now: now) == -40)
@@ -444,7 +440,7 @@ struct LeagueNetworkStoreTests {
     @Test func theWholeClimbAndBack() throws {
         let (store, gengar, _, venusaur) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
         func fightTop(_ won: Bool) -> GymBattleOutcome {
             let c = store.regionLeague(.kanto).pending.first!
             return store.finishLeagueNetworkBattle(region: .kanto, challengeID: c.id, won: won,
@@ -471,8 +467,8 @@ struct LeagueNetworkStoreTests {
         _ = fightTop(true)
         r = store.regionLeague(.kanto)
         #expect(r.rank == .champion && store.network.titlesWon == 1)
-        store.addToLeagueTeam(venusaur, region: .kanto)
-        #expect(store.leagueTeam(.kanto).count == 2)
+        _ = store.setInTeam(venusaur, true)
+        #expect(store.teamMembers().count == 2)
 
         // Losing the must-win title battle: back to the Elite Four, team intact.
         store.updateRegion(.kanto) { $0.pdl = 0 }
@@ -482,7 +478,7 @@ struct LeagueNetworkStoreTests {
         r = store.regionLeague(.kanto)
         #expect(r.rank == .eliteFour && r.pdl == LeagueBalance.afterDemotionPDL)
         #expect(store.network.lostTitles.contains("kanto"))
-        #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, venusaur.uuid])
+        #expect(store.teamMembers().map(\.uuid) == [gengar.uuid, venusaur.uuid])
 
         // Winning it back counts as reclaimed.
         store.updateRegion(.kanto) { $0.pdl = 1000 }
@@ -496,7 +492,7 @@ struct LeagueNetworkStoreTests {
     @Test func keepingYourSeatResetsPDL() throws {
         let (store, gengar, _, _) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
         store.updateRegion(.kanto) { $0.pdl = 0 }
         store.checkLeagueThresholds(.kanto, now: now)
         let c = store.regionLeague(.kanto).pending.first!
@@ -508,7 +504,7 @@ struct LeagueNetworkStoreTests {
     @Test func challengersArriveAndLeaveOnTheirOwn() async throws {
         let (store, gengar, _, _) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
 
         // A regular challenger is handled by the gym.
         await store.leagueArrival(now: now, seed: 11, roll: 0.99)
@@ -531,7 +527,7 @@ struct LeagueNetworkStoreTests {
     @Test func aLongAbsenceIsCapped() throws {
         let (store, gengar, _, _) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(gengar, region: .kanto)
+        _ = store.setInTeam(gengar, true)
         store.extras.update { $0.leagueNetwork.lastArrivalAt = self.now.addingTimeInterval(-30 * 86_400) }
         let later = now
         store.leagueNetworkTick(now: later)
