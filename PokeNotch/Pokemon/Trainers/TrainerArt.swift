@@ -37,7 +37,10 @@ nonisolated enum TrainerArt {
     /// Personal looks, offered only to the trainer with that GitHub username
     /// (lowercased) — nobody else sees them in the picker.
     static let exclusiveCharacters: [String: [PlayerCharacter]] = [
-        "kizzcross": [.init(id: "n", name: "N", exclusive: true)],
+        "kizzcross": [
+            .init(id: "n", name: "N", exclusive: true),
+            .init(id: "n-masters", name: "N Masters", exclusive: true),
+        ],
     ]
 
     /// What the picker offers you: everyone's looks, plus your own.

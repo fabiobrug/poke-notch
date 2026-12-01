@@ -94,11 +94,12 @@ struct TrainerRulesTests {
         let everyone = TrainerArt.playerCharacters
         #expect(TrainerArt.characters(forUser: "") == everyone)
         #expect(TrainerArt.characters(forUser: "someone-else") == everyone)
-        #expect(!everyone.contains { $0.id == "n" })
+        #expect(Set(everyone.map(\.id)).isDisjoint(with: ["n", "n-masters"]))
         for user in ["kizzcross", "KizzCross", " kizzcross "] {
             let mine = TrainerArt.characters(forUser: user)
-            #expect(mine.count == everyone.count + 1)
-            #expect(mine.last == PlayerCharacter(id: "n", name: "N", exclusive: true))
+            #expect(mine.count == everyone.count + 2)
+            #expect(mine.suffix(2).map(\.id) == ["n", "n-masters"])
+            #expect(mine.suffix(2).allSatisfy { $0.exclusive })
         }
     }
 
