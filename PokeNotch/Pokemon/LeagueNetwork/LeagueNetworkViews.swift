@@ -323,6 +323,7 @@ private struct InfoLine<Value: View>: View {
 
 /// Your room at your current rank: the gym, the Elite Four room or the Champion's.
 struct GymWindow: View {
+    @EnvironmentObject var game: GameStore
     let gym: PlayerGym
     let rank: LeagueRank
     let trainerName: String
@@ -354,15 +355,7 @@ struct GymWindow: View {
                 }
                 .padding(.horizontal, 8).padding(.top, 6)
                 Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: -8) {
-                    TrainerSprite(id: trainerSprite, size: 80)
-                    ForEach(Array(team.prefix(3).enumerated()), id: \.offset) { i, mon in
-                        SpriteImage(path: mon.spriteLocalPath, size: 42, grounded: true)
-                            .scaleEffect(x: -1, y: 1)
-                            .pokemonIdle(amplitude: 1.2, period: 1.6 + Double(i) * 0.2)
-                            .padding(.bottom, 3)
-                    }
-                }
+                lineup
                 HStack(spacing: 5) {
                     TypeChip(type: gym.type, height: 12)
                     Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "GYM LV \(gymLevel)"))
@@ -374,6 +367,36 @@ struct GymWindow: View {
             }
         }
         .pokeWindow()
+        .task(id: shown.map(\.pokemonID)) { await game.ensureHeights(shown.map(\.pokemonID)) }
+    }
+
+    private var shown: [OwnedPokemon] { Array(team.prefix(3)) }
+
+    /// You and the first three of your team — to scale once their heights are known.
+    @ViewBuilder
+    private var lineup: some View {
+        let meters = shown.map { game.heightMeters(pokemonID: $0.pokemonID) }
+        if !shown.isEmpty, meters.allSatisfy({ $0 != nil }) {
+            let h = RealSize.heights([RealSize.trainerMeters] + meters.compactMap { $0 }, budget: 88)
+            HStack(alignment: .bottom, spacing: 3) {
+                TrainerSprite(id: trainerSprite, figureHeight: h[0])
+                ForEach(Array(shown.enumerated()), id: \.offset) { i, mon in
+                    HeightSprite(path: mon.spriteLocalPath, height: h[i + 1], maxWidth: 64, flipped: true)
+                        .pokemonIdle(amplitude: 1.2, period: 1.6 + Double(i) * 0.2)
+                }
+            }
+            .padding(.bottom, 3)
+        } else {
+            HStack(alignment: .bottom, spacing: -8) {
+                TrainerSprite(id: trainerSprite, size: 80)
+                ForEach(Array(shown.enumerated()), id: \.offset) { i, mon in
+                    SpriteImage(path: mon.spriteLocalPath, size: 42, grounded: true)
+                        .scaleEffect(x: -1, y: 1)
+                        .pokemonIdle(amplitude: 1.2, period: 1.6 + Double(i) * 0.2)
+                        .padding(.bottom, 3)
+                }
+            }
+        }
     }
 }
 

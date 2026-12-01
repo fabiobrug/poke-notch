@@ -68,21 +68,38 @@ struct TrainerTabView: View {
                 }
                 .padding(.horizontal, 9).padding(.top, 7)
                 Spacer(minLength: 0)
-                // Your card: you in front, your partner smaller beside you.
-                HStack(alignment: .bottom, spacing: -10) {
-                    TrainerSprite(id: game.trainerSpriteID, size: 96)
-                        .zIndex(1)
-                    if let partner {
-                        SpriteImage(path: partner.spriteLocalPath, size: 38, grounded: true)
-                            .scaleEffect(x: -1, y: 1)
+                // You and your partner to scale (real heights; see RealSize).
+                Group {
+                if let partner, let meters = game.heightMeters(pokemonID: partner.pokemonID) {
+                    let h = RealSize.heights([RealSize.trainerMeters, meters], budget: 92)
+                    HStack(alignment: .bottom, spacing: 6) {
+                        TrainerSprite(id: game.trainerSpriteID, figureHeight: h[0])
+                        HeightSprite(path: partner.spriteLocalPath, height: h[1], maxWidth: 120, flipped: true)
                             .pokemonIdle(amplitude: 1, period: 1.8)
-                            .padding(.bottom, 5)
+                            .help("\(partner.displayName): \(meters.formatted(.number.precision(.fractionLength(1)))) m")
                     }
+                    .padding(.bottom, 4)
+                } else {
+                    // Until its height is known (first time, offline): the usual sizes.
+                    HStack(alignment: .bottom, spacing: -10) {
+                        TrainerSprite(id: game.trainerSpriteID, size: 96)
+                            .zIndex(1)
+                        if let partner {
+                            SpriteImage(path: partner.spriteLocalPath, size: 38, grounded: true)
+                                .scaleEffect(x: -1, y: 1)
+                                .pokemonIdle(amplitude: 1, period: 1.8)
+                                .padding(.bottom, 5)
+                        }
+                    }
+                }
                 }
                 .padding(.bottom, 6)
             }
         }
         .pokeWindow()
+        .task(id: partner?.pokemonID) {
+            if let id = partner?.pokemonID { await game.ensureHeights([id]) }
+        }
     }
 
     // MARK: Record
@@ -331,8 +348,19 @@ private struct ChallengeIntro: View {
                 // The trainer who spotted you, with the "!" over their head.
                 BattlePlatform(color: PokeUI.red, width: 120)
                     .position(x: w * 0.72, y: h * 0.80)
-                TrainerSprite(id: challenger.trainerClass.sprite, size: 104, flipped: false)
-                    .position(x: w * 0.72, y: h * 0.80 - 48)
+                // To scale with your partner when its height is known (see RealSize).
+                let scaled = partner.flatMap { game.heightMeters(pokemonID: $0.pokemonID) }
+                    .map { RealSize.heights([RealSize.trainerMeters, $0], budget: 92) }
+                Group {
+                    if let scaled {
+                        TrainerSprite(id: challenger.trainerClass.sprite, flipped: false, figureHeight: scaled[0])
+                            .frame(width: 120, height: 92, alignment: .bottom)
+                            .position(x: w * 0.72, y: h * 0.80 + 4 - 46)
+                    } else {
+                        TrainerSprite(id: challenger.trainerClass.sprite, size: 104, flipped: false)
+                            .position(x: w * 0.72, y: h * 0.80 - 48)
+                    }
+                }
                     .offset(x: walkedIn ? 0 : 160)
                     .opacity(walkedIn ? 1 : 0)
                 EmoteBalloon(kind: .exclaim, size: 32)
@@ -343,7 +371,12 @@ private struct ChallengeIntro: View {
                 // You (your partner), facing them.
                 BattlePlatform(color: partnerColor, width: 96)
                     .position(x: w * 0.22, y: h * 0.92)
-                if let partner {
+                if let partner, let scaled {
+                    HeightSprite(path: partner.spriteLocalPath, height: scaled[1], maxWidth: 130, flipped: true)
+                        .pokemonIdle(amplitude: 1.2, period: 1.4)
+                        .frame(width: 130, height: 92, alignment: .bottom)
+                        .position(x: w * 0.22, y: h * 0.92 - 1 - 46)
+                } else if let partner {
                     SpriteImage(path: partner.spriteLocalPath, size: 58, grounded: true)
                         .scaleEffect(x: -1, y: 1)
                         .pokemonIdle(amplitude: 1.2, period: 1.4)

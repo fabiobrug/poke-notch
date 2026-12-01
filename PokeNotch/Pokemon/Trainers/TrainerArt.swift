@@ -92,18 +92,27 @@ struct TrainerSprite: View {
     var size: CGFloat = 80
     /// Faces left (opponents look at you from the right).
     var flipped = false
+    /// Draw the trainer themself this tall (to scale with Pokémon, see RealSize)
+    /// instead of their sprite canvas at `size`.
+    var figureHeight: CGFloat?
 
     @State private var loaded: String?
 
     var body: some View {
         let path = loaded ?? TrainerArt.cachedPath(id)
-        SpriteImage(path: path, size: size, grounded: true)
-            .scaleEffect(x: flipped ? -1 : 1, y: 1)
-            .frame(width: size, height: size)
-            .task(id: id) {
-                guard TrainerArt.cachedPath(id) == nil else { return }
-                loaded = await TrainerArt.ensure(id)
+        Group {
+            if let figureHeight {
+                HeightSprite(path: path, height: figureHeight, maxWidth: figureHeight, flipped: flipped)
+            } else {
+                SpriteImage(path: path, size: size, grounded: true)
+                    .scaleEffect(x: flipped ? -1 : 1, y: 1)
+                    .frame(width: size, height: size)
             }
-            .accessibilityHidden(true)
+        }
+        .task(id: id) {
+            guard TrainerArt.cachedPath(id) == nil else { return }
+            loaded = await TrainerArt.ensure(id)
+        }
+        .accessibilityHidden(true)
     }
 }

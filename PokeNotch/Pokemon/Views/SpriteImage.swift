@@ -122,6 +122,19 @@ struct SpriteImage: View {
         cache.setObject(image, forKey: path as NSString)
     }
 
+    /// The trimmed image if it's decoded already (cheap; safe in a view body).
+    static func cachedTrimmed(_ path: String) -> NSImage? {
+        cache.object(forKey: (path + "#trimmed") as NSString)
+    }
+
+    /// The trimmed image, decoding it once (shared with every trimmed SpriteImage).
+    static func trimmedImage(_ path: String) async -> NSImage? {
+        if let hit = cachedTrimmed(path) { return hit }
+        guard let image = await loadImage(path, trimmed: true) else { return nil }
+        cache.setObject(image, forKey: (path + "#trimmed") as NSString)
+        return image
+    }
+
     /// Same for the trimmed variant (snapshots of views that use `trimmed: true`).
     static func preloadTrimmed(_ path: String) {
         let key = (path + "#trimmed") as NSString

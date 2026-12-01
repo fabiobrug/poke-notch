@@ -41,10 +41,23 @@ struct BattleArenaView: View {
     // MARK: Arena
 
     private var arena: some View {
+        arenaScene
+            .task(id: (session.team(.player) + session.team(.opponent)).map(\.spritePath).compactMap { $0 }.joined()) {
+                await game.ensureHeights(spritePaths: (session.team(.player) + session.team(.opponent)).map(\.spritePath))
+            }
+    }
+
+    private var arenaScene: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             let opponent = session.active(.opponent)
             let player = session.active(.player)
+            // Both fighters to scale (real heights), the far one a bit smaller for depth.
+            let scaled: [CGFloat]? = {
+                guard let p = game.heightMeters(spritePath: player?.spritePath),
+                      let o = game.heightMeters(spritePath: opponent?.spritePath) else { return nil }
+                return RealSize.heights([p, o * 0.85], budget: 82)
+            }()
             ZStack {
                 background(player: player, opponent: opponent)
                     .frame(width: w, height: h)
@@ -65,7 +78,7 @@ struct BattleArenaView: View {
                 // Opponent (top-right).
                 BattlePlatform(color: session.isLeague ? Color(hex: 0xF59E0B) : typeColor(opponent), width: 110)
                     .position(x: w * 0.74, y: h * 0.55)
-                fighter(opponent, side: .opponent, size: 72)
+                fighter(opponent, side: .opponent, size: 72, visibleHeight: scaled?[1])
                     .position(x: w * 0.74, y: h * 0.36)
                 HitBurst(tick: session.burstTicks[.opponent] ?? 0,
                          color: session.hitColor, special: session.burstCritical)
@@ -77,7 +90,7 @@ struct BattleArenaView: View {
                 // Player (bottom-left), mirrored to face the opponent.
                 BattlePlatform(color: typeColor(player), width: 130)
                     .position(x: w * 0.25, y: h * 0.93)
-                fighter(player, side: .player, size: 86)
+                fighter(player, side: .player, size: 86, visibleHeight: scaled?[0])
                     .position(x: w * 0.25, y: h * 0.7)
                 HitBurst(tick: session.burstTicks[.player] ?? 0,
                          color: session.hitColor, special: session.burstCritical)
@@ -141,7 +154,8 @@ struct BattleArenaView: View {
     }
 
     @ViewBuilder
-    private func fighter(_ c: Combatant?, side: BattleSide, size: CGFloat) -> some View {
+    /// `visibleHeight`: the creature drawn to scale (see RealSize); nil = its sprite at `size`.
+    private func fighter(_ c: Combatant?, side: BattleSide, size: CGFloat, visibleHeight: CGFloat? = nil) -> some View {
         let isHit = session.hitSide == side
         let lunging = session.lunge == side
         let fainting = session.fainting == side
@@ -150,7 +164,14 @@ struct BattleArenaView: View {
         let hidden = session.blinkHidden == side || session.offField.contains(side)
         let dir: CGFloat = side == .player ? 1 : -1
         if let c {
-            SpriteImage(path: c.spritePath, size: size, grounded: true)
+            Group {
+                if let visibleHeight {
+                    HeightSprite(path: c.spritePath, height: visibleHeight, maxWidth: size * 1.8)
+                        .frame(width: size * 1.8, height: size, alignment: .bottom)
+                } else {
+                    SpriteImage(path: c.spritePath, size: size, grounded: true)
+                }
+            }
                 .scaleEffect(x: side == .player ? -1 : 1, y: 1)
                 .pokemonIdle(amplitude: 1.5, period: side == .player ? 1.4 : 1.7)
                 .brightness(recalling ? 0.8 : 0)

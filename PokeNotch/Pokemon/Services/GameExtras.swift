@@ -72,6 +72,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var leagueNetwork = LeagueNetworkState()
     /// Moves you picked for a Pokémon (uuid → move slugs, in order). Missing = automatic.
     var moveChoices: [String: [String]] = [:]
+    /// Real heights (PokéAPI pokemon id → decimeters), for drawing Pokémon to scale.
+    var heights: [Int: Int] = [:]
 
     init() {}
 
@@ -116,6 +118,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         trainer = c.value(.trainer, or: TrainerState())
         leagueNetwork = c.value(.leagueNetwork, or: LeagueNetworkState())
         moveChoices = c.value(.moveChoices, or: [:])
+        heights = c.value(.heights, or: [:])
     }
 
     /// Adds to today's activity log.

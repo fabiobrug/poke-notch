@@ -76,6 +76,11 @@ actor PokemonRepository {
         )
     }
 
+    /// Real height in decimeters (PokéAPI; nil when offline and not cached).
+    func height(pokemonID: Int) async -> Int? {
+        try? await api.pokemon(id: pokemonID).height
+    }
+
     /// Base stats for a Pokémon form (nil when offline and not cached).
     func baseStats(pokemonID: Int) async -> BaseStats? {
         guard let dto = try? await api.pokemonStats(id: pokemonID) else { return nil }
