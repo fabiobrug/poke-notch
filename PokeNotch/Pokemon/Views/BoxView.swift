@@ -2,10 +2,10 @@
 //  BoxView.swift
 //  PokeNotch
 //
-//  The PC Box, laid out like the games: on the left the selected Pokémon (big
-//  sprite, name, level, types) with a command menu (Make Partner, Give Candy, Day
-//  Care, Transfer); on the right the box itself — "◀ BOX 1 ▶" banner over a
-//  wallpaper and 30 icon slots (6×5) in National Dex order.
+//  The PC Box, laid out like the games: on the left the selected Pokémon (name,
+//  level, No., sprite, types) with a command menu (Make Partner, Give Candy,
+//  Transfer); on the right the box itself — the "◀ BOX 1 ▶" plate over a
+//  wallpaper and 30 slots (6×5) of the games' small icons, in National Dex order.
 //
 
 import SwiftUI
@@ -57,54 +57,48 @@ struct BoxView: View {
         let wallpaper = BoxWallpaper.Theme.forBox(box)
         let dupes = game.transferableDuplicates().count
         return VStack(spacing: 0) {
-            // Banner: box name with ◀ ▶, like the games; search and dupes on the side.
+            // ◀ BOX 1 ▶ like every page plate in the app; search and dupes on the right.
             HStack(spacing: 6) {
-                Button { boxIndex = (box - 1 + boxCount) % boxCount } label: {
-                    PokeArrow(color: PokeUI.frame, size: 9).scaleEffect(x: -1).frame(width: 16, height: 20)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Previous box")
-                VStack(spacing: 0) {
-                    Text("BOX \(box + 1)").font(.poke(13)).foregroundStyle(PokeUI.text).pokeTextShadow()
-                }
-                .frame(width: 70, height: 20)
-                .background(RoundedRectangle(cornerRadius: 4).fill(wallpaper.banner))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.frame.opacity(0.9), lineWidth: 1.5))
-                Button { boxIndex = (box + 1) % boxCount } label: {
-                    PokeArrow(color: PokeUI.frame, size: 9).frame(width: 16, height: 20)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Next box")
-                Text("\(box + 1)/\(boxCount)").font(.poke(9)).foregroundStyle(PokeUI.dim)
+                PokePagePlate(title: "BOX \(box + 1)", detail: "/\(boxCount)", accent: wallpaper.banner, width: 116,
+                              onPrevious: { boxIndex = (box - 1 + boxCount) % boxCount },
+                              onNext: { boxIndex = (box + 1) % boxCount })
                 Spacer(minLength: 4)
                 SearchField(text: $query, prompt: "Name or #")
-                    .frame(width: 92)
+                    .frame(width: 96)
                 if dupes > 0 {
-                    Button { confirmTransfer = true } label: { Text("Dupes \(dupes)") }
+                    Button("Dupes \(dupes)") { confirmTransfer = true }
                         .buttonStyle(PokeMiniButtonStyle())
                         .help("Transfer duplicates for candy (keeps your best copy of each species)")
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
+            .padding(.horizontal, 6)
+            .frame(height: 30)
             .background(PokeUI.ink.opacity(0.45))
 
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: Self.columns)
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(0..<Self.perBox, id: \.self) { index in
-                    if index < slice.count {
-                        let mon = slice[index]
-                        BoxSlot(mon: mon, selected: mon.uuid == selected?.uuid)
-                            .accessibilityElement()
-                            .accessibilityLabel("\(mon.displayName), level \(mon.level)\(mon.isShiny ? ", shiny" : "")\(mon.inTeam ? ", in team" : "")")
-                            .accessibilityAddTraits(mon.uuid == selected?.uuid ? [.isButton, .isSelected] : .isButton)
-                            .onTapGesture { selectedID = mon.uuid }
-                            .onTapGesture(count: 2) { game.setActive(mon) }
-                            .contextMenu { slotMenu(mon) }
-                    } else {
-                        Color.clear.frame(height: 29)
+            // Rows share whatever height the window has, so the last row is never cut.
+            GeometryReader { geo in
+                let spacing: CGFloat = 2
+                // Top 4, bottom 7: the window's frame takes ~5pt inside its edge.
+                let rowHeight = floor((geo.size.height - 11 - spacing * CGFloat(Self.rows - 1)) / CGFloat(Self.rows))
+                let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: Self.columns)
+                LazyVGrid(columns: columns, spacing: spacing) {
+                    ForEach(0..<Self.perBox, id: \.self) { index in
+                        if index < slice.count {
+                            let mon = slice[index]
+                            BoxSlot(mon: mon, selected: mon.uuid == selected?.uuid, height: rowHeight)
+                                .accessibilityElement()
+                                .accessibilityLabel("\(mon.displayName), level \(mon.level)\(mon.isShiny ? ", shiny" : "")\(mon.inTeam ? ", in team" : "")")
+                                .accessibilityAddTraits(mon.uuid == selected?.uuid ? [.isButton, .isSelected] : .isButton)
+                                // One tap only: a double-tap gesture made every click wait.
+                                .onTapGesture { selectedID = mon.uuid }
+                                .contextMenu { slotMenu(mon) }
+                        } else {
+                            Color.clear.frame(height: rowHeight)
+                        }
                     }
                 }
+                .padding(.horizontal, 6).padding(.top, 4)
             }
-            .padding(.horizontal, 6).padding(.vertical, 5)
             .overlay {
                 if slice.isEmpty {
                     Text(query.isEmpty ? "This Box is empty." : "No Pokémon match “\(query)”.")
@@ -112,6 +106,7 @@ struct BoxView: View {
                 }
             }
         }
+        .frame(maxHeight: .infinity)
         .background(BoxWallpaper(theme: wallpaper))
         .pokeWindow(fill: .clear, radius: 7)
     }
@@ -129,10 +124,12 @@ struct BoxView: View {
     }
 }
 
-/// A Box slot: the Pokémon's small icon, with markers for party / favorite / shiny.
+/// A Box slot: the Pokémon's small menu icon (the games' Box look), with markers
+/// for party / favorite / shiny.
 private struct BoxSlot: View {
     let mon: OwnedPokemon
     let selected: Bool
+    let height: CGFloat
 
     var body: some View {
         ZStack {
@@ -140,11 +137,11 @@ private struct BoxSlot: View {
                 RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.14))
                 RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.frame, lineWidth: 2)
             }
-            SpriteImage(path: mon.spriteLocalPath, size: 26, trimmed: true)
-                .scaleEffect(selected ? 1.12 : 1)
+            PokemonIcon(pokemonID: mon.pokemonID, spritePath: mon.spriteLocalPath,
+                        scale: min(1, max(0.6, (height - 2) / PokemonIconArt.pixelSize.height)))
                 .offset(y: selected ? -1 : 0)
         }
-        .frame(height: 29)
+        .frame(height: height)
         .overlay(alignment: .topLeading) {
             if mon.inTeam { PokeballView(size: 6).padding(2).help("In your party") }
         }
@@ -158,6 +155,7 @@ private struct BoxSlot: View {
             if selected { PokeArrow(size: 7).offset(x: -4) }
         }
         .contentShape(Rectangle())
+        .help(mon.displayName)
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: selected)
     }
 }
@@ -224,21 +222,23 @@ private struct BoxPreviewPanel: View {
                     Spacer(minLength: 2)
                     LevelText(level: mon.level, size: 11.5)
                 }
-                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 58)
+                HStack(spacing: 4) {
+                    Text(String(format: "No.%03d", mon.speciesID)).font(.poke(9)).foregroundStyle(PokeUI.dim)
+                    if mon.inTeam && !mon.isActive {
+                        Text("· IN PARTY").font(.poke(8.5)).foregroundStyle(PokeUI.gold)
+                    }
+                    Spacer(minLength: 2)
+                    Button { game.toggleFavorite(mon) } label: {
+                        Image(systemName: mon.favorite ? "star.fill" : "star")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(mon.favorite ? PokeUI.gold : PokeUI.dim)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(mon.favorite ? "Unmark favorite" : "Mark as favorite")
+                    .help(mon.favorite ? "Unmark" : "Mark as favorite (protects it from transfer)")
+                }
+                PokemonStage(path: mon.spriteLocalPath, types: mon.types, size: 54)
                     .frame(maxWidth: .infinity)
-                    .overlay(alignment: .topLeading) {
-                        Text(String(format: "No.%03d", mon.speciesID)).font(.poke(9)).foregroundStyle(PokeUI.dim)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        Button { game.toggleFavorite(mon) } label: {
-                            Image(systemName: mon.favorite ? "star.fill" : "star")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(mon.favorite ? PokeUI.gold : PokeUI.dim)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(mon.favorite ? "Unmark favorite" : "Mark as favorite")
-                        .help(mon.favorite ? "Unmark" : "Mark as favorite (protects it from transfer)")
-                    }
                 HStack(spacing: 3) {
                     ForEach(mon.types, id: \.self) { TypeChip(type: $0) }
                     Spacer(minLength: 0)
@@ -278,7 +278,7 @@ private struct BoxPreviewPanel: View {
             } else {
                 Button("Make Partner") { game.setActive(mon) }
                     .buttonStyle(PokeMenuItemStyle())
-                    .help("Make it your partner (double-click a slot does the same)")
+                    .help("Make it the Pokémon that lives in your notch")
             }
             if mon.level < LevelService().maxLevel {
                 Button { game.feedCandy(mon) } label: {

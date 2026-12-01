@@ -247,6 +247,94 @@ struct PokeDialogBox: View {
     }
 }
 
+/// The text box under a screen's main window, with no typewriter: what this
+/// screen is about (the reward, the rule) and a dim detail line underneath
+/// (energy, costs). Same frame as `PokeDialogBox`; commands sit to its right.
+struct PokeTextBox<Detail: View>: View {
+    let text: String
+    @ViewBuilder var detail: () -> Detail
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(text)
+                .font(.poke(11))
+                .foregroundStyle(PokeUI.text)
+                .pokeTextShadow()
+                .lineLimit(1).minimumScaleFactor(0.7)
+            if Detail.self != EmptyView.self {
+                HStack(spacing: 5) { detail() }
+                    .font(.poke(9))
+                    .foregroundStyle(PokeUI.dim)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .padding(.horizontal, 11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .pokeWindow(fill: Color(hex: 0x1A2438), radius: 8)
+    }
+}
+
+extension PokeTextBox where Detail == EmptyView {
+    init(text: String) {
+        self.init(text: text) { EmptyView() }
+    }
+}
+
+/// Every Battle screen's bottom row: the text box, then its commands on the right
+/// (the main one last), at one fixed height.
+struct PokeCommandRow<Box: View, Commands: View>: View {
+    var height: CGFloat = 38
+    @ViewBuilder var box: () -> Box
+    @ViewBuilder var commands: () -> Commands
+
+    var body: some View {
+        HStack(spacing: 6) {
+            box()
+            commands()
+        }
+        .frame(height: height)
+    }
+}
+
+/// Battle energy as five bolts, drawn flat (no SF Symbols).
+struct EnergyBolts: View {
+    let energy: Int
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(0..<BattleEnergy.cap, id: \.self) { i in
+                Bolt()
+                    .fill(i < energy ? PokeUI.gold : PokeUI.keyline.opacity(0.6))
+                    .overlay(Bolt().stroke(PokeUI.ink.opacity(0.6), lineWidth: 0.5))
+                    .frame(width: 6, height: 9)
+            }
+        }
+        .help("Battle energy: 1 per \(BattleEnergy.charactersPerEnergy.formatted()) characters or per commit (max \(BattleEnergy.cap))")
+        .accessibilityLabel("Energy \(energy) of \(BattleEnergy.cap)")
+    }
+
+    private struct Bolt: Shape {
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: r.minX + r.width * 0.62, y: r.minY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.minY + r.height * 0.58))
+            p.addLine(to: CGPoint(x: r.minX + r.width * 0.45, y: r.minY + r.height * 0.58))
+            p.addLine(to: CGPoint(x: r.minX + r.width * 0.36, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + r.height * 0.4))
+            p.addLine(to: CGPoint(x: r.minX + r.width * 0.56, y: r.minY + r.height * 0.4))
+            p.closeSubpath()
+            return p
+        }
+    }
+}
+
+extension GameStore {
+    /// "+1 in 1,234 keys or a commit" (nil when energy is full).
+    var energyRefillLine: String? {
+        charactersToNextEnergy().map { "+1 in \($0.formatted()) keys or a commit" }
+    }
+}
+
 /// "You received the ___ Badge!": the badge rises in, spinning light rays behind it
 /// and sparkles around.
 struct BadgeCeremony<Emblem: View>: View {

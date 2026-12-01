@@ -114,6 +114,14 @@ extension View {
     func pokeWindow(fill: Color = PokeUI.panel, radius: CGFloat = 8) -> some View {
         modifier(PokeWindowFrame(fill: fill, bright: true, radius: radius))
     }
+
+    /// A scene window (arena, VS stage): the art fills it edge to edge, clipped to
+    /// the same rounded white frame as every other window.
+    func pokeStage(radius: CGFloat = 8) -> some View {
+        clipShape(RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(PokeUI.frame, lineWidth: 2))
+            .contentShape(RoundedRectangle(cornerRadius: radius))
+    }
 }
 
 // MARK: - Cursor, labels & chips

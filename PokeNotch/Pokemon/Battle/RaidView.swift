@@ -23,6 +23,8 @@ struct RaidView: View {
 
 // MARK: - Picker
 
+/// No raid yet: the boss for each difficulty stands in the stage window (pick 1–5
+/// stars beside it); the rules sit in the text box with "Start Raid" on its right.
 private struct RaidPicker: View {
     @EnvironmentObject var game: GameStore
     @State private var stars = 2
@@ -34,65 +36,21 @@ private struct RaidPicker: View {
         let advantage = RaidRules.teamAdvantage(teamTypes: game.homeTeam().map(\.types), bossTypes: bossTypes)
         let color = TypePalette.color(bossTypes.first ?? "normal")
 
-        HStack(spacing: 14) {
-            ZStack {
-                BattlePlatform(color: color, width: 112)
-                    .offset(y: 40)
-                SpriteImage(path: preview?.spriteLocalPath, size: 104, grounded: true)
-                    .pokemonIdle(amplitude: 2, period: 2.4)
-                    .id(stars)
-                    .transition(.scale.combined(with: .opacity))
+        VStack(spacing: 6) {
+            stage(preview: preview, types: bossTypes, color: color, advantage: advantage)
+            PokeCommandRow {
+                PokeTextBox(text: "Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit)).") {
+                    Text("Shield at 50% HP (only commits break it) · enrages at 25% · 72h to win")
+                }
+            } commands: {
+                Button("Start Raid") { Task { await game.startRaid(stars: stars) } }
+                    .buttonStyle(.game(PokeGameColors.fight, compact: true))
+                    .disabled(game.isBusy || game.homeTeam().isEmpty)
+                    .help(game.homeTeam().isEmpty ? "Add a Pokémon to your party first" : "Start a \(stars)-star raid")
             }
-            .frame(width: 130)
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 6) {
-                    Text("RAID").font(.poke(10)).foregroundStyle(PokeUI.gold).pokeTextShadow()
-                    Text(preview?.name ?? "Scouting…").font(.poke(15)).lineLimit(1)
-                    ForEach(bossTypes, id: \.self) { TypeChip(type: $0) }
-                }
-
-                HStack(spacing: 4) {
-                    ForEach(1...5, id: \.self) { s in
-                        Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { stars = s }
-                        } label: {
-                            VStack(spacing: 1) {
-                                StarRow(stars: s, size: 5)
-                                Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.poke(8))
-                            }
-                            .padding(.horizontal, 5).padding(.vertical, 4)
-                            .gameTile(tint: color, selected: s == stars, radius: 5)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Text("Every character you type is a hit; each commit hits for \(Int(RaidRules.damagePerCommit)). At 50% HP a shield only commits can break. At 25% it enrages. You have 72h.")
-                    .font(.poke(9)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 6) {
-                    advantageChip(advantage)
-                    rewardChip("\(RaidRules.rewardCandy(stars: stars)) candy", "birthday.cake.fill")
-                    rewardChip("Team +\(RaidRules.rewardTeamXP(stars: stars)) XP", "arrow.up.circle.fill")
-                    rewardChip("Catch it", "circle.circle.fill")
-                }
-
-                Button {
-                    Task { await game.startRaid(stars: stars) }
-                } label: {
-                    Text("Start Raid")
-                        .frame(maxWidth: 180)
-                }
-                .buttonStyle(.game(color))
-                .disabled(game.isBusy || game.homeTeam().isEmpty)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
-        .gamePanel(tint: color)
         .padding(.horizontal, 14)
+        .frame(maxHeight: .infinity, alignment: .top)
         .task(id: stars) {
             if previews[stars] == nil, let p = await game.raidPreview(stars: stars) {
                 withAnimation(.easeOut(duration: 0.25)) { previews[stars] = p }
@@ -100,13 +58,62 @@ private struct RaidPicker: View {
         }
     }
 
-    private func advantageChip(_ value: Double) -> some View {
-        let color: Color = value >= 1.25 ? PokeUI.green : (value <= 0.8 ? PokeUI.red : PokeUI.text)
-        return GameChip(text: String(format: "Team ×%.2f", value), color: color, filled: true)
-    }
+    private func stage(preview: ResolvedPokemon?, types: [String], color: Color, advantage: Double) -> some View {
+        HStack(spacing: 12) {
+            ZStack(alignment: .bottom) {
+                BattlePlatform(color: color, width: 104).offset(y: 6)
+                SpriteImage(path: preview?.spriteLocalPath, size: 84, grounded: true)
+                    .pokemonIdle(amplitude: 2, period: 2.4)
+                    .id(stars)
+                    .transition(.scale.combined(with: .opacity))
+            }
+            .frame(width: 130, height: 96, alignment: .bottom)
 
-    private func rewardChip(_ text: String, _ icon: String, color: Color = .secondary) -> some View {
-        GameChip(text: text, icon: icon == "birthday.cake.fill" ? icon : nil)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    Text("RAID").font(.poke(9.5)).foregroundStyle(PokeUI.gold).pokeTextShadow()
+                    Text(preview?.name.capitalized ?? "Scouting…").font(.poke(14)).foregroundStyle(PokeUI.text)
+                        .pokeTextShadow().lineLimit(1).minimumScaleFactor(0.7)
+                    ForEach(types, id: \.self) { TypeChip(type: $0, compact: true) }
+                }
+                HStack(spacing: 4) {
+                    ForEach(1...5, id: \.self) { s in
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { stars = s }
+                        } label: {
+                            VStack(spacing: 2) {
+                                StarRow(stars: s, size: 5)
+                                Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.poke(8)).foregroundStyle(PokeUI.text)
+                            }
+                            .frame(maxWidth: .infinity).frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(s == stars ? PokeUI.cell : PokeUI.panel.opacity(0.85)))
+                            .overlay(RoundedRectangle(cornerRadius: 4)
+                                .strokeBorder(s == stars ? PokeUI.frame : PokeUI.keyline, lineWidth: s == stars ? 1.5 : 1))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("\(s)-star raid: \(RaidRules.maxHP(stars: s).formatted()) HP")
+                    }
+                }
+                HStack(spacing: 5) {
+                    CandyIcon(size: 8)
+                    Text("\(RaidRules.rewardCandy(stars: stars)) Candy · Team +\(RaidRules.rewardTeamXP(stars: stars)) Exp. · then catch it")
+                        .foregroundStyle(PokeUI.text)
+                    Spacer(minLength: 4)
+                    Text(String(format: "Your team ×%.2f", advantage))
+                        .foregroundStyle(advantage >= 1.25 ? PokeUI.green : (advantage <= 0.8 ? PokeUI.red : PokeUI.dim))
+                        .help("Your party's type matchup against this boss")
+                }
+                .font(.poke(9))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .pokeTextShadow()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, 6).padding(.trailing, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ArenaBackground(left: color, right: color).allowsHitTesting(false))
+        .pokeStage()
     }
 }
 
@@ -209,8 +216,7 @@ private struct RaidArena: View {
                 if raid.status != .active { resultOverlay }
             }
             .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .pokeStage()
         }
     }
 
@@ -221,7 +227,6 @@ private struct RaidArena: View {
                 // Enraged: the field pulses red (flat, no glow).
                 LoopingPhase(period: 1.6) { p in Color.red.opacity(0.04 + 0.08 * p) }
             }
-            RoundedRectangle(cornerRadius: 10).strokeBorder(PokeUI.frame.opacity(0.2), lineWidth: 1.5)
         }
     }
 
@@ -318,29 +323,27 @@ private struct RaidArena: View {
         .pokeWindow(fill: PokeUI.panel, radius: 7)
     }
 
+    /// The battle text box, with the command for a finished raid on its right.
     private var messageBar: some View {
-        HStack(spacing: 8) {
-            if raid.status == .won {
+        PokeCommandRow(height: 44) {
+            switch raid.status {
+            case .won:
                 PokeDialogBox(text: "The wild \(raid.bossName) fainted! You got \(RaidRules.rewardCandy(stars: raid.stars)) Candy and your team gained \(RaidRules.rewardTeamXP(stars: raid.stars)) Exp. Points!")
-                Button {
-                    Task { await game.claimRaid() }
-                } label: {
-                    Label("Catch it (\(raid.captureBalls))", systemImage: "circle.circle.fill")
-                }
-                .buttonStyle(.game(Color(hex: 0xBE123C)))
-                .disabled(game.isBusy)
-            } else if raid.status == .lost {
+            case .lost:
                 PokeDialogBox(text: "The wild \(raid.bossName) fled! Your team dealt \(raid.totalDamage.formatted()) damage.")
-                Button("OK") { game.dismissRaid() }.buttonStyle(.gameSecondary())
-            } else {
+            case .active:
                 PokeDialogBox(text: message)
-                VStack(alignment: .trailing, spacing: 3) {
-                    GameChip(text: "Type = hit", icon: "keyboard")
-                    GameChip(text: "Commit = \(Int(RaidRules.damagePerCommit))", icon: "arrow.triangle.branch")
-                }
+            }
+        } commands: {
+            if raid.status == .won {
+                Button("Catch it (\(raid.captureBalls))") { Task { await game.claimRaid() } }
+                    .buttonStyle(.game(PokeGameColors.fight, compact: true))
+                    .disabled(game.isBusy)
+            } else if raid.status == .lost {
+                Button("OK") { game.dismissRaid() }
+                    .buttonStyle(.gameSecondary(compact: true))
             }
         }
-        .frame(height: 50)
     }
 
     /// Won: the boss is down and dimmed (catch from the dialog). Lost: it's gone.
@@ -357,7 +360,7 @@ private struct RaidArena: View {
         let current = game.raid ?? raid
         if current.isShielded { return "\(current.bossName) is behind a shield — push a commit to break it!" }
         if current.enraged { return "\(current.bossName) is enraged! Keep typing, commits hit hardest." }
-        return "\(current.bossName) is waiting. Type or commit to attack!"
+        return "\(current.bossName) is waiting! Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit))."
     }
 
     private func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
