@@ -134,26 +134,71 @@ extension GameStore {
 /// The card, drawn like the games' Trainer Card: a coloured card (its colour rises
 /// with your stars), a ruled ID sheet, your partner in a window, the badge case and
 /// your party in Poké Ball slots.
+/// The card's colour, like the games: it rises with your stars.
+/// Blue → green → bronze → silver → gold, muted.
+struct TrainerCardPalette {
+    let card: Color
+    let dark: Color
+    let ink: Color
+    let name: String
+    /// The ruled ID sheet.
+    static let sheet = Color(hex: 0xF7F5EE)
+    static let sheetText = Color(hex: 0x1E2126)
+
+    init(stars: Int) {
+        switch stars {
+        case 0: (card, dark, ink, name) = (Color(hex: 0x5B7FB0), Color(hex: 0x34507A), Color(hex: 0x23385A), "BLUE")
+        case 1: (card, dark, ink, name) = (Color(hex: 0x5E9A72), Color(hex: 0x37664A), Color(hex: 0x244833), "GREEN")
+        case 2: (card, dark, ink, name) = (Color(hex: 0xA97A55), Color(hex: 0x6E4A30), Color(hex: 0x4A3020), "BRONZE")
+        case 3: (card, dark, ink, name) = (Color(hex: 0x9AA3AE), Color(hex: 0x5D6672), Color(hex: 0x3A414B), "SILVER")
+        default: (card, dark, ink, name) = (Color(hex: 0xC6A94E), Color(hex: 0x86702C), Color(hex: 0x56461A), "GOLD")
+        }
+    }
+}
+
+/// The card's four stars, drawn (no SF Symbols): earned ones gold.
+struct TrainerCardStars: View {
+    let stars: Int
+    var size: CGFloat = 11
+    var shadow: Color
+
+    var body: some View {
+        HStack(spacing: size * 0.25) {
+            ForEach(0..<4, id: \.self) { i in
+                CardStar()
+                    .fill(i < stars ? Color(hex: 0xFFE27A) : Color.white.opacity(0.35))
+                    .overlay(CardStar().stroke(shadow.opacity(0.8), lineWidth: 0.75))
+                    .frame(width: size, height: size)
+                    .shadow(color: shadow, radius: 0, x: 1, y: 1)
+            }
+        }
+        .help("\(stars) of 4 stars: become a Champion, earn a Pokédex diploma, reach a 21-win Tower streak, earn every badge")
+    }
+}
+
+/// A five-pointed star, like the card's.
+struct CardStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY + rect.height * 0.04)
+        let outer = min(rect.width, rect.height) / 2
+        let inner = outer * 0.45
+        var p = Path()
+        for i in 0..<10 {
+            let r = i.isMultiple(of: 2) ? outer : inner
+            let a = Double(i) * .pi / 5 - .pi / 2
+            let pt = CGPoint(x: c.x + CGFloat(cos(a)) * r, y: c.y + CGFloat(sin(a)) * r)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
 struct TrainerCardView: View {
     let data: TrainerCardData
 
-    private struct Palette {
-        let card: Color
-        let dark: Color
-        let ink: Color
-        let name: String
-    }
-
-    /// Blue → green → bronze → silver → gold, muted.
-    private var palette: Palette {
-        switch data.stars {
-        case 0: Palette(card: Color(hex: 0x5B7FB0), dark: Color(hex: 0x34507A), ink: Color(hex: 0x23385A), name: "BLUE")
-        case 1: Palette(card: Color(hex: 0x5E9A72), dark: Color(hex: 0x37664A), ink: Color(hex: 0x244833), name: "GREEN")
-        case 2: Palette(card: Color(hex: 0xA97A55), dark: Color(hex: 0x6E4A30), ink: Color(hex: 0x4A3020), name: "BRONZE")
-        case 3: Palette(card: Color(hex: 0x9AA3AE), dark: Color(hex: 0x5D6672), ink: Color(hex: 0x3A414B), name: "SILVER")
-        default: Palette(card: Color(hex: 0xC6A94E), dark: Color(hex: 0x86702C), ink: Color(hex: 0x56461A), name: "GOLD")
-        }
-    }
+    private typealias Palette = TrainerCardPalette
+    private var palette: Palette { Palette(stars: data.stars) }
 
     var body: some View {
         let p = palette
@@ -169,11 +214,8 @@ struct TrainerCardView: View {
         .padding(14)
         .frame(width: 640, height: 420)
         .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p.card)
-                StripeTexture().fill(Color.black.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            }
+            TrainerCardBackground(palette: p)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(p.dark, lineWidth: 5))
         .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.white.opacity(0.55), lineWidth: 2).padding(6))
@@ -184,18 +226,11 @@ struct TrainerCardView: View {
     private func header(_ p: Palette) -> some View {
         HStack {
             Text("TRAINER CARD")
-                .font(.system(size: 22, weight: .black, design: .rounded))
+                .font(.poke(22))
                 .foregroundStyle(.white)
                 .shadow(color: p.dark, radius: 0, x: 2, y: 2)
             Spacer()
-            HStack(spacing: 3) {
-                ForEach(0..<4, id: \.self) { i in
-                    Image(systemName: i < data.stars ? "star.fill" : "star")
-                        .font(.system(size: 15, weight: .black))
-                        .foregroundStyle(i < data.stars ? Color(hex: 0xFFF3B0) : Color.white.opacity(0.4))
-                        .shadow(color: p.dark, radius: 0, x: 1, y: 1)
-                }
-            }
+            TrainerCardStars(stars: data.stars, size: 17, shadow: p.dark)
         }
         .padding(.horizontal, 14).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.dark.opacity(0.85)))
@@ -205,7 +240,7 @@ struct TrainerCardView: View {
         let rows: [(String, String)] = [
             ("IDNo.", data.idNumber),
             ("NAME", data.trainerName.uppercased()),
-            ("POKéDEX", "\(data.dexCaught)"),
+            ("POKÉDEX", "\(data.dexCaught)"),
             ("BADGES", "\(data.badges)"),
             ("STREAK", "\(data.streak) DAY\(data.streak == 1 ? "" : "S")"),
             ("THIS WEEK", "\(data.characters.formatted()) KEYS"),
@@ -216,11 +251,11 @@ struct TrainerCardView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack {
                     Text(row.0)
-                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .font(.poke(12))
                         .foregroundStyle(p.ink.opacity(0.75))
                     Spacer(minLength: 8)
                     Text(row.1)
-                        .font(.system(size: 14, weight: .heavy, design: .rounded).monospacedDigit())
+                        .font(.poke(14).monospacedDigit())
                         .foregroundStyle(Color(hex: 0x1E2126))
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }
@@ -241,7 +276,8 @@ struct TrainerCardView: View {
     private func portrait(_ p: Palette) -> some View {
         VStack(spacing: 4) {
             ZStack(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.card.opacity(0.35))
+                TrainerPhotoBackdrop(palette: p)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Ellipse().fill(Color.black.opacity(0.18)).frame(width: 110, height: 18).padding(.bottom, 14)
                 if let trainer = data.trainerSpritePath {
                     // You and your partner, side by side.
@@ -254,17 +290,18 @@ struct TrainerCardView: View {
                     CardSprite(path: data.partner?.spritePath, size: 128).padding(.bottom, 10)
                 }
                 if data.partner?.shiny == true {
-                    Image(systemName: "sparkles").font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color(hex: 0xFFE27A)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    ShinyStar().fill(Color(hex: 0xFFE27A)).frame(width: 14, height: 14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .padding(8)
                 }
             }
             .frame(width: 190, height: 160)
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.dark.opacity(0.6), lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.85), lineWidth: 2.5))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.dark.opacity(0.7), lineWidth: 1))
             if let partner = data.partner {
                 HStack(spacing: 6) {
-                    Text(partner.name.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
-                    Text("Lv\(partner.level)").font(.system(size: 12, weight: .heavy, design: .rounded).monospacedDigit())
+                    Text(partner.name.uppercased()).font(.poke(13))
+                    Text("Lv\(partner.level)").font(.poke(12).monospacedDigit())
                 }
                 .foregroundStyle(Color(hex: 0x1E2126))
                 .padding(.horizontal, 10).padding(.vertical, 3)
@@ -277,7 +314,7 @@ struct TrainerCardView: View {
     private func badgeCase(_ p: Palette) -> some View {
         HStack(spacing: 8) {
             Text("\(data.caseRegion.uppercased())\nBADGES")
-                .font(.system(size: 9, weight: .black, design: .rounded))
+                .font(.poke(9))
                 .foregroundStyle(.white.opacity(0.85))
                 .multilineTextAlignment(.leading)
                 .frame(width: 58, alignment: .leading)
@@ -336,18 +373,5 @@ private struct CardSprite: View {
             }
         }
         .frame(width: size, height: size)
-    }
-}
-
-/// The fine horizontal stripes of the games' card.
-private struct StripeTexture: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        var y = rect.minY
-        while y < rect.maxY {
-            p.addRect(CGRect(x: rect.minX, y: y, width: rect.width, height: 2))
-            y += 6
-        }
-        return p
     }
 }

@@ -2,22 +2,21 @@
 //  TrainerViews.swift
 //  PokeNotch
 //
-//  The Trainer tab (your Trainer Card in the notch + picking your look) and the
-//  "Youngster Joey wants to battle!" screen of a random trainer battle.
+//  The Trainer tab (your Trainer Card, drawn like the DS card, + picking your
+//  look) and the "Youngster Joey wants to battle!" screen of a random trainer battle.
 //
 
 import SwiftUI
 
 // MARK: - Trainer tab
 
-/// Home tab: your card — your trainer and partner, your record, running items.
+/// Home tab: your Trainer Card, drawn like the DS games' card — a coloured card
+/// (its colour rises with your stars) with a ruled ID sheet, your photo with your
+/// partner, and the badge case. Click your photo to change how you look.
 struct TrainerTabView: View {
     @EnvironmentObject var game: GameStore
     @State private var picking = false
     @State private var cardMessage: String?
-
-    static let windowHeight: CGFloat = 144
-    static let itemsHeight: CGFloat = 42
 
     var body: some View {
         Group {
@@ -29,177 +28,359 @@ struct TrainerTabView: View {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { picking = false }
                 }
             } else {
-                card
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    TrainerCardFace(data: game.trainerCardData(now: timeline.date), now: timeline.date,
+                                    saveHelp: cardMessage ?? "Save your Trainer Card as an image",
+                                    onChangeLook: {
+                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { picking = true }
+                                    },
+                                    onSave: { cardMessage = game.exportTrainerCard() })
+                }
             }
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { if !game.hasChosenTrainer { picking = true } }
     }
+}
 
-    private var card: some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .top, spacing: 6) {
-                portrait.frame(width: 200, height: Self.windowHeight)
-                record.frame(maxWidth: .infinity).frame(height: Self.windowHeight)
+/// The card itself, in the notch.
+private struct TrainerCardFace: View {
+    @EnvironmentObject var game: GameStore
+    let data: TrainerCardData
+    let now: Date
+    let saveHelp: String
+    let onChangeLook: () -> Void
+    let onSave: () -> Void
+
+    private var p: TrainerCardPalette { TrainerCardPalette(stars: data.stars) }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            header
+            HStack(spacing: 7) {
+                sheet
+                photo.frame(width: 168)
             }
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                itemsBar(now: timeline.date)
+            badgeCase.frame(height: 32)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(TrainerCardBackground(palette: p))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.dark, lineWidth: 3))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(Color.white.opacity(0.55), lineWidth: 1.5).padding(4))
+    }
+
+    // MARK: Header: TRAINER CARD · ★★★★ · Save
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("TRAINER CARD")
+                .font(.poke(13.5)).foregroundStyle(.white)
+                .shadow(color: p.dark, radius: 0, x: 1.5, y: 1.5)
+            Text(p.name)
+                .font(.poke(8)).foregroundStyle(.white.opacity(0.8))
+                .padding(.horizontal, 5).frame(height: 13)
+                .background(Capsule().fill(p.dark.opacity(0.55)))
+                .help("Your card's colour: it rises with each star")
+            Spacer(minLength: 4)
+            TrainerCardStars(stars: data.stars, size: 11, shadow: p.dark)
+            Button("Save", action: onSave)
+                .buttonStyle(CardButtonStyle(palette: p))
+                .help(saveHelp)
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 18)
+    }
+
+    // MARK: The ruled ID sheet
+
+    private var sheet: some View {
+        let boosts = game.activeBoosts(now: now)
+        let items = boosts.isEmpty ? "—"
+            : boosts.map { b in
+                let minutes = max(1, Int((b.until.timeIntervalSince(now) / 60).rounded(.up)))
+                return "\(b.kind.itemName) \(minutes)m"
+            }.joined(separator: " · ")
+        let rows: [(String, String, String)] = [
+            ("IDNo.", data.idNumber, "NAME"),
+            ("POKÉDEX", "\(data.dexCaught)", "BADGES"),
+            ("TRAINERS", "\(game.trainer.defeated)", "EGGS"),
+            ("STREAK", "\(data.streak) DAY\(data.streak == 1 ? "" : "S")", "STARTED"),
+        ]
+        let right: [String] = [
+            game.trainerName.uppercased(),
+            "\(data.badges)",
+            "\(data.hatched)",
+            data.startedAt.formatted(.dateTime.day().month(.abbreviated).year()).uppercased(),
+        ]
+        return VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack(spacing: 0) {
+                    field(row.0, row.1)
+                    Rectangle().fill(p.card.opacity(0.45)).frame(width: 1.5).padding(.vertical, 3)
+                    field(row.2, right[index])
+                }
+                .frame(maxHeight: .infinity)
+                ruled
             }
-            .frame(height: Self.itemsHeight)
+            HStack(spacing: 6) {
+                label("ITEMS")
+                Text(items.uppercased())
+                    .font(.poke(9.5)).foregroundStyle(TrainerCardPalette.sheetText)
+                    .shadow(color: Self.sheetShadow, radius: 0, x: 1, y: 1)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxHeight: .infinity)
+            .help(boosts.isEmpty ? "Beat the trainers who challenge you for X Speed, X Attack, Lucky Eggs and Eggs"
+                                 : boosts.map { "\($0.kind.itemName): \($0.kind.effect)" }.joined(separator: "\n"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(TrainerCardPalette.sheet))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(p.dark.opacity(0.7), lineWidth: 2))
+    }
+
+    /// The DS card's dark text has a soft grey shadow.
+    private static let sheetShadow = Color(hex: 0xCFCBBE)
+
+    private func label(_ text: String) -> some View {
+        Text(text).font(.poke(8.5)).foregroundStyle(p.ink.opacity(0.85)).fixedSize()
+    }
+
+    private func field(_ name: String, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            label(name)
+            Spacer(minLength: 2)
+            Text(value)
+                .font(.poke(10.5).monospacedDigit()).foregroundStyle(TrainerCardPalette.sheetText)
+                .shadow(color: Self.sheetShadow, radius: 0, x: 1, y: 1)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The sheet's dotted rule between lines.
+    private var ruled: some View {
+        Line()
+            .stroke(p.card.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+            .frame(height: 1)
+            .padding(.horizontal, 6)
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
         }
     }
 
-    // MARK: Portrait: you and your partner
+    // MARK: Your photo: you and your partner, to scale
 
-    private var portrait: some View {
+    private var photo: some View {
         let partner = game.activePokemon()
-        return ZStack {
-            TrainerBackdrop(color: PokeUI.blue)
-            VStack(spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(game.trainerName)
-                        .font(.poke(13.5)).foregroundStyle(PokeUI.text).pokeTextShadow()
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    Spacer(minLength: 2)
-                    Button("Change") { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { picking = true } }
-                        .buttonStyle(PokeMiniButtonStyle())
-                        .help("Choose how you look")
-                }
-                .padding(.horizontal, 9).padding(.top, 7)
-                Spacer(minLength: 0)
-                // You and your partner to scale (real heights; see RealSize).
+        return GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                TrainerPhotoBackdrop(palette: p)
+                Ellipse().fill(Color.black.opacity(0.2))
+                    .frame(width: geo.size.width * 0.72, height: 12)
+                    .padding(.bottom, 7)
                 Group {
-                if let partner, let meters = game.heightMeters(pokemonID: partner.pokemonID) {
-                    let h = RealSize.heights([RealSize.trainerMeters, meters], budget: 92)
-                    HStack(alignment: .bottom, spacing: 6) {
-                        TrainerSprite(id: game.trainerSpriteID, figureHeight: h[0])
-                        HeightSprite(path: partner.spriteLocalPath, height: h[1], maxWidth: 120, flipped: true)
-                            .pokemonIdle(amplitude: 1, period: 1.8)
-                            .help("\(partner.displayName): \(meters.formatted(.number.precision(.fractionLength(1)))) m")
-                    }
-                    .padding(.bottom, 4)
-                } else {
-                    // Until its height is known (first time, offline): the usual sizes.
-                    HStack(alignment: .bottom, spacing: -10) {
-                        TrainerSprite(id: game.trainerSpriteID, size: 96)
-                            .zIndex(1)
-                        if let partner {
-                            SpriteImage(path: partner.spriteLocalPath, size: 38, grounded: true)
-                                .scaleEffect(x: -1, y: 1)
+                    if let partner, let meters = game.heightMeters(pokemonID: partner.pokemonID) {
+                        // Headroom under the corner tags.
+                        let h = RealSize.heights([RealSize.trainerMeters, meters], budget: geo.size.height - 34)
+                        HStack(alignment: .bottom, spacing: 6) {
+                            TrainerSprite(id: game.trainerSpriteID, figureHeight: h[0])
+                            HeightSprite(path: partner.spriteLocalPath, height: h[1], maxWidth: geo.size.width * 0.5, flipped: true)
                                 .pokemonIdle(amplitude: 1, period: 1.8)
-                                .padding(.bottom, 5)
+                                .help("\(partner.displayName): \(meters.formatted(.number.precision(.fractionLength(1)))) m")
+                        }
+                    } else {
+                        // Until its height is known (first time, offline): the usual sizes.
+                        HStack(alignment: .bottom, spacing: -10) {
+                            TrainerSprite(id: game.trainerSpriteID, size: geo.size.height - 30).zIndex(1)
+                            if let partner {
+                                SpriteImage(path: partner.spriteLocalPath, size: 36, grounded: true)
+                                    .scaleEffect(x: -1, y: 1)
+                                    .pokemonIdle(amplitude: 1, period: 1.8)
+                            }
                         }
                     }
                 }
+                .padding(.bottom, 10)
+                if let partner {
+                    HStack(spacing: 3) {
+                        Text(partner.displayName.uppercased()).font(.poke(8))
+                        Text("Lv\(partner.level)").font(.poke(7.5).monospacedDigit())
+                    }
+                    .foregroundStyle(TrainerCardPalette.sheetText)
+                    .padding(.horizontal, 5).frame(height: 13)
+                    .background(Capsule().fill(TrainerCardPalette.sheet.opacity(0.92)))
+                    .overlay(Capsule().strokeBorder(p.dark.opacity(0.6), lineWidth: 1))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(5)
                 }
-                .padding(.bottom, 6)
+                ChangeLookTag(palette: p)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(5)
             }
         }
-        .pokeWindow()
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.85), lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(p.dark.opacity(0.7), lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onChangeLook)
+        .help("Change how you look")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Your trainer photo. Change how you look")
         .task(id: partner?.pokemonID) {
             if let id = partner?.pokemonID { await game.ensureHeights([id]) }
         }
     }
 
-    // MARK: Record
+    // MARK: Badge case
 
-    private var record: some View {
-        let progress = game.xp.playerProgress()
-        let rows: [(String, String)] = [
-            ("IDNo.", TrainerCardData.idNumber(from: progress.createdAt)),
-            ("Pokédex", "\(game.extras.state.caughtSpecies.count)"),
-            ("Badges", "\(game.badges.count)"),
-            ("Trainers", "\(game.trainer.defeated) beaten"),
-            ("Eggs", "\(game.nursery.hatchedTotal) hatched"),
-            ("Streak", "\(game.productivityStreak()) day\(game.productivityStreak() == 1 ? "" : "s")"),
-            ("Started", progress.createdAt.formatted(.dateTime.day().month(.abbreviated).year())),
-        ]
-        return VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 5) {
-                    Text(row.0.uppercased())
-                        .font(.poke(9.5)).foregroundStyle(PokeUI.text).pokeTextShadow()
-                        .frame(width: 78, height: 18, alignment: .leading)
-                        .padding(.leading, 9)
-                        .background(PokeUI.cell.opacity(index.isMultiple(of: 2) ? 1 : 0.82))
-                    Text(row.1)
-                        .font(.poke(10.5).monospacedDigit()).foregroundStyle(PokeUI.text).pokeTextShadow()
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer(minLength: 0)
+    private var badgeCase: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(data.caseRegion.uppercased()).font(.poke(9))
+                Text("BADGES").font(.poke(7.5)).foregroundStyle(.white.opacity(0.7))
+            }
+            .foregroundStyle(.white)
+            .shadow(color: p.dark, radius: 0, x: 1, y: 1)
+            .frame(width: 58, alignment: .leading)
+            ForEach(Array(data.caseGyms.enumerated()), id: \.offset) { index, id in
+                ZStack {
+                    Circle().fill(Color.black.opacity(0.3))
+                    Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1)
+                    // Inner shadow: the socket the badge sits in.
+                    Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 2).padding(1.5)
+                    if data.caseEarned[index], let gym = GymCatalog.gym(id: id) {
+                        BadgeIcon(gym: gym, earned: true, size: 20)
+                    }
                 }
-                .frame(height: 18)
-                .background(index.isMultiple(of: 2) ? PokeUI.panelAlt : PokeUI.panel)
-                .padding(.horizontal, 5)
+                .frame(width: 26, height: 26)
+                .frame(maxWidth: .infinity)
+                .help(GymCatalog.gym(id: id).map { "\($0.badgeName) · \($0.leader)" } ?? "")
             }
         }
-        .padding(.vertical, 6)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .pokeWindow()
-    }
-
-    // MARK: Items
-
-    private func itemsBar(now: Date) -> some View {
-        let boosts = game.activeBoosts(now: now)
-        return HStack(spacing: 8) {
-            Text("ITEMS").font(.poke(9.5)).foregroundStyle(PokeUI.gold).pokeTextShadow()
-            if boosts.isEmpty {
-                Text("Beat the trainers who challenge you for X Speed, X Attack, Lucky Eggs and Eggs.")
-                    .font(.poke(9.5)).foregroundStyle(PokeUI.dim)
-                    .lineLimit(2).minimumScaleFactor(0.8)
-            } else {
-                ForEach(boosts, id: \.kind) { boost in
-                    BoostTag(boost: boost, now: now)
-                }
-            }
-            Spacer(minLength: 4)
-            Button("Save card") { cardMessage = game.exportTrainerCard() }
-                .buttonStyle(PokeMiniButtonStyle())
-                .help(cardMessage ?? "Save your Trainer Card as an image")
-        }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pokeWindow(fill: Color(hex: 0x1A2438))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(p.dark.opacity(0.88)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
     }
 }
 
-/// A running item: its name, what it does and the time left.
-struct BoostTag: View {
-    let boost: TimedBoost
-    let now: Date
+/// The card's face: its colour, the fine stripes, a light sheen across the top and a
+/// big Poké Ball pressed into the corner.
+struct TrainerCardBackground: View {
+    let palette: TrainerCardPalette
 
     var body: some View {
-        let minutes = max(1, Int((boost.until.timeIntervalSince(now) / 60).rounded(.up)))
-        VStack(alignment: .leading, spacing: 1) {
-            Text(boost.kind.itemName.uppercased())
-                .font(.poke(9.5)).foregroundStyle(PokeUI.text).pokeTextShadow()
-            Text("\(boost.kind.effect) · \(minutes)m")
-                .font(.poke(8.5).monospacedDigit()).foregroundStyle(PokeUI.gold)
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                palette.card
+                Canvas { context, size in
+                    var y: CGFloat = 0
+                    while y < size.height {
+                        context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1.5)), with: .color(.black.opacity(0.07)))
+                        y += 4
+                    }
+                }
+                LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center)
+                PokeballOutline()
+                    .stroke(Color.white.opacity(0.1), lineWidth: 6)
+                    .frame(width: h * 1.1, height: h * 1.1)
+                    .position(x: w - h * 0.25, y: h * 0.2)
+            }
         }
-        .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 4).fill(PokeUI.cell.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(PokeUI.keyline, lineWidth: 1))
-        .help("\(boost.kind.itemName): \(boost.kind.effect) for \(minutes) more minute\(minutes == 1 ? "" : "s")")
+        .allowsHitTesting(false)
     }
 }
 
-/// Wall + floor behind you and your partner.
-private struct TrainerBackdrop: View {
-    let color: Color
+/// The photo's backdrop: a light wall with a soft diamond lattice, and a floor.
+struct TrainerPhotoBackdrop: View {
+    let palette: TrainerCardPalette
 
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
             VStack(spacing: 0) {
-                color.opacity(0.10)
-                    .overlay(PokeUI.panel.opacity(0.75))
-                    .frame(height: h * 0.68)
-                Rectangle().fill(PokeUI.keyline.opacity(0.7)).frame(height: 1)
-                PokeUI.panelAlt
+                ZStack {
+                    LinearGradient(colors: [Color.white.opacity(0.75), Color.white.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                    Canvas { context, size in
+                        let step: CGFloat = 12
+                        var x: CGFloat = -size.height
+                        while x < size.width + size.height {
+                            var a = Path(); a.move(to: CGPoint(x: x, y: 0)); a.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                            var b = Path(); b.move(to: CGPoint(x: x + size.height, y: 0)); b.addLine(to: CGPoint(x: x, y: size.height))
+                            context.stroke(a, with: .color(palette.card.opacity(0.22)), lineWidth: 1)
+                            context.stroke(b, with: .color(palette.card.opacity(0.22)), lineWidth: 1)
+                            x += step
+                        }
+                    }
+                }
+                .background(palette.card)
+                .frame(height: h * 0.7)
+                Rectangle().fill(palette.dark.opacity(0.5)).frame(height: 1.5)
+                ZStack {
+                    palette.card.opacity(0.85)
+                    LinearGradient(colors: [Color.black.opacity(0.0), Color.black.opacity(0.15)], startPoint: .top, endPoint: .bottom)
+                }
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// "CHANGE" on the photo's corner, brighter while you point at it.
+private struct ChangeLookTag: View {
+    let palette: TrainerCardPalette
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text("LOOK").font(.poke(7.5))
+            PokeArrow(color: hovering ? PokeUI.red : palette.dark, size: 5)
+        }
+        .foregroundStyle(TrainerCardPalette.sheetText)
+        .padding(.horizontal, 5).frame(height: 13)
+        .background(Capsule().fill(TrainerCardPalette.sheet.opacity(hovering ? 1 : 0.8)))
+        .overlay(Capsule().strokeBorder(palette.dark.opacity(0.6), lineWidth: 1))
+        .onHover { hovering = $0 }
+    }
+}
+
+/// A small button on the card: a cream plate with the card's dark edge.
+private struct CardButtonStyle: ButtonStyle {
+    let palette: TrainerCardPalette
+
+    func makeBody(configuration: Configuration) -> some View {
+        Plate(configuration: configuration, palette: palette)
+    }
+
+    private struct Plate: View {
+        let configuration: ButtonStyleConfiguration
+        let palette: TrainerCardPalette
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.poke(9))
+                .foregroundStyle(TrainerCardPalette.sheetText)
+                .padding(.horizontal, 7).frame(height: 15)
+                .background(RoundedRectangle(cornerRadius: 4).fill(hovering || configuration.isPressed
+                                                                  ? Color.white : TrainerCardPalette.sheet.opacity(0.9)))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.dark, lineWidth: 1))
+                .onHover { hovering = $0 }
+        }
     }
 }
 
