@@ -29,19 +29,26 @@ struct RealSizeTests {
 }
 
 struct WanderTests {
-    @Test func walkersStayInsideAndSometimesRest() {
-        var rests = 0
+    @Test func walkersStrollInsideTurnOnlyWhenWalkingAndSometimesStop() {
+        var walking = 0, total = 0
         for seed in [1, 101, 138, 175] {
             for tick in Int64(1_000)..<Int64(1_400) {
+                total += 1
                 let x = Wander.spot(seed: seed, tick: tick)
                 #expect(x >= 0.06 && x <= 0.94)
-                #expect((0..<1).contains(Wander.depth(seed: seed, tick: tick)))
-                #expect(Wander.spot(seed: seed, tick: tick) == x)          // same step, same spot
-                if Wander.spot(seed: seed, tick: tick - 1) == x { rests += 1 }
+                #expect((0...1).contains(Wander.depth(seed: seed, tick: tick)))
+                if Wander.isWalking(seed: seed, tick: tick) {
+                    walking += 1
+                    // Short steps: never a dash across the room.
+                    #expect(abs(x - Wander.spot(seed: seed, tick: tick - 1)) < 0.12)
+                } else {
+                    // Standing still never turns it around.
+                    #expect(Wander.facesRight(seed: seed, tick: tick) == Wander.facesRight(seed: seed, tick: tick - 1))
+                }
             }
         }
-        // About a third of the steps are rests.
-        #expect(rests > 1600 / 5 && rests < 1600 / 2)
+        let share = Double(walking) / Double(total)
+        #expect(share > 0.55 && share < 0.8)
     }
 
     @Test func thePartnerWalksFirstThenUpToThreeOfTheTeam() throws {

@@ -5,31 +5,64 @@
 //  The League's home scene: you, your partner and some of your team walking
 //  around your room, to scale (RealSize). Tap your partner to pet it, like on the
 //  Partner screen. Positions come from the clock (a step every few seconds,
-//  animated by SwiftUI) — no timers or state of its own.
+//  walked linearly by SwiftUI) — no timers or state of its own.
 //
 
 import SwiftUI
 
-/// Where a walker stands, from the clock alone.
+/// Where a walker stands, from the clock alone: each one strolls along its own
+/// slow wave (short steps at a calm pace) and now and then stops for a while.
 nonisolated enum Wander {
-    /// Seconds between steps (the walk between them is animated).
+    /// Seconds between steps (the walk between them is animated, linearly).
     static let step: TimeInterval = 3.2
-    /// Share of steps a walker stays where it is.
-    static let restShare = 0.35
+    /// In every block of steps, a walker stands still for a few in a row.
+    static let block: Int64 = 10
+    static let restLength: Int64 = 3
+    /// Smaller moves than this count as standing (no stride, no turning).
+    static let stillness = 0.004
 
-    /// Horizontal spot (0…1) of walker `seed` at step `tick`.
-    static func spot(seed: Int, tick: Int64) -> Double {
-        // Resting steps keep the spot of the last step it moved on.
-        var t = tick
-        for _ in 0..<8 where unit(seed, t, salt: 0) < restShare { t -= 1 }
-        return 0.06 + 0.88 * unit(seed, t, salt: 1)
+    /// Its path: two slow waves around its own part of the room (`home`, 0…1),
+    /// phases and speeds its own (short steps).
+    static func path(seed: Int, at v: Double, home: Double = 0.5) -> Double {
+        let p1 = unit(seed, 0, salt: 7) * 2 * .pi, p2 = unit(seed, 0, salt: 8) * 2 * .pi
+        let f1 = 0.22 + 0.1 * unit(seed, 0, salt: 9), f2 = 0.47 + 0.15 * unit(seed, 0, salt: 10)
+        let x = home + 0.16 * sin(f1 * v + p1) + 0.08 * sin(f2 * v + p2)
+        return min(0.94, max(0.06, x))
     }
 
-    /// How far back it stands (0 = front, 1 = back) at step `tick`.
+    /// Steps walked so far: the clock, minus the resting steps — so a pause just
+    /// stops it on its path, and it carries on from there (never a jump).
+    static func walked(seed: Int, tick: Int64) -> Double {
+        let b = tick / block, i = tick - b * block
+        let restStart = Int64(unit(seed, b, salt: 0) * Double(block - restLength + 1))
+        let inBlock = i < restStart ? i : (i < restStart + restLength ? restStart : i - restLength)
+        return Double(b * (block - restLength) + inBlock)
+    }
+
+    /// Horizontal spot (0…1) at step `tick`.
+    static func spot(seed: Int, tick: Int64, home: Double = 0.5) -> Double {
+        path(seed: seed, at: walked(seed: seed, tick: tick), home: home)
+    }
+
+    /// How far back it stands (0 = front, 1 = back), drifting slowly as it walks.
     static func depth(seed: Int, tick: Int64) -> Double {
+        0.5 + 0.5 * sin(0.17 * walked(seed: seed, tick: tick) + unit(seed, 0, salt: 11) * 2 * .pi)
+    }
+
+    /// Walking during this step (vs. standing).
+    static func isWalking(seed: Int, tick: Int64, home: Double = 0.5) -> Bool {
+        abs(spot(seed: seed, tick: tick, home: home) - spot(seed: seed, tick: tick - 1, home: home)) > stillness
+    }
+
+    /// Facing the way of its latest walk — standing still never turns it around.
+    static func facesRight(seed: Int, tick: Int64, home: Double = 0.5) -> Bool {
         var t = tick
-        for _ in 0..<8 where unit(seed, t, salt: 0) < restShare { t -= 1 }
-        return unit(seed, t, salt: 2)
+        for _ in 0..<16 {
+            let now = spot(seed: seed, tick: t, home: home), before = spot(seed: seed, tick: t - 1, home: home)
+            if abs(now - before) > stillness { return now > before }
+            t -= 1
+        }
+        return false
     }
 
     /// A stable number in [0, 1) (SplitMix64 over the seed, the step and a salt).
@@ -39,6 +72,23 @@ nonisolated enum Wander {
         z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
         z ^= z >> 31
         return Double(z >> 11) / Double(UInt64(1) << 53)
+    }
+}
+
+/// A little stride while walking, the usual breath while standing (one clock, so
+/// switching between them never rebuilds the sprite or its bubble).
+private struct Stride: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let walking: Bool
+    let seed: Int
+
+    func body(content: Content) -> some View {
+        LoopingPhase(period: walking ? 0.36 : 1.3 + Double(seed % 5) * 0.1, curve: walking ? .linear : .pulse,
+                     active: !reduceMotion) { p in
+            content
+                .offset(y: walking ? -abs(sin(p * .pi)) * 2 : 0)
+                .scaleEffect(x: walking ? 1 : 1 - 0.006 * p, y: walking ? 1 : 1 + 0.012 * p, anchor: .bottom)
+        }
     }
 }
 
@@ -104,13 +154,18 @@ struct GymScene: View {
             let tick = Int64((timeline.date.timeIntervalSince1970 / Wander.step).rounded(.down))
             GeometryReader { geo in
                 ZStack {
-                    walker(seed: 1, tick: tick, in: geo.size, height: heights[0]) {
-                        TrainerSprite(id: game.trainerSpriteID, figureHeight: heights[0])
+                    // Each one strolls around its own part of the room: you first, your partner beside you.
+                    let homes = (0...walkers.count).map { 0.14 + 0.72 * Double($0) / Double(max(1, walkers.count)) }
+                    walker(seed: 1, home: homes[0], tick: tick, in: geo.size, height: heights[0]) { right in
+                        TrainerSprite(id: game.trainerSpriteID, flipped: right, figureHeight: heights[0])
+                            .transaction { $0.animation = nil }
                     }
                     ForEach(Array(walkers.enumerated()), id: \.element.uuid) { i, mon in
                         let isPartner = mon.uuid == partner?.uuid
-                        walker(seed: 101 + i * 37, tick: tick, in: geo.size, height: heights[i + 1]) {
-                            HeightSprite(path: mon.spriteLocalPath, height: heights[i + 1], maxWidth: 90)
+                        walker(seed: 101 + i * 37, home: homes[i + 1], tick: tick, in: geo.size, height: heights[i + 1]) { right in
+                            HeightSprite(path: mon.spriteLocalPath, height: heights[i + 1], maxWidth: 90, flipped: right)
+                                // Turning around is instant (an animated flip squashed the sprite).
+                                .transaction { $0.animation = nil }
                                 .overlay(alignment: .top) {
                                     if isPartner {
                                         MoodBubble(reaction: game.partnerReaction,
@@ -128,22 +183,21 @@ struct GymScene: View {
         }
     }
 
-    /// Someone walking: slides to its next spot, facing where it goes; nearer
-    /// walkers stand lower and in front.
-    private func walker<Content: View>(seed: Int, tick: Int64, in size: CGSize, height: CGFloat,
-                                       @ViewBuilder _ content: () -> Content) -> some View {
-        let x = Wander.spot(seed: seed, tick: tick)
-        let previous = Wander.spot(seed: seed, tick: tick - 1)
+    /// Someone walking: strolls to its next spot at a steady pace with a little
+    /// stride, facing where it last walked; nearer walkers stand lower, in front.
+    private func walker<Content: View>(seed: Int, home: Double, tick: Int64, in size: CGSize, height: CGFloat,
+                                       @ViewBuilder _ content: (Bool) -> Content) -> some View {
+        let x = Wander.spot(seed: seed, tick: tick, home: home)
         let depth = Wander.depth(seed: seed, tick: tick)
         let foot = size.height - 3 - CGFloat(depth) * 12
-        return content()
-            .scaleEffect(x: x > previous ? -1 : 1, y: 1)   // sprites face left: flip when walking right
-            .pokemonIdle(amplitude: 1, period: 0.9 + Double(seed % 5) * 0.1)
+        // Sprites face left: flipped = facing right.
+        return content(Wander.facesRight(seed: seed, tick: tick, home: home))
+            .modifier(Stride(walking: Wander.isWalking(seed: seed, tick: tick, home: home), seed: seed))
             .frame(width: 96, height: height, alignment: .bottom)
             .position(x: 18 + CGFloat(x) * max(1, size.width - 36), y: foot - height / 2)
             .zIndex(1 - depth)
-            .animation(.easeInOut(duration: Wander.step * 0.8), value: x)
-            .animation(.easeInOut(duration: Wander.step * 0.8), value: depth)
+            .animation(.linear(duration: Wander.step * 0.95), value: x)
+            .animation(.linear(duration: Wander.step * 0.95), value: depth)
     }
 
     private func footer(partner: OwnedPokemon?) -> some View {
