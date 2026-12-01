@@ -8,32 +8,41 @@
 
 import SwiftUI
 
-/// Type tag like the games' Summary screen: a solid plate in the type color with
-/// the name in the game font (compact = just the type emblem).
+/// The games' type tag. Full = Scarlet/Violet's label (symbol + name, the real art);
+/// compact = the round type icon. Before the art is downloaded the full tag falls
+/// back to a drawn pill in the same colors.
 struct TypeChip: View {
     let type: String
     var compact = false
+    /// Height of the full label (the art is 5:1).
+    var height: CGFloat = 14
+
+    @State private var ready = false
 
     var body: some View {
-        let color = TypePalette.color(type)
         Group {
             if compact {
-                Image(systemName: TypePalette.icon(type)).font(.system(size: 7, weight: .bold))
-                    .frame(width: 18, height: 13)
+                TypeIcon(type: type, size: 15)
+            } else if (ready || TypeArt.isCached(type)), let label = TypeArt.label(type) {
+                Image(nsImage: label)
+                    .interpolation(.high)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: height)
+                    .help(type.capitalized)
             } else {
-                Text(type.uppercased()).font(.poke(9))
+                Text(type.uppercased()).font(.poke(height * 0.62))
+                    .foregroundStyle(.white)
                     .pokeTextShadow()
-                    .frame(minWidth: 44).padding(.horizontal, 4).frame(height: 14)
+                    .frame(width: height * 5, height: height)
+                    .background(Capsule().fill(TypeArt.color(type)))
             }
         }
-        .foregroundStyle(.white)
-        .background(RoundedRectangle(cornerRadius: 3).fill(color))
-        .overlay(alignment: .top) {
-            Rectangle().fill(Color.white.opacity(0.12)).frame(height: compact ? 5 : 6)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(PokeUI.ink.opacity(0.75), lineWidth: 1))
         .fixedSize()
+        .task(id: type) {
+            guard !compact, !TypeArt.isCached(type) else { return }
+            ready = await TypeArt.ensure(type)
+        }
     }
 }
 
@@ -152,9 +161,7 @@ struct BadgeMedallion: View {
             } else {
                 Circle().strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
             }
-            Image(systemName: TypePalette.icon(type))
-                .font(.system(size: size * 0.42, weight: .bold))
-                .foregroundStyle(earned ? .white : Color.secondary.opacity(0.4))
+            TypeGlyph(type: type, size: size * 0.6, color: earned ? .white : Color.secondary.opacity(0.4))
         }
         .frame(width: size, height: size)
         .shadow(color: earned ? color.opacity(0.25) : .clear, radius: 2)

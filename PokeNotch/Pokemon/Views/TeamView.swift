@@ -236,7 +236,7 @@ private struct SynergyChip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: TypePalette.icon(synergy.type)).font(.system(size: 8, weight: .bold))
+            TypeIcon(type: synergy.type, size: 11)
             Text("\(synergy.type.uppercased()) ×\(synergy.count)")
                 .font(.poke(8))
             Text("→ \(synergy.category.label)")

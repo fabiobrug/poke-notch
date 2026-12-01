@@ -16,17 +16,6 @@ nonisolated enum TypePalette {
         "steel": 0xB7B7CE, "fairy": 0xD685AD,
     ]
 
-    private static let icons: [String: String] = [
-        "normal": "circle.fill", "fire": "flame.fill", "water": "drop.fill", "electric": "bolt.fill",
-        "grass": "leaf.fill", "ice": "snowflake", "fighting": "figure.boxing", "poison": "aqi.medium",
-        "ground": "mountain.2.fill", "flying": "wind", "psychic": "eye.fill", "bug": "ladybug.fill",
-        "rock": "circle.hexagongrid.fill", "ghost": "theatermasks.fill", "dragon": "lizard.fill",
-        "dark": "moon.fill", "steel": "shield.fill", "fairy": "sparkles",
-    ]
-
-    /// SF Symbol standing in for a type's emblem (badges, chips).
-    static func icon(_ type: String) -> String { icons[type.lowercased()] ?? "circle.fill" }
-
     static func color(_ type: String) -> Color {
         Color(hex: colors[type.lowercased()] ?? 0x888888)
     }

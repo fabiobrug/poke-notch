@@ -231,9 +231,7 @@ private struct VersusStage: View {
                 p.addLine(to: CGPoint(x: w * 0.42, y: h))
             }
             .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
-            Image(systemName: TypePalette.icon(gym.type))
-                .font(.system(size: 90, weight: .black))
-                .foregroundStyle(color.opacity(0.1))
+            TypeGlyph(type: gym.type, size: 96, color: color.opacity(0.1))
                 .position(x: w * 0.82, y: h * 0.5)
         }
         .allowsHitTesting(false)
