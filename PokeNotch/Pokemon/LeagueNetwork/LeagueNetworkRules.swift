@@ -600,8 +600,9 @@ nonisolated struct WorldNews: Sendable, Equatable {
 
 // MARK: - Your gym's look
 
+/// Gym backdrops, after the DS gyms (decorative only).
 nonisolated enum GymLook: Int, CaseIterable, Sendable {
-    case arena, cavern, shrine, tower, garden, harbor
+    case arena, cavern, shrine, tower, garden, harbor, frozen, shadow, pool, gears, volcano, library
 
     var name: String {
         switch self {
@@ -611,6 +612,74 @@ nonisolated enum GymLook: Int, CaseIterable, Sendable {
         case .tower: "Tower"
         case .garden: "Garden"
         case .harbor: "Harbor"
+        case .frozen: "Ice Rink"
+        case .shadow: "Shadows"
+        case .pool: "Pool"
+        case .gears: "Gears"
+        case .volcano: "Volcano"
+        case .library: "Library"
+        }
+    }
+}
+
+/// Your Elite Four room: always in your type's colors.
+nonisolated enum EliteRoomLook: Int, CaseIterable, Sendable {
+    case chamber, sanctum, gallery
+
+    var name: String {
+        switch self {
+        case .chamber: "Chamber"
+        case .sanctum: "Sanctum"
+        case .gallery: "Gallery"
+        }
+    }
+}
+
+/// The Champion's room.
+nonisolated enum ChampionRoomLook: Int, CaseIterable, Sendable {
+    case throne, skyhall, hallOfFame
+
+    var name: String {
+        switch self {
+        case .throne: "Throne"
+        case .skyhall: "Sky Hall"
+        case .hallOfFame: "Hall of Fame"
+        }
+    }
+}
+
+/// Your badge's color: the artwork's own, or recolored in one metal / gem.
+nonisolated enum BadgeTint: Int, CaseIterable, Sendable {
+    case original, gold, silver, bronze, ruby, sapphire, emerald, amethyst, pearl, onyx
+
+    var name: String {
+        switch self {
+        case .original: "Original"
+        case .gold: "Gold"
+        case .silver: "Silver"
+        case .bronze: "Bronze"
+        case .ruby: "Ruby"
+        case .sapphire: "Sapphire"
+        case .emerald: "Emerald"
+        case .amethyst: "Amethyst"
+        case .pearl: "Pearl"
+        case .onyx: "Onyx"
+        }
+    }
+
+    /// RGB the artwork is recolored with (nil = untouched).
+    var hex: UInt32? {
+        switch self {
+        case .original: nil
+        case .gold: 0xF2C94C
+        case .silver: 0xD3DAE3
+        case .bronze: 0xD08B4E
+        case .ruby: 0xF0566A
+        case .sapphire: 0x5B8CF0
+        case .emerald: 0x4FD08B
+        case .amethyst: 0xB77CF0
+        case .pearl: 0xF6D6E8
+        case .onyx: 0x7A7F8C
         }
     }
 }
@@ -630,4 +699,34 @@ nonisolated enum GymPresets {
     static func gymName(trainer: String, type: String) -> String {
         "\(trainer)'s \(type.capitalized) Gym"
     }
+
+    /// Longest epithet / battle line you can type.
+    static let maxTitle = 24
+    static let maxLine = 70
+
+    /// What a Leader of this type says when a battle starts (used when you leave yours empty).
+    static func introLine(type: String) -> String {
+        let lines = ["normal": "Simple moves, perfect form. Show me yours!",
+                     "fire": "My Fire Pokémon burn hotter than ever. Ready?",
+                     "water": "Let's see if you can stay afloat!",
+                     "grass": "My garden bites back. Let's begin!",
+                     "electric": "Feel that spark? That's my team, charged up!",
+                     "ice": "Hope you brought a coat. It's freezing in here!",
+                     "fighting": "No tricks, just guts. Fight me!",
+                     "poison": "One touch is all it takes. Shall we?",
+                     "ground": "Plant your feet. This battle will shake you.",
+                     "flying": "My team rules the skies. Look up!",
+                     "psychic": "I already know how this ends. Begin!",
+                     "bug": "Small Pokémon, big surprises. Let's go!",
+                     "rock": "Solid as a mountain. Try to move me!",
+                     "ghost": "Welcome... you won't leave the same.",
+                     "dragon": "Only the strong face dragons. Are you strong?",
+                     "dark": "Play fair? Not in my house.",
+                     "steel": "Nothing gets through steel. Prove me wrong!",
+                     "fairy": "Cute isn't weak. You'll learn that today!"]
+        return lines[type] ?? "Let's see what you've got!"
+    }
+
+    static func winLine(type: String) -> String { "Come back when you're stronger!" }
+    static func loseLine(type: String) -> String { "Well fought. You've earned my respect." }
 }

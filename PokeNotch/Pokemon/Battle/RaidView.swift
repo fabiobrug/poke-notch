@@ -152,7 +152,7 @@ private struct RaidArena: View {
         .task(id: raid.bossSpeciesID) { await tauntLoop() }
         .task(id: team.map(\.uuid)) {
             for mon in team where movesets[mon.uuid] == nil {
-                movesets[mon.uuid] = await game.moveset(pokemonID: mon.pokemonID, level: mon.level, types: mon.types)
+                movesets[mon.uuid] = await game.battleMoves(for: mon)
             }
         }
     }

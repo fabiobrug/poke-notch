@@ -141,6 +141,38 @@ struct MoveCatalogTests {
         #expect(ranked.first?.id == "surf")
         #expect(MoveCatalog.move("thunder-punch")?.displayName == "Thunder Punch")
     }
+
+    @Test func pickedMovesComeFirstAndOpenSlotsFillThemselves() {
+        #expect(MoveCatalog.learnable(learnset: learnset, level: 35).map(\.id) == ["flamethrower", "fire-fang", "ember", "tackle"])
+        let picked = MoveCatalog.moveset(learnset: learnset, level: 50, types: ["fire"], chosen: ["ember", "tackle"]).map(\.id)
+        #expect(picked == ["ember", "tackle", "flare-blitz", "flamethrower"])
+        // A move it hasn't learned is skipped; nothing valid left = automatic.
+        #expect(MoveCatalog.moveset(learnset: learnset, level: 10, types: ["fire"], chosen: ["flare-blitz"]).map(\.id)
+                == MoveCatalog.moveset(learnset: learnset, level: 10, types: ["fire"]).map(\.id))
+        let five = ["tackle", "ember", "fire-fang", "flamethrower", "flare-blitz"]
+        #expect(MoveCatalog.moveset(learnset: learnset, level: 50, types: ["fire"], chosen: five).map(\.id) == Array(five.prefix(4)))
+    }
+}
+
+@MainActor
+struct MovePickTests {
+    @Test func pickedMovesAreSavedAndUsedInBattle() async throws {
+        let (store, ctx) = try makeStore()
+        let mon = addMon(ctx, level: 50, speciesID: 4, types: ["fire"])
+        store.extras.update {
+            $0.learnsetCache[4] = [LearnEntry(move: "tackle", level: 1), LearnEntry(move: "ember", level: 7),
+                                   LearnEntry(move: "flamethrower", level: 30), LearnEntry(move: "flare-blitz", level: 46)]
+            $0.baseStats[4] = .fallback
+        }
+        #expect(store.chosenMoves(for: mon).isEmpty)
+        store.setChosenMoves(["ember", "ember", "tackle"], for: mon)
+        #expect(store.chosenMoves(for: mon) == ["ember", "tackle"])
+        #expect(Array(await store.combatant(for: mon).moves.map(\.id).prefix(2)) == ["ember", "tackle"])
+        #expect(await store.learnableMoves(for: mon).count == 4)
+        store.setChosenMoves([], for: mon)
+        #expect(store.extras.state.moveChoices.isEmpty)
+        #expect(await store.battleMoves(for: mon).first?.id == "flare-blitz")
+    }
 }
 
 struct RaidRuleTests {

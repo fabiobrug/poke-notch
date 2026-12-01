@@ -2,9 +2,9 @@
 //  LeagueNetworkModel.swift
 //  PokeNotch
 //
-//  Saved state of the Pokémon League Network (the post-League endgame): per region
-//  your gym, rank, PDL, defense team, record, pending challengers and news; plus
-//  your rivals and your legacy. A handful of small records in extras.json — no
+//  Saved state of the Pokémon League Network (the post-League endgame): one career
+//  at a time — your gym, rank, PDL, defense team, record and pending challengers in
+//  the active region — plus every region's news, your rivals and your legacy. A handful of small records in extras.json — no
 //  simulation state. Every decoder is tolerant so old saves always load.
 //
 
@@ -191,15 +191,26 @@ nonisolated struct LeagueNewsItem: Codable, Sendable, Equatable {
     var personal: Bool
 }
 
-/// Your gym's look, chosen when you found it.
+/// Your gym (and you as its Leader): chosen when you found it, edited any time.
 nonisolated struct PlayerGym: Codable, Sendable, Equatable {
     var name: String
     var type: String
     var badgeName: String
     /// Official badge artwork used as your badge's shape (PokéAPI badge id).
     var badgeArt: Int
-    /// Visual template (GymLook).
+    /// Badge color (BadgeTint; 0 = the artwork's own colors).
+    var badgeTint = 0
+    /// Your rooms, one per rank: the gym (GymLook), the Elite Four room (EliteRoomLook)
+    /// and the Champion's room (ChampionRoomLook).
     var look: Int
+    var eliteLook = 0
+    var championLook = 0
+    /// Your epithet: "the Ice Queen". Empty = none.
+    var title = ""
+    /// What you say before a battle, after winning and after losing. Empty = the default line.
+    var introLine = ""
+    var winLine = ""
+    var loseLine = ""
     /// Your ace: leads every battle.
     var aceID: UUID?
     var foundedAt: Date
@@ -218,11 +229,32 @@ nonisolated struct PlayerGym: Codable, Sendable, Equatable {
         type = c.value(.type, or: "normal")
         badgeName = c.value(.badgeName, or: "Badge")
         badgeArt = c.value(.badgeArt, or: 1)
+        badgeTint = c.value(.badgeTint, or: 0)
         look = c.value(.look, or: 0)
+        eliteLook = c.value(.eliteLook, or: 0)
+        championLook = c.value(.championLook, or: 0)
+        title = c.value(.title, or: "")
+        introLine = c.value(.introLine, or: "")
+        winLine = c.value(.winLine, or: "")
+        loseLine = c.value(.loseLine, or: "")
         aceID = c.value(.aceID, or: nil)
         foundedAt = c.value(.foundedAt, or: Date())
         replacedLeaderID = c.value(.replacedLeaderID, or: "")
     }
+
+    /// The room you battle in at `rank`.
+    func room(for rank: LeagueRank) -> Int {
+        switch rank {
+        case .gymLeader: look
+        case .eliteFour: eliteLook
+        case .champion: championLook
+        }
+    }
+
+    /// The line you say, falling back to a default for your type.
+    var intro: String { introLine.isEmpty ? GymPresets.introLine(type: type) : introLine }
+    var onWin: String { winLine.isEmpty ? GymPresets.winLine(type: type) : winLine }
+    var onLose: String { loseLine.isEmpty ? GymPresets.loseLine(type: type) : loseLine }
 }
 
 nonisolated struct RegionLeagueState: Codable, Sendable, Equatable {
@@ -231,7 +263,7 @@ nonisolated struct RegionLeagueState: Codable, Sendable, Equatable {
     var rankSince: Date?
     var pdl = LeagueBalance.startPDL
     var bestPDL = LeagueBalance.startPDL
-    /// Registered defense team (exclusive to this region).
+    /// Registered defense team.
     var team: [UUID] = []
     var wins = 0
     var losses = 0
@@ -280,6 +312,15 @@ nonisolated struct RegionLeagueState: Codable, Sendable, Equatable {
 
     var isFounded: Bool { gym != nil }
     var gymLevel: Int { LeagueBalance.gymLevel(wins: wins) }
+
+    /// What's left of a region after you leave it: the world (news, the members'
+    /// ranking drift) carries on; your seat, team and record don't.
+    func retired() -> RegionLeagueState {
+        var r = RegionLeagueState()
+        r.news = news
+        r.npcRating = npcRating
+        return r
+    }
 }
 
 /// A trainer who keeps coming back.
@@ -323,6 +364,8 @@ nonisolated struct LegacyEntry: Codable, Sendable, Equatable {
 
 nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     var regions: [String: RegionLeagueState] = [:]
+    /// The one region where your League career runs (nil = not founded yet).
+    var activeRegion: String?
     var rivals: [LeagueRival] = []
     /// Timestamps that pace the on-demand world (no background work).
     var lastArrivalAt: Date?
@@ -343,6 +386,7 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         regions = c.value(.regions, or: [:])
+        activeRegion = c.value(.activeRegion, or: nil)
         rivals = c.value(.rivals, or: [])
         lastArrivalAt = c.value(.lastArrivalAt, or: nil)
         lastNewsAt = c.value(.lastNewsAt, or: nil)
@@ -358,9 +402,4 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     }
 
     func region(_ region: GymRegion) -> RegionLeagueState { regions[region.rawValue] ?? RegionLeagueState() }
-
-    /// Which region's team holds a Pokémon (a Pokémon defends one region only).
-    func regionHolding(_ id: UUID) -> String? {
-        regions.first { $0.value.team.contains(id) }?.key
-    }
 }

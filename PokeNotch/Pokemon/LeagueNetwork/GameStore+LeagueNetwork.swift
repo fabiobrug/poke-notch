@@ -3,11 +3,13 @@
 //  PokeNotch
 //
 //  The Pokémon League Network: after beating a region's League you found a gym
-//  there and climb Gym Leader → Elite Four → Champion. Challengers arrive over
-//  time (your gym defends itself against most; the big ones you fight by hand),
-//  PDL moves you up or puts your seat on the line, and light news keeps every
-//  region feeling alive. All of it is computed on demand from timestamps — the
-//  minute tick only compares dates. Rules: LeagueNetworkRules.swift.
+//  there and climb Gym Leader → Elite Four → Champion. One career at a time: you
+//  can move to another region whose League you beat, starting over as its Gym
+//  Leader. Challengers arrive over time (your gym defends itself against most;
+//  the big ones you fight by hand), PDL moves you up or puts your seat on the
+//  line, and light news keeps every region feeling alive. All of it is computed
+//  on demand from timestamps — the minute tick only compares dates.
+//  Rules: LeagueNetworkRules.swift.
 //
 
 import Combine
@@ -45,52 +47,170 @@ extension GameStore {
         objectWillChange.send()
     }
 
-    /// Regions that receive challengers: gym founded and a defense team registered.
+    /// The region your League career runs in (nil until you found your gym).
+    var leagueCareer: GymRegion? {
+        if let id = network.activeRegion, let region = GymRegion(rawValue: id), regionLeague(region).isFounded {
+            return region
+        }
+        // Saves from before "one career at a time": the most advanced founded region.
+        return GymRegion.allCases.filter { regionLeague($0).isFounded }
+            .max { a, b in
+                let (ra, rb) = (regionLeague(a), regionLeague(b))
+                return ra.rank != rb.rank ? ra.rank < rb.rank : ra.pdl < rb.pdl
+            }
+    }
+
+    /// The region that receives challengers: your career, once a defense team is registered.
     var activeLeagueRegions: [GymRegion] {
-        unlockedNetworkRegions.filter { let r = regionLeague($0); return r.isFounded && !leagueTeam($0).isEmpty }
+        guard let career = leagueCareer, !leagueTeam(career).isEmpty else { return [] }
+        return [career]
+    }
+
+    /// Older saves could hold a gym in several regions: keep the most advanced one.
+    private func normalizeLeagueCareer(now: Date) {
+        guard let career = leagueCareer else { return }
+        if network.activeRegion != career.rawValue {
+            extras.update { $0.leagueNetwork.activeRegion = career.rawValue }
+        }
+        for region in GymRegion.allCases where region != career && regionLeague(region).isFounded {
+            let name = regionLeague(region).gym?.name ?? "your gym"
+            updateRegion(region) { $0 = $0.retired() }
+            addLegacy(region, "Closed \(name) to focus on \(career.name).", now: now)
+        }
     }
 
     // MARK: - Your gym
 
+    /// Trims what you typed and fills the blanks with defaults.
+    private func sanitizedGym(_ draft: PlayerGym) -> PlayerGym {
+        func clean(_ text: String, _ limit: Int) -> String {
+            String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
+        }
+        var gym = draft
+        gym.name = clean(draft.name, 28)
+        if gym.name.isEmpty { gym.name = GymPresets.gymName(trainer: trainerName, type: draft.type) }
+        gym.badgeName = clean(draft.badgeName, 24)
+        if gym.badgeName.isEmpty { gym.badgeName = GymPresets.badgeName(for: draft.type) }
+        gym.title = clean(draft.title, GymPresets.maxTitle)
+        gym.introLine = clean(draft.introLine, GymPresets.maxLine)
+        gym.winLine = clean(draft.winLine, GymPresets.maxLine)
+        gym.loseLine = clean(draft.loseLine, GymPresets.maxLine)
+        gym.badgeTint = BadgeTint(rawValue: draft.badgeTint) == nil ? 0 : draft.badgeTint
+        gym.look = GymLook(rawValue: draft.look) == nil ? 0 : draft.look
+        gym.eliteLook = EliteRoomLook(rawValue: draft.eliteLook) == nil ? 0 : draft.eliteLook
+        gym.championLook = ChampionRoomLook(rawValue: draft.championLook) == nil ? 0 : draft.championLook
+        return gym
+    }
+
     func foundGym(region: GymRegion, name: String, type: String, badgeName: String, badgeArt: Int, look: Int,
                   now: Date = Date()) {
-        guard networkUnlocked(region), !regionLeague(region).isFounded, TypeChart.allTypes.contains(type) else { return }
-        let replaced = LeagueHierarchy.replacedLeader(region: region, type: type)
-        let gymName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let gym = PlayerGym(name: gymName.isEmpty ? GymPresets.gymName(trainer: trainerName, type: type) : String(gymName.prefix(28)),
-                            type: type, badgeName: badgeName.isEmpty ? GymPresets.badgeName(for: type) : String(badgeName.prefix(24)),
-                            badgeArt: badgeArt, look: look, foundedAt: now, replacedLeaderID: replaced?.id ?? "")
+        foundGym(region: region, draft: PlayerGym(name: name, type: type, badgeName: badgeName, badgeArt: badgeArt,
+                                                  look: look, foundedAt: now, replacedLeaderID: ""), now: now)
+    }
+
+    /// Starts your League career in `region` (only when you have none yet).
+    func foundGym(region: GymRegion, draft: PlayerGym, team: [UUID] = [], now: Date = Date()) {
+        guard leagueCareer == nil, networkUnlocked(region), !regionLeague(region).isFounded,
+              TypeChart.allTypes.contains(draft.type) else { return }
+        let replaced = LeagueHierarchy.replacedLeader(region: region, type: draft.type)
+        var gym = sanitizedGym(draft)
+        gym.foundedAt = now
+        gym.replacedLeaderID = replaced?.id ?? ""
+        gym.aceID = team.first
         updateRegion(region) { r in
             r.gym = gym
             r.rank = .gymLeader
             r.rankSince = now
             r.pdl = LeagueBalance.startPDL
             r.bestPDL = max(r.bestPDL, LeagueBalance.startPDL)
+            r.team = team
         }
         extras.update { s in
+            s.leagueNetwork.activeRegion = region.rawValue
             s.leagueNetwork.gymsFounded += 1
             if s.leagueNetwork.lastArrivalAt == nil {
                 // First challenger shortly after you open.
                 s.leagueNetwork.lastArrivalAt = now.addingTimeInterval(LeagueBalance.firstArrivalDelay - LeagueBalance.arrivalInterval)
             }
         }
-        let handover = replaced.map { "\($0.name) handed you the \($0.type.capitalized) gym." } ?? ""
+        let handover = replaced.map {
+            $0.type == gym.type ? "\($0.name) handed you the \($0.type.capitalized) gym." : "\($0.name) stepped aside and handed you their gym."
+        } ?? ""
         addNews(region, "\(handover) Welcome to the \(region.name) League, Gym Leader \(trainerName)!", personal: true, now: now)
         addLegacy(region, "Founded \(gym.name) in \(region.name).", now: now)
         Log.pokemon.info("league network: founded gym in \(region.rawValue, privacy: .public)")
     }
 
-    func updateGym(region: GymRegion, name: String, badgeName: String, badgeArt: Int, look: Int) {
+    /// Saves your edits (the type is fixed while you hold the gym).
+    func updateGym(region: GymRegion, draft: PlayerGym) {
+        let clean = sanitizedGym(draft)
         updateRegion(region) { r in
             guard var gym = r.gym else { return }
-            let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !n.isEmpty { gym.name = String(n.prefix(28)) }
-            let b = badgeName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !b.isEmpty { gym.badgeName = String(b.prefix(24)) }
-            gym.badgeArt = badgeArt
-            gym.look = look
+            gym.name = clean.name
+            gym.badgeName = clean.badgeName
+            gym.badgeArt = clean.badgeArt
+            gym.badgeTint = clean.badgeTint
+            gym.look = clean.look
+            gym.eliteLook = clean.eliteLook
+            gym.championLook = clean.championLook
+            gym.title = clean.title
+            gym.introLine = clean.introLine
+            gym.winLine = clean.winLine
+            gym.loseLine = clean.loseLine
             r.gym = gym
         }
+    }
+
+    /// What leaving your current region costs, for the confirmation (nil = can't move there).
+    func leagueMoveWarning(to region: GymRegion) -> String? {
+        guard let from = leagueCareer, from != region, networkUnlocked(region) else { return nil }
+        let r = regionLeague(from)
+        let seat: String
+        switch r.rank {
+        case .gymLeader:
+            let leader = r.gym.flatMap { LeagueHierarchy.npc($0.replacedLeaderID, in: from) }
+            seat = leader.map { "\($0.name) takes back the \(from.name) gym." } ?? "Your \(from.name) gym closes."
+        case .eliteFour, .champion:
+            let holder = r.displacedNPC.flatMap { LeagueHierarchy.npc($0, in: from) }
+            let what = r.rank == .champion ? "the \(from.name) title" : "your \(from.name) Elite Four seat"
+            seat = "You give up \(what)" + (holder.map { " and \($0.name) returns." } ?? ".")
+        }
+        return "\(seat) You start over in \(region.name) as a Gym Leader with \(LeagueBalance.startPDL) PDL. Your team, lines and legacy come with you."
+    }
+
+    /// Leaves your current region and founds your gym in `region` (Gym Leader, 500 PDL).
+    func moveLeagueCareer(to region: GymRegion, draft: PlayerGym, now: Date = Date()) {
+        guard let from = leagueCareer, from != region, networkUnlocked(region),
+              TypeChart.allTypes.contains(draft.type) else { return }
+        let old = regionLeague(from)
+        let reign = old.rankSince.map { Int(now.timeIntervalSince($0) / 86_400) } ?? 0
+        let ownedTypes = Dictionary(allOwned().map { ($0.uuid, $0.types) }, uniquingKeysWith: { a, _ in a })
+        // Gym Leaders battle with one type: keep the members that still fit, the ace first.
+        var team = old.team.filter { (ownedTypes[$0] ?? []).contains(draft.type) }
+        if let ace = old.gym?.aceID, let i = team.firstIndex(of: ace), i > 0 { team.insert(team.remove(at: i), at: 0) }
+
+        let leaving: String
+        switch old.rank {
+        case .gymLeader:
+            let leader = old.gym.flatMap { LeagueHierarchy.npc($0.replacedLeaderID, in: from) }
+            leaving = "Left \(from.name). " + (leader.map { "\($0.name) took back the gym." } ?? "\(old.gym?.name ?? "The gym") closed.")
+        case .eliteFour:
+            let holder = old.displacedNPC.flatMap { LeagueHierarchy.npc($0, in: from) }
+            leaving = "Left the \(from.name) Elite Four." + (holder.map { " \($0.name) returned to the seat." } ?? "")
+        case .champion:
+            let holder = old.displacedNPC.flatMap { LeagueHierarchy.npc($0, in: from) }
+            leaving = "Gave up the \(from.name) title after \(reign) day\(reign == 1 ? "" : "s")."
+                + (holder.map { " \($0.name) is Champion again." } ?? "")
+            extras.update { s in
+                s.leagueNetwork.lostTitles.insert(from.rawValue)
+                s.leagueNetwork.longestReignDays = max(s.leagueNetwork.longestReignDays, reign)
+            }
+        }
+        updateRegion(from) { $0 = $0.retired() }
+        addNews(from, leaving, personal: false, now: now)
+        addLegacy(from, leaving, now: now)
+        extras.update { $0.leagueNetwork.activeRegion = nil }
+        foundGym(region: region, draft: draft, team: team, now: now)
     }
 
     // MARK: - Defense team
@@ -127,20 +247,16 @@ extension GameStore {
         let r = regionLeague(region)
         if r.team.contains(mon.uuid) { return nil }
         if leagueTeam(region).count >= LeagueBalance.teamSize { return "The team is full (\(LeagueBalance.teamSize))" }
-        if let other = network.regionHolding(mon.uuid), other != region.rawValue,
-           let otherRegion = GymRegion(rawValue: other) {
-            return "Already defends \(otherRegion.name)"
-        }
         if let type = leagueSpecialty(region), !mon.types.contains(type) {
             return "\(r.rank.title)s use \(type.capitalized) Pokémon only"
         }
         return nil
     }
 
-    /// Pokémon that could join (right type, not defending another region).
+    /// Pokémon that could join (right type, not on the team yet).
     func leagueCandidates(_ region: GymRegion) -> [OwnedPokemon] {
         let specialty = leagueSpecialty(region)
-        let taken = Set(network.regions.flatMap(\.value.team))
+        let taken = Set(regionLeague(region).team)
         return allOwned()
             .filter { !taken.contains($0.uuid) && (specialty == nil || $0.types.contains(specialty!)) }
             .sorted { $0.level != $1.level ? $0.level > $1.level : $0.speciesID < $1.speciesID }
@@ -175,6 +291,7 @@ extension GameStore {
     /// Cheap: compares timestamps. Called by the minute tick and when the League opens.
     func leagueNetworkTick(now: Date = Date()) {
         guard !unlockedNetworkRegions.isEmpty else { return }
+        normalizeLeagueCareer(now: now)
         expireLeagueChallenges(now: now)
         checkReignMilestones(now: now)
 
@@ -552,12 +669,15 @@ extension GameStore {
         let isSeat = foe.npcID != nil
         let arena = Gym(region: region, leader: foe.name, type: gym.type, badge: "", aceLevel: 0,
                         roster: foe.team.map(\.species), title: foe.title, fixedLevel: foe.level, isTower: !isSeat)
+        // You say your line too: after the seat holder (you're the challenger) or after
+        // the challenger's entrance (they came to you).
+        let you = "\(leagueSpeaker(gym)): \(gym.intro)"
         let intro: [String] = switch challenge.kind {
-        case .promotion: ["This is it — a promotion battle in the \(region.name) League!", "\(foe.name): \(foe.line)"]
-        case .permanence: ["Your place in the \(region.name) League is on the line!", "\(foe.name): \(foe.line)"]
-        case .title: ["A challenger has come for the \(region.name) title!", "\(foe.name): \(foe.line)"]
-        case .rival: [foe.line]
-        default: ["\(foe.fullName) came to challenge \(gym.name)!"]
+        case .promotion: ["This is it — a promotion battle in the \(region.name) League!", "\(foe.name): \(foe.line)", you]
+        case .permanence: ["Your place in the \(region.name) League is on the line!", "\(foe.name): \(foe.line)", you]
+        case .title: ["A challenger has come for the \(region.name) title!", "\(foe.name): \(foe.line)", you]
+        case .rival: [foe.line, you]
+        default: ["\(foe.fullName) came to challenge \(gym.name)!", you]
         }
         let session = BattleSession(gym: arena, player: players, opponent: opponents,
                                     seed: UInt64(Date().timeIntervalSince1970 * 1000),
@@ -597,8 +717,9 @@ extension GameStore {
             }
         }
 
-        var pages: [String] = [won ? "You defeated \(foe.fullName)!" : "You're out of usable Pokémon!",
-                               "Your team gained \(xpEach) Exp. Points each\(won ? "!" : ".")"]
+        var pages: [String] = [won ? "You defeated \(foe.fullName)!" : "You're out of usable Pokémon!"]
+        if let gym = regionLeague(region).gym { pages.append("\(leagueSpeaker(gym)): \(won ? gym.onWin : gym.onLose)") }
+        pages.append("Your team gained \(xpEach) Exp. Points each\(won ? "!" : ".")")
         switch challenge.kind {
         case .promotion:
             if won, let npcID = foe.npcID, let npc = LeagueHierarchy.npc(npcID, in: region) {
@@ -633,6 +754,11 @@ extension GameStore {
         objectWillChange.send()
         Task { await checkEvolution() }
         return GymBattleOutcome(pages: pages, badgePage: nil)
+    }
+
+    /// "Kizz, the Ice Queen" — how you're named when you speak in battle.
+    func leagueSpeaker(_ gym: PlayerGym) -> String {
+        gym.title.isEmpty ? trainerName : "\(trainerName), \(gym.title)"
     }
 
     // MARK: - News, legacy, notifications
@@ -689,6 +815,6 @@ extension GameStore {
         let waiting = unlockedNetworkRegions.reduce(0) { $0 + regionLeague($1).pending.count }
         guard waiting > 0 else { return nil }
         return CompanionStatus(icon: "figure.walk",
-                               title: "\(waiting) challenger\(waiting == 1 ? " is" : "s are") waiting at your gyms. Open the League!")
+                               title: "\(waiting) challenger\(waiting == 1 ? " is" : "s are") waiting for you. Open the League!")
     }
 }

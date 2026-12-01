@@ -235,6 +235,15 @@ struct LeagueNetworkRulesTests {
         let round = try JSONDecoder().decode(RegionLeagueState.self, from: JSONEncoder().encode(s))
         #expect(round == s)
     }
+
+    @Test func olderGymsLoadWithDefaultRoomsAndLines() throws {
+        let json = #"{"name":"Old","type":"fire","badgeName":"B","badgeArt":3,"look":2,"foundedAt":0,"replacedLeaderID":"x"}"#
+        let gym = try JSONDecoder().decode(PlayerGym.self, from: Data(json.utf8))
+        #expect(gym.look == 2 && gym.eliteLook == 0 && gym.championLook == 0 && gym.badgeTint == 0 && gym.title.isEmpty)
+        #expect(gym.room(for: .gymLeader) == 2 && gym.intro == GymPresets.introLine(type: "fire"))
+        let old = try JSONDecoder().decode(LeagueNetworkState.self, from: Data(#"{"gymsFounded":2}"#.utf8))
+        #expect(old.activeRegion == nil && old.gymsFounded == 2)
+    }
 }
 
 @MainActor
@@ -270,22 +279,104 @@ struct LeagueNetworkStoreTests {
         #expect(store.network.lastArrivalAt != nil)
     }
 
-    @Test func teamsAreMonotypeAndExclusive() throws {
+    @Test func oneCareerWithAMonotypeTeam() throws {
         let (store, gengar, mismagius, venusaur) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
+        #expect(store.leagueCareer == .kanto && store.network.activeRegion == "kanto")
+        // A second gym elsewhere is refused: you move instead.
         store.foundGym(region: .johto, name: "", type: "poison", badgeName: "", badgeArt: 1, look: 0, now: now)
+        #expect(!store.regionLeague(.johto).isFounded)
+
         #expect(store.leagueTeamBlockReason(venusaur, region: .kanto) != nil)       // not Ghost
         store.addToLeagueTeam(gengar, region: .kanto)
         store.addToLeagueTeam(mismagius, region: .kanto)
         #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, mismagius.uuid])
-        #expect(store.leagueTeamBlockReason(gengar, region: .johto) == "Already defends Kanto")
-        store.addToLeagueTeam(venusaur, region: .johto)
-        #expect(store.leagueTeam(.johto).count == 1)
+        #expect(store.leagueCandidates(.kanto).isEmpty)
         store.setLeagueAce(mismagius, region: .kanto)
         #expect(store.leagueAce(.kanto)?.uuid == mismagius.uuid)
         store.removeFromLeagueTeam(mismagius, region: .kanto)
         #expect(store.leagueAce(.kanto)?.uuid == gengar.uuid)
-        #expect(store.activeLeagueRegions == [.kanto, .johto])
+        #expect(store.activeLeagueRegions == [.kanto])
+    }
+
+    @Test func movingStartsOverAndHandsTheSeatBack() throws {
+        let (store, gengar, mismagius, _) = try makeLeagueStore()
+        var draft = PlayerGym(name: "Haunt", type: "ghost", badgeName: "Wisp Badge", badgeArt: 4, look: 3,
+                              foundedAt: now, replacedLeaderID: "")
+        draft.title = "the Night Owl"
+        draft.introLine = "Boo."
+        store.foundGym(region: .kanto, draft: draft, now: now)
+        store.addToLeagueTeam(mismagius, region: .kanto)
+        store.addToLeagueTeam(gengar, region: .kanto)
+        store.setLeagueAce(gengar, region: .kanto)
+        store.updateRegion(.kanto) { s in
+            s.rank = .champion
+            s.rankSince = self.now.addingTimeInterval(-3 * 86_400)
+            s.displacedNPC = LeagueHierarchy.npcs(.kanto).first { $0.rank == .champion }?.id
+            s.pdl = 700
+        }
+        #expect(store.leagueMoveWarning(to: .johto)?.contains("Blue returns") == true)
+        #expect(store.leagueMoveWarning(to: .kanto) == nil)
+        #expect(store.leagueMoveWarning(to: .hoenn) == nil)              // League not beaten
+
+        // Move to Johto as a Poison gym: only Gengar fits, and it stays the ace.
+        var poison = store.regionLeague(.kanto).gym!
+        poison.type = "poison"
+        store.moveLeagueCareer(to: .johto, draft: poison, now: now)
+        #expect(store.leagueCareer == .johto)
+        let johto = store.regionLeague(.johto)
+        #expect(johto.rank == .gymLeader && johto.pdl == LeagueBalance.startPDL)
+        #expect(johto.gym?.name == "Haunt" && johto.gym?.title == "the Night Owl" && johto.gym?.introLine == "Boo.")
+        #expect(johto.team == [gengar.uuid] && johto.gym?.aceID == gengar.uuid)
+        // Kanto: the seat went back, the world (news) stays.
+        let kanto = store.regionLeague(.kanto)
+        #expect(!kanto.isFounded && kanto.team.isEmpty && kanto.displacedNPC == nil && !kanto.news.isEmpty)
+        #expect(store.network.lostTitles.contains("kanto") && store.network.longestReignDays == 3)
+        #expect(store.network.legacy.contains { $0.text.hasPrefix("Gave up the Kanto title after 3 days") })
+        #expect(store.network.gymsFounded == 2)
+    }
+
+    @Test func oldSavesWithSeveralGymsKeepTheMostAdvanced() throws {
+        let (store, _, _, _) = try makeLeagueStore()
+        // As an older version could leave it: two founded regions, no active one.
+        store.extras.update { s in
+            var kanto = RegionLeagueState()
+            kanto.gym = PlayerGym(name: "K", type: "ghost", badgeName: "B", badgeArt: 1, look: 0, foundedAt: self.now, replacedLeaderID: "")
+            kanto.pdl = 300
+            var johto = kanto
+            johto.rank = .eliteFour
+            johto.pdl = 100
+            s.leagueNetwork.regions = ["kanto": kanto, "johto": johto]
+        }
+        #expect(store.leagueCareer == .johto)
+        store.leagueNetworkTick(now: now)
+        #expect(store.network.activeRegion == "johto")
+        #expect(!store.regionLeague(.kanto).isFounded && store.regionLeague(.johto).isFounded)
+        #expect(store.network.legacy.contains { $0.text.contains("to focus on Johto") })
+    }
+
+    @Test func yourTitleAndLinesAreCleanedAndSpoken() throws {
+        let (store, gengar, _, _) = try makeLeagueStore()
+        store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
+        store.addToLeagueTeam(gengar, region: .kanto)
+        var gym = store.regionLeague(.kanto).gym!
+        gym.title = "  the Phantom of the Lavender Tower Opera  "
+        gym.winLine = "Spooked you!"
+        gym.badgeTint = 99
+        gym.look = GymLook.library.rawValue
+        gym.type = "fire"                                               // can't change while you hold it
+        store.updateGym(region: .kanto, draft: gym)
+        let saved = store.regionLeague(.kanto).gym!
+        #expect(saved.title.count == GymPresets.maxTitle && saved.title.hasPrefix("the Phantom"))
+        #expect(saved.badgeTint == 0 && saved.look == GymLook.library.rawValue && saved.type == "ghost")
+        #expect(saved.onWin == "Spooked you!" && saved.onLose == GymPresets.loseLine(type: "ghost"))
+
+        store.updateRegion(.kanto) { $0.pdl = 0 }
+        store.checkLeagueThresholds(.kanto, now: now)
+        let c = store.regionLeague(.kanto).pending.first!
+        let pages = store.finishLeagueNetworkBattle(region: .kanto, challengeID: c.id, won: true,
+                                                    fighters: [], now: now).pages
+        #expect(pages.contains("Trainer, \(saved.title): Spooked you!"))
     }
 
     private func foe(_ name: String = "Rick") -> LeagueFoe {

@@ -100,19 +100,46 @@ extension GameStore {
         return fetched
     }
 
-    /// The Pokémon's real moveset at `level`: last four learned level-up moves.
-    func moveset(pokemonID: Int, level: Int, types: [String]) async -> [BattleMove] {
-        var learnset = extras.state.learnsetCache[pokemonID]
-        if learnset == nil, let fetched = await repository.learnset(pokemonID: pokemonID) {
-            extras.update { $0.learnsetCache[pokemonID] = fetched }
-            learnset = fetched
-        }
-        return MoveCatalog.moveset(learnset: learnset ?? [], level: level, types: types)
+    /// Level-up learnset (cached; fetched once from PokéAPI). Empty offline.
+    func learnset(pokemonID: Int) async -> [LearnEntry] {
+        if let cached = extras.state.learnsetCache[pokemonID] { return cached }
+        guard let fetched = await repository.learnset(pokemonID: pokemonID) else { return [] }
+        extras.update { $0.learnsetCache[pokemonID] = fetched }
+        return fetched
+    }
+
+    /// The Pokémon's real moveset at `level`: its four strongest learned moves, or
+    /// the ones you picked (`chosen`).
+    func moveset(pokemonID: Int, level: Int, types: [String], chosen: [String] = []) async -> [BattleMove] {
+        MoveCatalog.moveset(learnset: await learnset(pokemonID: pokemonID), level: level, types: types, chosen: chosen)
+    }
+
+    // MARK: - Picking moves
+
+    /// Moves you picked for `mon` (empty = the game picks).
+    func chosenMoves(for mon: OwnedPokemon) -> [String] { extras.state.moveChoices[mon.uuid.uuidString] ?? [] }
+
+    /// Saves your picks (up to four, in order). An empty list goes back to automatic.
+    func setChosenMoves(_ ids: [String], for mon: OwnedPokemon) {
+        var unique: [String] = []
+        for id in ids where !unique.contains(id) && unique.count < 4 { unique.append(id) }
+        extras.update { $0.moveChoices[mon.uuid.uuidString] = unique.isEmpty ? nil : unique }
+        objectWillChange.send()
+    }
+
+    /// Everything `mon` can use right now (learned by its level), strongest first.
+    func learnableMoves(for mon: OwnedPokemon) async -> [BattleMove] {
+        MoveCatalog.learnable(learnset: await learnset(pokemonID: mon.pokemonID), level: mon.level)
+    }
+
+    /// The four moves `mon` battles with.
+    func battleMoves(for mon: OwnedPokemon) async -> [BattleMove] {
+        await moveset(pokemonID: mon.pokemonID, level: mon.level, types: mon.types, chosen: chosenMoves(for: mon))
     }
 
     func combatant(for mon: OwnedPokemon) async -> Combatant {
         let base = await baseStats(pokemonID: mon.pokemonID)
-        let moves = await moveset(pokemonID: mon.pokemonID, level: mon.level, types: mon.types)
+        let moves = await battleMoves(for: mon)
         let mega = await battleMegaTransform(for: mon, level: mon.level)
         return Combatant(id: mon.uuid.uuidString, name: mon.displayName, types: mon.types, level: mon.level,
                          stats: BattleStats.compute(base: base, level: mon.level, prestige: mon.prestige),

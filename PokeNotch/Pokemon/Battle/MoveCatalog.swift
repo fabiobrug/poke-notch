@@ -160,6 +160,33 @@ nonisolated enum MoveCatalog {
         return picked.isEmpty ? fallback(types: types, level: level) : picked
     }
 
+    /// Every battle move the Pokémon has learned by `level`, strongest first
+    /// (what you can pick from when choosing its four moves).
+    static func learnable(learnset: [LearnEntry], level: Int) -> [BattleMove] {
+        var seen = Set<String>()
+        return learnset
+            .filter { $0.level <= max(1, level) }
+            .compactMap { entry -> BattleMove? in
+                guard let move = all[entry.move], seen.insert(move.id).inserted else { return nil }
+                return move
+            }
+            .sorted { $0.power != $1.power ? $0.power > $1.power : $0.id < $1.id }
+    }
+
+    /// The moves you picked (those it still knows, at most four, in your order);
+    /// any slot left open is filled with the automatic pick. Nothing picked = automatic.
+    static func moveset(learnset: [LearnEntry], level: Int, types: [String], chosen: [String]) -> [BattleMove] {
+        let auto = moveset(learnset: learnset, level: level, types: types)
+        let known = Dictionary(learnable(learnset: learnset, level: level).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var picked: [BattleMove] = []
+        for id in chosen where picked.count < 4 {
+            if let move = known[id], !picked.contains(move) { picked.append(move) }
+        }
+        guard !picked.isEmpty else { return auto }
+        for move in auto where picked.count < 4 && !picked.contains(move) { picked.append(move) }
+        return picked
+    }
+
     /// Type-matched moves tiered by level: weak moves early, stronger ones later.
     /// Only "plain" moves (no recharge, recoil, self-drops…) so a Pokémon without
     /// learnset data doesn't end up with nothing but Hyper Beam.
