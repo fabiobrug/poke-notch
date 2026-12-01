@@ -233,7 +233,7 @@ private struct GymScreen: View {
         } else if let gym = r.gym {
             HStack(alignment: .top, spacing: 6) {
                 GymWindow(gym: gym, rank: r.rank, trainerName: game.trainerName, trainerSprite: game.trainerSpriteID,
-                          ace: game.leagueAce(region), gymLevel: r.gymLevel) { editing = true }
+                          team: game.leagueTeam(region), gymLevel: r.gymLevel) { editing = true }
                     .frame(width: 200)
                 stats(r)
             }
@@ -327,7 +327,8 @@ struct GymWindow: View {
     let rank: LeagueRank
     let trainerName: String
     let trainerSprite: String
-    let ace: OwnedPokemon?
+    /// Your team: the first three stand with you.
+    let team: [OwnedPokemon]
     let gymLevel: Int
     var onEdit: (() -> Void)?
 
@@ -353,17 +354,17 @@ struct GymWindow: View {
                 }
                 .padding(.horizontal, 8).padding(.top, 6)
                 Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: -4) {
-                    TrainerSprite(id: trainerSprite, size: 84)
-                    if let ace {
-                        SpriteImage(path: ace.spriteLocalPath, size: 54, grounded: true)
+                HStack(alignment: .bottom, spacing: -8) {
+                    TrainerSprite(id: trainerSprite, size: 80)
+                    ForEach(Array(team.prefix(3).enumerated()), id: \.offset) { i, mon in
+                        SpriteImage(path: mon.spriteLocalPath, size: 42, grounded: true)
                             .scaleEffect(x: -1, y: 1)
-                            .pokemonIdle(amplitude: 1.2, period: 1.6)
+                            .pokemonIdle(amplitude: 1.2, period: 1.6 + Double(i) * 0.2)
                             .padding(.bottom, 3)
                     }
                 }
                 HStack(spacing: 5) {
-                    if rank.isMonotype { TypeChip(type: gym.type, height: 12) }
+                    TypeChip(type: gym.type, height: 12)
                     Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "GYM LV \(gymLevel)"))
                         .font(.poke(8.5)).foregroundStyle(rank == .champion ? PokeUI.gold : PokeUI.text.opacity(0.9))
                         .pokeTextShadow()

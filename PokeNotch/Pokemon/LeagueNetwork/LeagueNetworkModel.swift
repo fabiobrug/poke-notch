@@ -45,9 +45,6 @@ nonisolated enum LeagueRank: String, Codable, Sendable, CaseIterable, Comparable
         }
     }
 
-    /// Leaders and the Elite Four battle with one type; the Champion with any.
-    var isMonotype: Bool { self != .champion }
-
     static func < (a: LeagueRank, b: LeagueRank) -> Bool { a.order < b.order }
 }
 

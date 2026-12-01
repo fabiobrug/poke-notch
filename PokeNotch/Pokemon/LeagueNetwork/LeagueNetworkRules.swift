@@ -15,6 +15,11 @@ import Foundation
 
 nonisolated enum LeagueBalance {
     // PDL
+    /// Your gym's type in League battles: its Pokémon get +10% stats and its moves
+    /// ×1.2 power (any type may join the team).
+    static let typeStatBonus = 0.10
+    static let typeMovePower = 1.2
+
     static let startPDL = 500
     static let promotionPDL = 1000
     static let winPDL = 15
@@ -449,6 +454,57 @@ nonisolated struct StrengthMon: Sendable, Equatable {
     let level: Int
     let types: [String]
     let stats: BattleStats
+    /// Extra hitting power (your gym's type bonus on its moves).
+    var offenceBoost = 1.0
+}
+
+/// Your gym's type bonus in League battles: Pokémon of that type get stronger
+/// stats, and moves of that type hit harder — whoever uses them.
+nonisolated enum LeagueTypeBonus {
+    static func applies(to types: [String], gymType: String?) -> Bool {
+        guard let gymType else { return false }
+        return types.contains(gymType)
+    }
+
+    /// +10% to every stat for a Pokémon of your type.
+    static func stats(_ s: BattleStats, types: [String], gymType: String?) -> BattleStats {
+        guard applies(to: types, gymType: gymType) else { return s }
+        let k = 1 + LeagueBalance.typeStatBonus
+        func up(_ v: Int) -> Int { Int((Double(v) * k).rounded()) }
+        return BattleStats(maxHP: up(s.maxHP), attack: up(s.attack), defense: up(s.defense),
+                           spAttack: up(s.spAttack), spDefense: up(s.spDefense), speed: up(s.speed))
+    }
+
+    /// Moves of your type at ×1.2 power.
+    static func moves(_ moves: [BattleMove], gymType: String?) -> [BattleMove] {
+        guard let gymType else { return moves }
+        return moves.map { m in
+            m.type == gymType
+                ? BattleMove(id: m.id, type: m.type, power: Int((Double(m.power) * LeagueBalance.typeMovePower).rounded()),
+                             physical: m.physical)
+                : m
+        }
+    }
+
+    /// A fighter with the bonus applied (unchanged when nothing applies).
+    static func boosted(_ c: Combatant, gymType: String?) -> Combatant {
+        let fits = applies(to: c.types, gymType: gymType)
+        let boostedMoves = moves(c.moves, gymType: gymType)
+        guard fits || boostedMoves != c.moves else { return c }
+        return Combatant(id: c.id, name: c.name, types: c.types, level: c.level,
+                         stats: stats(c.stats, types: c.types, gymType: gymType),
+                         spritePath: c.spritePath, moves: boostedMoves, mega: c.mega)
+    }
+
+    /// For the automatic defense estimate: a Pokémon of your type mostly attacks
+    /// with your type (its same-type moves), so its hits count ×1.2.
+    static func strength(_ m: StrengthMon, gymType: String?) -> StrengthMon {
+        guard applies(to: m.types, gymType: gymType) else { return m }
+        var out = StrengthMon(name: m.name, level: m.level, types: m.types,
+                              stats: stats(m.stats, types: m.types, gymType: gymType))
+        out.offenceBoost = LeagueBalance.typeMovePower
+        return out
+    }
 }
 
 nonisolated enum AutoBattle {
@@ -463,7 +519,7 @@ nonisolated enum AutoBattle {
     /// Rough battle power: offence × bulk, nudged by speed.
     static func power(_ m: StrengthMon) -> Double {
         let s = m.stats
-        let offence = Double(max(s.attack, s.spAttack))
+        let offence = Double(max(s.attack, s.spAttack)) * m.offenceBoost
         let bulk = Double(s.maxHP) * Double(s.defense + s.spDefense) / 2
         return (offence * bulk).squareRoot() * (1 + Double(s.speed) / 600)
     }

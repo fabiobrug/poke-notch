@@ -43,7 +43,7 @@ struct GymForm: View {
     @State private var lookTouched = false
     /// Your Pokémon and current ace, read once (not on every keystroke).
     @State private var owned: [OwnedPokemon] = []
-    @State private var currentAce: OwnedPokemon?
+    @State private var currentTeam: [OwnedPokemon] = []
 
     /// `aboutYou` opens on the second page (your title and lines).
     init(mode: Mode, aboutYou: Bool = false, onCancel: @escaping () -> Void, onDone: (() -> Void)? = nil) {
@@ -63,7 +63,7 @@ struct GymForm: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             GymWindow(gym: preview, rank: rank, trainerName: game.trainerName, trainerSprite: game.trainerSpriteID,
-                      ace: previewAce, gymLevel: 1)
+                      team: previewTeam, gymLevel: 1)
                 .frame(width: 200)
             Group {
                 if confirming { confirmation } else { form }
@@ -206,13 +206,10 @@ struct GymForm: View {
         return gym
     }
 
-    private var previewAce: OwnedPokemon? {
-        switch mode {
-        case .edit: currentAce
-        case .found, .move:
-            // Your current ace (it may be any type), else your strongest of that type.
-            currentAce ?? owned.filter { $0.types.contains(type) }.max { $0.level < $1.level }
-        }
+    /// Your team as it stands, else your three strongest of the type you're picking.
+    private var previewTeam: [OwnedPokemon] {
+        if !currentTeam.isEmpty { return currentTeam }
+        return Array(owned.filter { $0.types.contains(type) }.sorted { $0.level > $1.level }.prefix(3))
     }
 
     private var hint: String {
@@ -289,7 +286,7 @@ struct GymForm: View {
         guard !loaded else { return }
         loaded = true
         owned = game.allOwned()
-        currentAce = isEdit ? game.leagueAce(region) : game.leagueCareer.flatMap { game.leagueAce($0) }
+        currentTeam = isEdit ? game.leagueTeam(region) : (game.leagueCareer.map { game.leagueTeam($0) } ?? [])
         // Editing, or moving: start from your gym as it is.
         let current: PlayerGym? = switch mode {
         case .edit(let r): game.regionLeague(r).gym

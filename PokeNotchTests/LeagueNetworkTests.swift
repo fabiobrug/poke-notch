@@ -289,7 +289,7 @@ struct LeagueNetworkStoreTests {
         #expect(store.network.lastArrivalAt != nil)
     }
 
-    @Test func oneCareerWithAMonotypeTeam() throws {
+    @Test func oneCareerWithATeamOfAnyType() throws {
         let (store, gengar, mismagius, venusaur) = try makeLeagueStore()
         store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
         #expect(store.leagueCareer == .kanto && store.network.activeRegion == "kanto")
@@ -297,11 +297,13 @@ struct LeagueNetworkStoreTests {
         store.foundGym(region: .johto, name: "", type: "poison", badgeName: "", badgeArt: 1, look: 0, now: now)
         #expect(!store.regionLeague(.johto).isFounded)
 
-        #expect(store.leagueTeamBlockReason(venusaur, region: .kanto) != nil)       // not Ghost
+        #expect(store.leagueTeamBlockReason(venusaur, region: .kanto) == nil)       // any type may join
         store.addToLeagueTeam(gengar, region: .kanto)
         store.addToLeagueTeam(mismagius, region: .kanto)
         #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, mismagius.uuid])
-        #expect(store.leagueCandidates(.kanto).isEmpty)
+        #expect(store.leagueCandidates(.kanto).map(\.uuid) == [venusaur.uuid])
+        let roster = store.leagueRoster(.kanto)
+        #expect(roster.bonusType == "ghost" && roster.getsBonus(gengar) && !roster.getsBonus(venusaur))
         store.setLeagueAce(mismagius, region: .kanto)
         #expect(store.leagueAce(.kanto)?.uuid == mismagius.uuid)
         store.removeFromLeagueTeam(mismagius, region: .kanto)
@@ -309,38 +311,25 @@ struct LeagueNetworkStoreTests {
         #expect(store.activeLeagueRegions == [.kanto])
     }
 
-    @Test func yourAceMayBeAnyTypeButOnlyOne() throws {
-        let (store, gengar, mismagius, venusaur) = try makeLeagueStore()
-        store.foundGym(region: .kanto, name: "", type: "ghost", badgeName: "", badgeArt: 1, look: 0, now: now)
-        store.addToLeagueTeam(mismagius, region: .kanto)
-        #expect(store.leagueTeamBlockReason(venusaur, region: .kanto)?.hasPrefix("Only your ace") == true)
-        #expect(store.leagueAceCandidates(.kanto).map(\.uuid) == [venusaur.uuid])     // Gengar is Ghost
-
-        // Venusaur (Grass) joins as the ace and leads.
-        store.setLeagueAce(venusaur, region: .kanto)
-        #expect(store.leagueTeam(.kanto).map(\.uuid) == [venusaur.uuid, mismagius.uuid])
-        #expect(store.leagueAceIsOffType(.kanto))
-        store.addToLeagueTeam(gengar, region: .kanto)
-        #expect(store.leagueTeam(.kanto).count == 3)
-
-        // A Ghost ace takes over: the Grass one was only allowed as the ace, so it leaves.
-        store.setLeagueAce(gengar, region: .kanto)
-        #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, mismagius.uuid])
-        #expect(!store.regionLeague(.kanto).team.contains(venusaur.uuid) && !store.leagueAceIsOffType(.kanto))
-
-        // Removing an off-type ace hands the lead to a Ghost.
-        store.setLeagueAce(venusaur, region: .kanto)
-        store.removeFromLeagueTeam(venusaur, region: .kanto)
-        #expect(store.leagueAce(.kanto)?.types.contains("ghost") == true)
-
-        // As Champion anything goes; back in the Elite Four the off-type ace stays, other off-types leave.
-        store.setLeagueAce(venusaur, region: .kanto)
-        store.updateRegion(.kanto) { $0.rank = .champion; $0.pdl = 0 }
-        store.checkLeagueThresholds(.kanto, now: now)
-        let c = store.regionLeague(.kanto).pending.first { $0.kind == .permanence }!
-        _ = store.finishLeagueNetworkBattle(region: .kanto, challengeID: c.id, won: false, fighters: [], now: now)
-        #expect(store.regionLeague(.kanto).rank == .eliteFour)
-        #expect(store.leagueAce(.kanto)?.uuid == venusaur.uuid && store.leagueTeam(.kanto).count == 3)
+    @Test func yourGymTypeMakesItsPokemonAndMovesStronger() throws {
+        let stats = BattleStats(maxHP: 100, attack: 50, defense: 40, spAttack: 60, spDefense: 30, speed: 70)
+        let ghost = LeagueTypeBonus.stats(stats, types: ["ghost", "poison"], gymType: "ghost")
+        #expect(ghost == BattleStats(maxHP: 110, attack: 55, defense: 44, spAttack: 66, spDefense: 33, speed: 77))
+        #expect(LeagueTypeBonus.stats(stats, types: ["grass"], gymType: "ghost") == stats)
+        // Moves of your type hit ×1.2 — whoever uses them.
+        let moves = [MoveCatalog.move("shadow-ball")!, MoveCatalog.move("sludge-bomb")!]
+        let boosted = LeagueTypeBonus.moves(moves, gymType: "ghost")
+        #expect(boosted[0].power == 96 && boosted[1].power == 90)
+        // In a hand-fought battle: a Ghost fighter gets both, a Grass one only its Ghost moves.
+        let gengar = Combatant(id: "g", name: "Gengar", types: ["ghost", "poison"], level: 50, stats: stats, spritePath: nil, moves: moves)
+        let venusaur = Combatant(id: "v", name: "Venusaur", types: ["grass"], level: 50, stats: stats, spritePath: nil,
+                                 moves: [MoveCatalog.move("energy-ball")!])
+        #expect(LeagueTypeBonus.boosted(gengar, gymType: "ghost").stats.attack == 55)
+        #expect(LeagueTypeBonus.boosted(gengar, gymType: "ghost").moves.first?.power == 96)
+        #expect(LeagueTypeBonus.boosted(venusaur, gymType: "ghost") == venusaur)
+        // The automatic estimate counts it too.
+        let plain = StrengthMon(name: "Gengar", level: 50, types: ["ghost"], stats: stats)
+        #expect(AutoBattle.power(LeagueTypeBonus.strength(plain, gymType: "ghost")) > AutoBattle.power(plain) * 1.15)
     }
 
     @Test func movingStartsOverAndHandsTheSeatBack() throws {
@@ -363,7 +352,7 @@ struct LeagueNetworkStoreTests {
         #expect(store.leagueMoveWarning(to: .kanto) == nil)
         #expect(store.leagueMoveWarning(to: .hoenn) == nil)              // League not beaten
 
-        // Move to Johto as a Poison gym: only Gengar fits, and it stays the ace.
+        // Move to Johto as a Poison gym: the whole team comes, Gengar still first.
         var poison = store.regionLeague(.kanto).gym!
         poison.type = "poison"
         store.moveLeagueCareer(to: .johto, draft: poison, now: now)
@@ -371,7 +360,7 @@ struct LeagueNetworkStoreTests {
         let johto = store.regionLeague(.johto)
         #expect(johto.rank == .gymLeader && johto.pdl == LeagueBalance.startPDL)
         #expect(johto.gym?.name == "Haunt" && johto.gym?.title == "the Night Owl" && johto.gym?.introLine == "Boo.")
-        #expect(johto.team == [gengar.uuid] && johto.gym?.aceID == gengar.uuid)
+        #expect(johto.team == [gengar.uuid, mismagius.uuid] && johto.gym?.aceID == gengar.uuid)
         // Kanto: the seat went back, the world (news) stays.
         let kanto = store.regionLeague(.kanto)
         #expect(!kanto.isFounded && kanto.team.isEmpty && kanto.displacedNPC == nil && !kanto.news.isEmpty)
@@ -475,18 +464,17 @@ struct LeagueNetworkStoreTests {
         #expect(r.rank == .eliteFour && r.pdl == LeagueBalance.afterPromotionPDL && r.displacedNPC?.hasSuffix("lorelei") == true)
         #expect(store.network.promotions == 1)
 
-        // Elite Four → Champion: the team may now use any type.
+        // Elite Four → Champion.
         store.updateRegion(.kanto) { $0.pdl = 1000 }
         store.checkLeagueThresholds(.kanto, now: now)
         #expect(store.regionLeague(.kanto).pending.first?.foe.name == "Blue")
         _ = fightTop(true)
         r = store.regionLeague(.kanto)
         #expect(r.rank == .champion && store.network.titlesWon == 1)
-        #expect(store.leagueSpecialty(.kanto) == nil)
         store.addToLeagueTeam(venusaur, region: .kanto)
         #expect(store.leagueTeam(.kanto).count == 2)
 
-        // Losing the must-win title battle: back to the Elite Four, off-type members leave.
+        // Losing the must-win title battle: back to the Elite Four, team intact.
         store.updateRegion(.kanto) { $0.pdl = 0 }
         store.checkLeagueThresholds(.kanto, now: now)
         #expect(store.regionLeague(.kanto).pending.first?.kind == .permanence)
@@ -494,7 +482,7 @@ struct LeagueNetworkStoreTests {
         r = store.regionLeague(.kanto)
         #expect(r.rank == .eliteFour && r.pdl == LeagueBalance.afterDemotionPDL)
         #expect(store.network.lostTitles.contains("kanto"))
-        #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid])
+        #expect(store.leagueTeam(.kanto).map(\.uuid) == [gengar.uuid, venusaur.uuid])
 
         // Winning it back counts as reclaimed.
         store.updateRegion(.kanto) { $0.pdl = 1000 }
