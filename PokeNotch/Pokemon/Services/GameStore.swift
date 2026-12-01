@@ -78,6 +78,10 @@ final class GameStore: ObservableObject {
     @Published var inMeeting = false
     /// Every evolution the partner qualifies for right now (branching species).
     @Published var evolutionChoices: [EvolutionCandidate] = []
+    /// The evolution put off with "Later", for the partner it belongs to. The
+    /// League's partner panel offers it again (`resumeEvolution`) instead of making
+    /// you wait for the next level-up.
+    @Published private(set) var deferredEvolution: DeferredEvolution?
     let cries = CryService()
     let cryPlayer = CryPlayer()
     /// Bumps when the partner Mega Evolves (rainbow burst on the Partner screen).
@@ -453,10 +457,24 @@ final class GameStore: ObservableObject {
 
     /// Refreshes `pendingEvolution` from the active companion's eligibility.
     func checkEvolution() async {
+        // Either it's offered again right now, or it no longer applies.
+        deferredEvolution = nil
         guard let mon = activePokemon() else { pendingEvolution = nil; evolutionChoices = []; return }
         let eligible = await evolution.eligibleCandidates(for: mon, affection: affection(of: mon))
         evolutionChoices = eligible
         pendingEvolution = eligible.first
+    }
+
+    /// The evolution `mon` was ready for when you said "Later" (nil for anyone else).
+    func deferredEvolution(for mon: OwnedPokemon) -> EvolutionCandidate? {
+        guard let deferred = deferredEvolution, deferred.pokemonID == mon.uuid else { return nil }
+        return deferred.candidate
+    }
+
+    /// "Evolve" from the League: re-checks the partner (a night-only evolution may
+    /// have passed) and, if it still qualifies, brings the evolution screen back.
+    func resumeEvolution() async {
+        await checkEvolution()
     }
 
     /// Picks which branch to evolve into (Eevee & co.).
@@ -475,13 +493,18 @@ final class GameStore: ObservableObject {
         markSeen(mon.speciesID)
         pendingEvolution = nil
         evolutionChoices = []
+        deferredEvolution = nil
         playCry(pokemonID: mon.pokemonID, volume: 0.4)
         refresh()
         react(.joy, duration: PartnerReaction.longDuration)
     }
 
-    /// Dismisses the pending evolution (user tapped "Later"). Can re-appear later.
+    /// Dismisses the pending evolution (user tapped "Later"). It comes back on the
+    /// next level-up, or right away from the League's "Evolve".
     func dismissEvolution() {
+        if let candidate = pendingEvolution, let partner = activePokemonID {
+            deferredEvolution = DeferredEvolution(pokemonID: partner, candidate: candidate)
+        }
         pendingEvolution = nil
         evolutionChoices = []
     }
@@ -866,6 +889,7 @@ final class GameStore: ObservableObject {
         keyTick = 0
         currentEncounter = nil
         pendingEvolution = nil
+        deferredEvolution = nil
         refresh()
         refreshEncounter()
         Log.pokemon.info("account reset")

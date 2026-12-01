@@ -177,3 +177,46 @@ struct GameStoreCaptureAndMilestoneTests {
         #expect(store.pendingEncounters().isEmpty)
     }
 }
+
+/// "Later" on the evolution screen: the League's partner panel offers it again.
+@MainActor
+struct DeferredEvolutionTests {
+    private let raichu = EvolutionCandidate(toSpeciesID: 26, toSpeciesName: "raichu", requiredLevel: 30,
+                                            originalTrigger: "item", wasConverted: true)
+
+    @Test func laterKeepsTheEvolutionForThatPartner() throws {
+        let (store, ctx) = try makeStore()
+        let pikachu = addMon(ctx, level: 30, speciesID: 25, types: ["electric"])
+        store.setActive(pikachu)
+        store.pendingEvolution = raichu
+
+        store.dismissEvolution()
+
+        #expect(store.pendingEvolution == nil)
+        #expect(store.deferredEvolution(for: pikachu) == raichu)
+    }
+
+    @Test func itIsOnlyOfferedToThePokemonItWasFor() throws {
+        let (store, ctx) = try makeStore()
+        let pikachu = addMon(ctx, level: 30, speciesID: 25, types: ["electric"])
+        let other = addMon(ctx, level: 30, speciesID: 133, types: ["normal"])
+        store.setActive(pikachu)
+        store.pendingEvolution = raichu
+        store.dismissEvolution()
+
+        store.setActive(other)
+
+        #expect(store.deferredEvolution(for: other) == nil)
+        #expect(store.deferredEvolution(for: pikachu) == raichu)
+    }
+
+    @Test func laterWithNothingPendingKeepsNothing() throws {
+        let (store, ctx) = try makeStore()
+        let pikachu = addMon(ctx, level: 30, speciesID: 25, types: ["electric"])
+        store.setActive(pikachu)
+
+        store.dismissEvolution()
+
+        #expect(store.deferredEvolution == nil)
+    }
+}

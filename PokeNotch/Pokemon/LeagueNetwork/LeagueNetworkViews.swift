@@ -307,9 +307,23 @@ private struct PartnerRows: View {
                 GameBar(fraction: isMax ? 1 : Double(partner.currentXP) / Double(needed), colors: [PokeUI.blue], height: 3)
                     .help(isMax ? "Max level" : "\(partner.currentXP.formatted()) / \(needed.formatted()) Exp.")
             }
-            InfoLine(label: "To next Lv.", index: startIndex + 1) {
-                Text(isMax ? "—" : (needed - partner.currentXP).formatted()).monospacedDigit()
-                Text("Exp.").foregroundStyle(PokeUI.dim)
+            // Put off with "Later"? The Exp. row becomes the way back to it.
+            if let evolution = game.deferredEvolution(for: partner) {
+                InfoLine(label: "Evolution", index: startIndex + 1) {
+                    PokeArrow(color: PokeUI.gold, size: 6)
+                    Text(evolution.displayName).foregroundStyle(PokeUI.gold)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 2)
+                    Button("Evolve") { Task { await game.resumeEvolution() } }
+                        .buttonStyle(PokeMiniButtonStyle())
+                        .disabled(game.isBusy)
+                        .help("\(partner.displayName) is ready to evolve into \(evolution.displayName)!")
+                }
+            } else {
+                InfoLine(label: "To next Lv.", index: startIndex + 1) {
+                    Text(isMax ? "—" : (needed - partner.currentXP).formatted()).monospacedDigit()
+                    Text("Exp.").foregroundStyle(PokeUI.dim)
+                }
             }
             InfoLine(label: "Today", index: startIndex + 2) {
                 let commits = game.todayActivitySnapshot()?.commitCount ?? 0

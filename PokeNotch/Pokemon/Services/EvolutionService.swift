@@ -47,6 +47,12 @@ nonisolated struct EvolutionCandidate: Sendable, Equatable, Identifiable {
     }
 }
 
+/// An evolution the player put off with "Later", tied to the Pokémon it was for.
+nonisolated struct DeferredEvolution: Sendable, Equatable {
+    let pokemonID: UUID
+    let candidate: EvolutionCandidate
+}
+
 @MainActor
 final class EvolutionService {
     private let repository: PokemonRepository
