@@ -58,6 +58,26 @@ nonisolated enum TowerRules {
 
     static let classes = ["Ace Trainer", "Veteran", "Black Belt", "Battle Girl", "Psychic", "Dragon Tamer",
                           "Gentleman", "Lady", "Scientist", "Hiker", "Swimmer", "Expert", "Pokémon Ranger"]
+
+    /// The Showdown trainer sprite for a Tower opponent (Palmer for the Tycoon).
+    static func sprite(for opponent: TowerOpponent) -> String {
+        if opponent.isTycoon { return "palmer" }
+        switch opponent.trainerClass {
+        case "Ace Trainer": return "acetrainer-gen4dp"
+        case "Veteran", "Expert": return "veteran-gen4"
+        case "Black Belt": return "blackbelt-gen4"
+        case "Battle Girl": return "battlegirl-gen4"
+        case "Psychic": return "psychic-gen4"
+        case "Dragon Tamer": return "dragontamer-gen3"
+        case "Gentleman": return "gentleman-gen4"
+        case "Lady": return "lady-gen4"
+        case "Scientist": return "scientist-gen4"
+        case "Hiker": return "hiker-gen4"
+        case "Swimmer": return "swimmer-gen4"
+        case "Pokémon Ranger": return "pokemonranger-gen4"
+        default: return "acetrainer-gen4dp"
+        }
+    }
     static let names = ["Sofia", "Mateus", "Lia", "Arthur", "Clara", "Davi", "Helena", "Bento", "Alice", "Theo",
                         "Iris", "Rafael", "Nina", "Caio", "Lara", "Joel", "Maya", "Otto", "Vera", "Enzo"]
 

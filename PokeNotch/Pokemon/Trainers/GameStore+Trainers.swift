@@ -180,7 +180,7 @@ extension GameStore {
 
         let gym = Gym(region: .kanto, leader: challenger.name, type: "normal", badge: "", aceLevel: 0,
                       roster: challenger.team.map(\.speciesID), title: challenger.trainerClass.title,
-                      fixedLevel: challenger.level, isTower: true)
+                      fixedLevel: challenger.level, isTower: true, scenery: BattleScenery.routeArt)
         let session = BattleSession(gym: gym, player: players, opponent: opponents,
                                     seed: UInt64(Date().timeIntervalSince1970 * 1000),
                                     opponentVariety: challenger.trainerClass.strong ? 0.15 : 0.35)

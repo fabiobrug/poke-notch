@@ -209,6 +209,8 @@ nonisolated struct Gym: Identifiable, Sendable, Equatable {
     var fixedLevel: Int? = nil
     /// Battle Tower opponent (plain arena, not the League's gold one).
     var isTower = false
+    /// The battle background to use instead of the type's (Showdown art path).
+    var scenery: String? = nil
 
     /// Unique id, e.g. "kanto-brock".
     var id: String {

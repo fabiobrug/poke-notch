@@ -39,7 +39,7 @@ private struct RaidPicker: View {
         VStack(spacing: 6) {
             stage(preview: preview, types: bossTypes, color: color, advantage: advantage)
             PokeCommandRow {
-                PokeTextBox(text: "Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit)).") {
+                PokeTextBox(text: "Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit)).", light: true) {
                     Text("Shield at 50% HP (only commits break it) · enrages at 25% · 72h to win")
                 }
             } commands: {

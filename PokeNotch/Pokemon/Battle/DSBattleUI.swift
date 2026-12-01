@@ -141,12 +141,21 @@ enum BattleScenery {
         GymLook.suggested(for: type ?? "normal").art
     }
 
+    /// The Elite Four's room and the Champion's.
+    static func leagueArt(champion: Bool) -> String {
+        champion ? ChampionRoomLook.skyPillar.art : EliteRoomLook.crystal.art
+    }
+
+    /// The Battle Tower's floor (Showdown has no Tower art: the League arena's court).
+    static let towerArt = EliteRoomLook.arena.art
+    /// A trainer met on the road.
+    static let routeArt = GymLook.route.art
+
     @MainActor
     static func art(for session: BattleSession) -> String {
-        if session.isChampion { return ChampionRoomLook.skyPillar.art }
-        if session.isLeague { return EliteRoomLook.arena.art }
-        let type = session.gym.type.isEmpty ? session.active(.opponent)?.types.first : session.gym.type
-        return art(forType: type)
+        if let scenery = session.gym.scenery { return scenery }
+        if session.isChampion || session.isLeague { return leagueArt(champion: session.isChampion) }
+        return art(forType: session.gym.type)
     }
 }
 
@@ -305,15 +314,19 @@ struct DSExpBar: View {
     }
 }
 
-/// The plate's outline: rounded on the near side, a short point on the far side.
+/// The plate's outline: rounded on the near side, a short point on the far side
+/// (`pointsRight` nil = rounded on both sides).
 struct DSBoxShape: InsettableShape {
-    var pointsRight: Bool
+    var pointsRight: Bool?
     var inset: CGFloat = 0
 
     func path(in rect: CGRect) -> Path {
         let r = rect.insetBy(dx: inset, dy: inset)
         let tip = min(9, r.height * 0.3)
         let radius: CGFloat = 5
+        guard let pointsRight else {
+            return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: r)
+        }
         var p = Path()
         if pointsRight {
             p.move(to: CGPoint(x: r.minX + radius, y: r.minY))
@@ -363,6 +376,21 @@ struct DSStars: View {
     }
 }
 
+extension View {
+    /// The DS's light plate (the HP boxes' look) behind any content.
+    func dsPlate(pointsRight: Bool? = nil) -> some View {
+        background(DSBoxShape(pointsRight: pointsRight)
+            .fill(LinearGradient(colors: [DSBattleColors.boxTop, DSBattleColors.boxBottom], startPoint: .top, endPoint: .bottom)))
+            .overlay(DSBoxShape(pointsRight: pointsRight).stroke(DSBattleColors.outline, lineWidth: 2))
+            .overlay(DSBoxShape(pointsRight: pointsRight).inset(by: 2.5).stroke(Color.white.opacity(0.7), lineWidth: 1))
+    }
+
+    /// Dark DS text with its soft grey shadow.
+    func dsText(_ color: Color = DSBattleColors.text) -> some View {
+        foregroundStyle(color).shadow(color: DSBattleColors.textShadow, radius: 0, x: 1, y: 1)
+    }
+}
+
 /// A row of small Poké Balls: one per team member, dim once it has fainted.
 struct DSTeamBalls: View {
     let alive: [Bool]
@@ -388,5 +416,127 @@ extension GameStore {
             out[mon.uuid.uuidString] = mon.level >= levels.maxLevel ? 1 : Double(mon.currentXP) / Double(need)
         }
         return out
+    }
+}
+
+// MARK: - Before a battle
+
+/// One of your Pokémon in a pre-battle scene (seen from behind), with its carried
+/// HP in a League run.
+struct DSLineupMember: Identifiable {
+    let id: String
+    let spritePath: String?
+    var hp: Double?
+}
+
+/// A DS pre-battle scene: the place; your lineup from behind on the left (click it
+/// to change the order); the opponent trainer standing in the middle; their light
+/// plate on the right; a tag in the top-left corner.
+struct DSVersusScene<Plate: View, Corner: View>: View {
+    let art: String
+    let lineup: [DSLineupMember]
+    let trainerSprite: String
+    var onLineup: (() -> Void)?
+    var emptyLineupText = "Add Pokémon to your party"
+    @ViewBuilder var plate: () -> Plate
+    @ViewBuilder var corner: () -> Corner
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let many = lineup.count > 3
+            let monSize = many ? min(42, h * 0.5) : min(58, h * 0.62)
+            let trainerSize = min(100, h - 6)
+            ZStack(alignment: .topLeading) {
+                BattleBackdrop(art: art)
+                HStack(alignment: .bottom, spacing: 0) {
+                    // You: your lineup from behind, standing on the ground.
+                    Button { onLineup?() } label: {
+                        ZStack(alignment: .bottom) {
+                            GroundBase(width: w * 0.36).offset(y: 6)
+                            HStack(alignment: .bottom, spacing: many ? -12 : -6) {
+                                ForEach(lineup) { member in
+                                    VStack(spacing: 1) {
+                                        BattleSprite(frontPath: member.spritePath, back: true, size: monSize)
+                                            .opacity((member.hp ?? 1) <= 0 ? 0.3 : 1)
+                                            .saturation((member.hp ?? 1) <= 0 ? 0 : 1)
+                                        if let hp = member.hp { DSHPBar(fraction: hp).frame(width: monSize * 0.7, height: 5) }
+                                    }
+                                }
+                                if lineup.isEmpty {
+                                    Text(emptyLineupText).font(.poke(9)).dsText().padding(6).dsPlate()
+                                }
+                            }
+                            .padding(.bottom, 2)
+                        }
+                        .frame(width: w * 0.42, height: h, alignment: .bottom)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(onLineup == nil || lineup.isEmpty)
+                    .help("Change who leads and the battle order")
+
+                    // The opponent trainer.
+                    ZStack(alignment: .bottom) {
+                        GroundBase(width: 86).offset(y: -1)
+                        TrainerSprite(id: trainerSprite, size: trainerSize)
+                    }
+                    .frame(width: w * 0.22, height: h, alignment: .bottom)
+
+                    plate()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: h)
+                        .padding(.trailing, 8)
+                }
+                corner().padding(6)
+            }
+            .frame(width: w, height: h)
+            .pokeStage()
+        }
+    }
+}
+
+/// The opponent's light plate before a battle: title and level, name (and a
+/// badge), then their team as small icons ("?" for species you've never seen).
+struct DSOpponentPlate<Trailing: View>: View {
+    let title: String
+    let name: String
+    let level: String
+    let type: String?
+    let roster: [(id: Int, spritePath: String?, seen: Bool)]
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(title.uppercased()).font(.poke(7.5)).dsText(DSBattleColors.text.opacity(0.65))
+                Spacer(minLength: 2)
+                Text(level).font(.poke(10).monospacedDigit()).dsText()
+            }
+            HStack(spacing: 4) {
+                Text(name).font(.poke(13)).dsText().lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 2)
+                trailing()
+            }
+            HStack(spacing: 0) {
+                if let type { TypeIcon(type: type, size: 12).padding(.trailing, 3) }
+                ForEach(Array(roster.enumerated()), id: \.offset) { _, mon in
+                    if mon.seen {
+                        PokemonIcon(pokemonID: mon.id, spritePath: mon.spritePath, scale: 0.5)
+                    } else {
+                        Text("?").font(.poke(9)).dsText(DSBattleColors.text.opacity(0.5))
+                            .frame(width: 20, height: 15)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 9).padding(.trailing, 8).padding(.vertical, 6)
+        .dsPlate()
+    }
+}
+
+extension DSOpponentPlate where Trailing == EmptyView {
+    init(title: String, name: String, level: String, type: String?, roster: [(id: Int, spritePath: String?, seen: Bool)]) {
+        self.init(title: title, name: name, level: level, type: type, roster: roster) { EmptyView() }
     }
 }

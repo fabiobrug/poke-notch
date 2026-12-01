@@ -264,31 +264,41 @@ struct PokeDialogBox: View {
 /// (energy, costs). Same frame as `PokeDialogBox`; commands sit to its right.
 struct PokeTextBox<Detail: View>: View {
     let text: String
+    /// The DS's white box with dark text (battle screens).
+    var light = false
     @ViewBuilder var detail: () -> Detail
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(text)
                 .font(.poke(11))
-                .foregroundStyle(PokeUI.text)
-                .pokeTextShadow()
+                .foregroundStyle(light ? DSBattleColors.text : PokeUI.text)
+                .shadow(color: light ? DSBattleColors.textShadow : PokeUI.ink.opacity(0.95), radius: 0, x: 1, y: 1)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if Detail.self != EmptyView.self {
                 HStack(spacing: 5) { detail() }
                     .font(.poke(9))
-                    .foregroundStyle(PokeUI.dim)
+                    .foregroundStyle(light ? DSBattleColors.text.opacity(0.7) : PokeUI.dim)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
         }
         .padding(.horizontal, 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .pokeWindow(fill: Color(hex: 0x1A2438), radius: 8)
+        .background { if light { DSMessageFrame() } }
+        .modifier(NavyBox(on: !light))
+    }
+
+    private struct NavyBox: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on { content.pokeWindow(fill: Color(hex: 0x1A2438), radius: 8) } else { content }
+        }
     }
 }
 
 extension PokeTextBox where Detail == EmptyView {
-    init(text: String) {
-        self.init(text: text) { EmptyView() }
+    init(text: String, light: Bool = false) {
+        self.init(text: text, light: light) { EmptyView() }
     }
 }
 

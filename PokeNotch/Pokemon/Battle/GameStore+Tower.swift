@@ -74,7 +74,8 @@ extension GameStore {
         }
 
         let gym = Gym(region: .kanto, leader: opponent.name, type: "normal", badge: "", aceLevel: 0,
-                      roster: opponent.roster, title: opponent.trainerClass, fixedLevel: level, isTower: true)
+                      roster: opponent.roster, title: opponent.trainerClass, fixedLevel: level, isTower: true,
+                      scenery: BattleScenery.towerArt)
         let intro = opponent.isTycoon
             ? ["The elevator doors open on the Tower's top floor…",
                "Palmer: So you're the one on a \(tower.streak)-win streak! I'm the Tower Tycoon. Show me your bond!"]
