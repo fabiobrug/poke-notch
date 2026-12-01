@@ -68,6 +68,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var poketch = PoketchState()
     /// Your trainer look, running items and random trainer battle counters.
     var trainer = TrainerState()
+    /// Pokémon League Network: your gyms, ranks, PDL, challengers, rivals, legacy.
+    var leagueNetwork = LeagueNetworkState()
 
     init() {}
 
@@ -110,6 +112,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         encounterNotes = c.value(.encounterNotes, or: [:])
         poketch = c.value(.poketch, or: PoketchState())
         trainer = c.value(.trainer, or: TrainerState())
+        leagueNetwork = c.value(.leagueNetwork, or: LeagueNetworkState())
     }
 
     /// Adds to today's activity log.
@@ -179,7 +182,15 @@ final class GameExtrasStore {
         persist()
     }
 
+    /// Unit tests run inside the app, whose own GameStore loads the user's real
+    /// extras.json: it may read it but must never write it back.
+    private var isUserSaveUnderTests: Bool {
+        AppRuntime.isRunningTests
+            && url.standardizedFileURL == AppPaths.applicationSupport.appendingPathComponent("extras.json").standardizedFileURL
+    }
+
     private func persist() {
+        guard !isUserSaveUnderTests else { return }
         AppPaths.ensureDirectory(url.deletingLastPathComponent())
         do {
             try JSONEncoder().encode(state).write(to: url, options: .atomic)

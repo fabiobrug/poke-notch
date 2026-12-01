@@ -57,6 +57,7 @@ extension GameStore {
         megaTick(now: now)
         streakEggCheck(now: now)
         challengeTick(now: now)
+        leagueNetworkTick(now: now)
     }
 
     /// Combined account-wide XP multiplier from perks (Pokédex + rested).

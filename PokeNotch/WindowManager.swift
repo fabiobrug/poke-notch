@@ -1056,6 +1056,9 @@ final class WindowManager: NSObject {
             let bodyW = max(baseWidth, HUDController.drawerMinWidth) + FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight + HUDController.drawerHeight)
         }
+        if gameStore.leagueToast != nil {
+            return CGSize(width: LeagueToastMetrics.width(base: baseWidth) + extra, height: baseHeight)
+        }
         if hasMusic, hasEvent {
             let bodyW = EventCountdownChipMetrics.musicComboContainerBodyWidth(baseWidth: baseWidth)
             let extraH = appState.isHovering

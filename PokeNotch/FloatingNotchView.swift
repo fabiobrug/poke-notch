@@ -581,6 +581,8 @@ struct FloatingNotchView: View {
             focusMode.dismissCurrentPresentation()
         case "hud":
             hud.dismissCurrent()
+        case "league-toast":
+            game.dismissLeagueToast()
         default:
             break
         }
@@ -991,6 +993,14 @@ struct FloatingNotchView: View {
             }
         case "onboarding-lock":
             OnboardingLockNotchView(isUnlocked: onboardingStage == .unlocking)
+        case "league-toast":
+            if let toast = game.leagueToast {
+                LeagueToastView(toast: toast, gap: CGFloat(settings.collapsedWidth))
+                    .id(toast.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Color.clear
+            }
         case "hud":
             if let kind = hud.current {
                 featureWithCompanion {
@@ -1165,6 +1175,7 @@ struct FloatingNotchView: View {
             return nowPlaying.track != nil ? "expanded-music" : "expanded-bare"
         }
         if hud.current != nil { return "hud" }
+        if game.leagueToast != nil { return "league-toast" }
         let hasEvent = countdown.presentation != nil
         if nowPlaying.track != nil {
             return hasEvent ? "collapsed-music-event" : "collapsed-music"
@@ -1300,6 +1311,9 @@ struct FloatingNotchView: View {
                 width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
                 height: CalendarNotchMetrics.expandedSize.height
             )
+        }
+        if key == "league-toast" {
+            return CGSize(width: LeagueToastMetrics.width(base: baseWidth) + extra, height: baseHeight)
         }
         if key == "hud" {
             let bodyW = max(baseWidth, HUDController.drawerMinWidth) + Self.featureCompanionWidth

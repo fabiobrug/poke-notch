@@ -11,7 +11,7 @@ import SwiftUI
 struct PokemonHomeView: View {
     @EnvironmentObject var game: GameStore
 
-    enum Tab: Hashable { case companion, team, battle, box, dex, trainer }
+    enum Tab: Hashable { case companion, team, battle, league, box, dex, trainer }
     @State private var tab: Tab
 
     init(initialTab: Tab = .companion) {
@@ -65,6 +65,8 @@ struct PokemonHomeView: View {
                     TeamView()
                 case .battle:
                     BattleTabView()
+                case .league:
+                    LeagueNetworkView()
                 case .box:
                     BoxView()
                 case .dex:
@@ -103,6 +105,7 @@ struct PokemonHomeView: View {
         }
         if let mega = game.megaStatusLine(now: now) { return mega }
         if let hatch = game.eggStatusLine() { return hatch }
+        if let league = game.leagueStatusLine() { return league }
         if let mood = game.moodLine(now: now) { return mood }
         if let event = game.eventStatusLine(now: now) { return event }
         if game.needsBreak() {
@@ -136,6 +139,7 @@ private struct PokeMenuBar: View {
         .init(id: .companion, title: "Partner", short: "Partner"),
         .init(id: .team, title: "Party", short: "Party"),
         .init(id: .battle, title: "Battle", short: "Battle"),
+        .init(id: .league, title: "League", short: "League"),
         .init(id: .box, title: "PC Box", short: "Box"),
         .init(id: .dex, title: "Pokédex", short: "Dex"),
         .init(id: .trainer, title: "Trainer", short: "Card"),

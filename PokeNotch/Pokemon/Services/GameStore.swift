@@ -86,6 +86,10 @@ final class GameStore: ObservableObject {
     /// A trainer who spotted you and wants to battle (takes over the notch when opened).
     @Published var challenge: TrainerChallenge?
     var trainerCancellables = Set<AnyCancellable>()
+    /// League Network news shown in the closed notch (one at a time, queued).
+    @Published var leagueToast: LeagueToast?
+    var leagueToastQueue: [LeagueToast] = []
+    var leagueTickInFlight = false
     /// Calendar events for today (set by the app; empty in tests).
     var meetingProvider: () -> [MeetingWindow] = { [] }
 
