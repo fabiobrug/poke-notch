@@ -2,12 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Sparkle update feed: intentionally NOT configured yet. The inherited
-	     NotchLand feed/key were removed so a "Check for Updates" can never offer
-	     NotchLand over PokeNotch. To ship updates: generate a new EdDSA key pair
-	     (Sparkle generate_keys), add SUFeedURL pointing at PokeNotch's own
-	     appcast.xml and SUPublicEDKey here, and re-enable automatic checks.
-	     UpdaterController stays dormant until both keys are present. -->
+	<!-- No SUFeedURL / SUPublicEDKey here on purpose: without them UpdaterController
+	     stays off, so a build you run from source never replaces itself. Release
+	     builds get both from scripts/make-dmg.sh (see docs/RELEASING.md). -->
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>PokeNotch shows your Reminders as quests in the Pokétch and lets you check them off from the notch.</string>
 	<key>NSRemindersUsageDescription</key>

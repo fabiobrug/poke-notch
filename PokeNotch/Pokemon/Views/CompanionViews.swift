@@ -216,6 +216,8 @@ struct CompanionStatus {
     var icon: String = "heart"
     var title: String = "Keep coding!"
     var detail: String = ""
+    /// What a click on the line does.
+    var onClick: (() -> Void)?
 }
 
 /// The home "Summary" screen, like the games': on the left the partner's window
@@ -274,7 +276,8 @@ struct PokemonExpandedView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: Self.windowHeight)
             }
-            PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
+            PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)",
+                          hasMore: status.onClick != nil, onAdvance: status.onClick)
                 .frame(height: Self.dialogHeight)
         }
         .padding(.horizontal, 14)

@@ -99,6 +99,34 @@ struct SaveSafetyTests {
     }
 }
 
+@MainActor
+struct UpdateLineTests {
+    @Test func aNewVersionTakesTurnsWithEverythingElse() throws {
+        let (store, _) = try makeStore()
+        let dates = (0..<24).map { Date(timeIntervalSince1970: 1_800_000_000 + Double($0) * StatusRotation.seconds) }
+        #expect(dates.allSatisfy { store.homeStatus(now: $0).onClick == nil })
+        store.updateReady = "1.4.0"
+        var clicked = 0
+        store.onUpdate = { clicked += 1 }
+        let lines = dates.map { store.homeStatus(now: $0) }
+        let announcing = lines.filter { $0.onClick != nil }
+        #expect(announcing.count == 12 && announcing.allSatisfy { $0.title.contains("PokeNotch 1.4.0 is out") })
+        announcing.first?.onClick?()
+        #expect(clicked == 1)
+        // The gym's own lines rotate by 2 or 3: none of their turns is always taken by it.
+        for count in 2...3 {
+            for turn in 0..<count {
+                let mine = dates.filter { StatusRotation.turn(at: $0, of: count) == turn }
+                #expect(mine.contains { StatusRotation.isAnnouncing(at: $0) } && mine.contains { !StatusRotation.isAnnouncing(at: $0) })
+            }
+        }
+    }
+
+    @Test func aBuildFromSourceNeverUpdatesItself() {
+        #expect(!UpdaterController.isConfigured())
+    }
+}
+
 /// Updating keeps a copy of the game: the first launch of a new version writes a
 /// backup into SaveBackups/ (restorable with Import Save).
 @MainActor

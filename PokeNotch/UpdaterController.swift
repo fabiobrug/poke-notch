@@ -5,10 +5,11 @@
 //  Developed by Rudra Shah — Author & Creator of NotchLand.
 //  Copyright © 2026 Rudra Shah. All rights reserved.
 //
-//  Thin wrapper around Sparkle's standard updater so settings UI and the
-//  menu bar item can trigger checks. Update installation requires a
-//  Developer ID-signed build; until then "Check for Updates" still works
-//  (it will report a feed error until the appcast is published).
+//  Thin wrapper around Sparkle's standard updater. It only runs in release builds
+//  (scripts/make-dmg.sh puts the feed and the public key in their Info.plist): once a
+//  day it reads one public file on GitHub Releases. A newer version is announced in
+//  the notch's text box and the menu bar, never with a window that pops up on its own,
+//  and nothing is installed until the user clicks.
 //
 
 import Combine
@@ -19,6 +20,9 @@ import Sparkle
 final class UpdaterController: ObservableObject {
     private let controller: SPUStandardUpdaterController?
     private let settings: NotchSettings
+    private let reminder = UpdateReminder()
+    /// The newer version waiting for a click ("1.4.0").
+    @Published private(set) var available: String?
 
     /// True only when PokeNotch's OWN feed + public key are in Info.plist. The
     /// fork inherited NotchLand's feed; with it, Sparkle could offer NotchLand as an
@@ -41,8 +45,9 @@ final class UpdaterController: ObservableObject {
         controller = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: nil,
-            userDriverDelegate: nil
+            userDriverDelegate: reminder
         )
+        reminder.onChange = { [weak self] in self?.available = $0 }
         controller?.updater.automaticallyChecksForUpdates = settings.autoUpdateCheckEnabled
     }
 
@@ -56,6 +61,27 @@ final class UpdaterController: ObservableObject {
         controller?.updater.automaticallyChecksForUpdates = enabled
         settings.autoUpdateCheckEnabled = enabled
     }
+}
+
+/// Keeps Sparkle's window closed until the user asks for it: an update found by the
+/// daily check only shows as a line in the notch and the menu bar.
+@MainActor
+private final class UpdateReminder: NSObject, SPUStandardUserDriverDelegate {
+    var onChange: (String?) -> Void = { _ in }
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
+        false
+    }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        if !handleShowingUpdate { onChange(update.displayVersionString) }
+    }
+
+    func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) { onChange(nil) }
+
+    func standardUserDriverWillFinishUpdateSession() { onChange(nil) }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

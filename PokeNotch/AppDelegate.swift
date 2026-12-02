@@ -10,6 +10,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftData
 import os
 
@@ -81,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PoketchHub.shared.attach(extras: gameStore.extras, game: gameStore)
         pokeDock.start()
         windowManager.start()
+        updater.$available.assign(to: &gameStore.$updateReady)
+        gameStore.onUpdate = { [weak self] in self?.updater.checkForUpdates() }
         hud.start()
         batteryAlerts.start()
         focusMode.start()

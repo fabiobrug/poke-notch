@@ -104,6 +104,11 @@ extension GameStore {
     /// What the text box says on the home screen, in the games' voice.
     func homeStatus(now: Date) -> CompanionStatus {
         let name = activePokemon()?.displayName ?? "Your Pokémon"
+        // Takes turns with everything else.
+        if let version = updateReady, StatusRotation.isAnnouncing(at: now) {
+            return CompanionStatus(icon: "arrow.down.circle.fill",
+                                   title: "PokeNotch \(version) is out! Click here to update. Your save is kept.", onClick: onUpdate)
+        }
         if let raid = raid {
             switch raid.status {
             case .won:
@@ -159,6 +164,12 @@ nonisolated enum StatusRotation {
     static func turn(at date: Date, of count: Int) -> Int {
         guard count > 1 else { return 0 }
         return Int((date.timeIntervalSince1970 / seconds).rounded(.down)) % count
+    }
+
+    /// Every other minute and a half. The turns above are 2 or 3 long, so each of them
+    /// comes up both inside and outside it: whatever uses this never hides one of them.
+    static func isAnnouncing(at date: Date) -> Bool {
+        Int((date.timeIntervalSince1970 / (seconds * 6)).rounded(.down)) % 2 == 0
     }
 }
 

@@ -270,7 +270,8 @@ private struct GymScreen: View {
                                       hasMore: true) { building = true }
                     } else {
                         let status = game.homeStatus(now: timeline.date)
-                        PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
+                        PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)",
+                                      hasMore: status.onClick != nil, onAdvance: status.onClick)
                     }
                 }
                 .frame(height: 32)

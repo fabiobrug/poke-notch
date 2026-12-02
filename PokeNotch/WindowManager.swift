@@ -181,6 +181,16 @@ final class WindowManager: NSObject {
         }
         .store(in: &cancellables)
 
+        // "Update to PokeNotch 1.4.0…" comes and goes.
+        updater.$available
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshStatusMenu() }
+            }
+            .store(in: &cancellables)
+
         appState.$isExpanded
             .dropFirst()
             .removeDuplicates()
@@ -653,7 +663,8 @@ final class WindowManager: NSObject {
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "Settings", action: #selector(openCompanionWindow), key: ","))
         if updater.isConfigured {
-            menu.addItem(makeMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), key: ""))
+            menu.addItem(makeMenuItem(title: updater.available.map { "Update to PokeNotch \($0)…" } ?? "Check for Updates…",
+                                      action: #selector(checkForUpdates), key: ""))
         }
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(title: "Quit PokeNotch", action: #selector(quit), key: "q"))
