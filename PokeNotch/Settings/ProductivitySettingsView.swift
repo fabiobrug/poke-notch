@@ -36,7 +36,7 @@ struct ProductivitySettingsView: View {
                 soundCard
                 saveDataCard
 
-                dangerZone
+                newGameCard
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -189,21 +189,23 @@ struct ProductivitySettingsView: View {
         game.save()
     }
 
-    private var dangerZone: some View {
+    private var newGameCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            Text("Danger Zone").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Text("Deletes all your Pokémon and progress. You'll choose a new starter.")
+            Text("New game").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Start over from zero and choose a new starter. Your current game is backed up first. Your settings and PokéDock stay.")
                 .font(.caption2).foregroundStyle(.secondary)
-            Button("Reset account…", role: .destructive) { showResetConfirm = true }
+            Button("Start a new game…", role: .destructive) { showResetConfirm = true }
                 .controlSize(.regular)
                 .confirmationDialog(
-                    "Reset your account? This permanently deletes every Pokémon and all progress.",
+                    "Start a new game?",
                     isPresented: $showResetConfirm,
                     titleVisibility: .visible
                 ) {
-                    Button("Reset everything", role: .destructive) { resetAccount() }
+                    Button("Start a new game", role: .destructive) { resetAccount() }
                     Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("You'll have no Pokémon, badges or progress. Your current game is saved to SaveBackups first, and Import Save brings it back.")
                 }
         }
         .padding(.top, 4)
@@ -212,7 +214,11 @@ struct ProductivitySettingsView: View {
     // MARK: - Actions
 
     private func resetAccount() {
-        game.resetAccount()
+        guard game.resetAccount() else {
+            saveMessage = "Nothing was changed: your game couldn't be backed up. Try Export Save first."
+            return
+        }
+        saveMessage = "Your previous game is in SaveBackups. Import Save brings it back."
         // Replay onboarding → starter selection.
         settings.hasCompletedOnboarding = false
     }
