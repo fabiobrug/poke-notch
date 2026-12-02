@@ -225,6 +225,7 @@ private struct GymScreen: View {
     @EnvironmentObject var game: GameStore
     let region: GymRegion
     @State private var editing = false
+    @State private var talk: RivalTalk?
 
     var body: some View {
         let r = game.regionLeague(region)
@@ -233,19 +234,44 @@ private struct GymScreen: View {
         } else if let gym = r.gym {
             VStack(spacing: 5) {
                 HStack(alignment: .top, spacing: 6) {
-                    GymScene(gym: gym, rank: r.rank, team: game.teamMembers(), gymLevel: r.gymLevel) { editing = true }
+                    GymScene(gym: gym, rank: r.rank, team: game.teamMembers(), gymLevel: r.gymLevel,
+                             visitor: talk == nil ? game.rivalVisit?.rival : nil, onTalk: startTalk) { editing = true }
                         .frame(width: 250)
                     panel(r)
                 }
                 .frame(height: 131)
                 // The Partner screen's text box: today's tasks, a raid, an egg, the League…
                 TimelineView(.periodic(from: .now, by: 2)) { timeline in
-                    let status = game.homeStatus(now: timeline.date)
-                    PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
+                    // Takes turns with the day's news, so a visit never hides a raid or a promotion.
+                    if let visitor = game.rivalVisit?.rival, StatusRotation.turn(at: timeline.date, of: 2) == 0 {
+                        PokeDialogBox(text: "\(visitor.name) came to see you. Click to talk.", hasMore: true, onAdvance: startTalk)
+                    } else {
+                        let status = game.homeStatus(now: timeline.date)
+                        PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
+                    }
                 }
                 .frame(height: 32)
             }
+            .overlay {
+                if let talk { RivalTalkBox(talk: talk, onAdvance: advanceTalk).transition(.opacity) }
+            }
         }
+    }
+
+    private func startTalk() {
+        guard talk == nil, let visit = game.rivalVisit else { return }
+        withAnimation(.easeOut(duration: 0.2)) { talk = RivalTalk(rival: visit.rival, pages: visit.pages) }
+    }
+
+    /// The next page; after their last words, what they left you.
+    private func advanceTalk() {
+        guard var t = talk else { return }
+        if t.index + 1 >= t.pages.count, !t.finished {
+            t.pages += game.finishRivalVisit()
+            t.finished = true
+        }
+        t.index += 1
+        withAnimation(.easeOut(duration: 0.2)) { talk = t.index < t.pages.count ? t : nil }
     }
 
     private func panel(_ r: RegionLeagueState) -> some View {
@@ -621,7 +647,7 @@ private struct ChallengeCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(foe.fullName.uppercased()).font(.poke(10)).foregroundStyle(PokeUI.text).pokeTextShadow().lineLimit(1)
-                    Text(challenge.kind.label.uppercased()).font(.poke(7.5)).foregroundStyle(.white)
+                    Text(tagText).font(.poke(7.5).monospacedDigit()).foregroundStyle(.white)
                         .padding(.horizontal, 4).padding(.vertical, 1)
                         .background(RoundedRectangle(cornerRadius: 3).fill(tagColor))
                 }
@@ -633,7 +659,8 @@ private struct ChallengeCard: View {
                     Text("Lv\(foe.level)").font(.poke(8.5).monospacedDigit()).foregroundStyle(PokeUI.text)
                     Text(stakes).font(.poke(8.5).monospacedDigit()).foregroundStyle(PokeUI.dim)
                 }
-                Text(foe.line).font(.poke(8)).foregroundStyle(PokeUI.dim).lineLimit(1).minimumScaleFactor(0.8)
+                Text(foe.rivalID == nil ? foe.line : "“\(foe.line)”").font(.poke(8)).foregroundStyle(PokeUI.dim)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 2)
             VStack(spacing: 2) {
@@ -652,11 +679,18 @@ private struct ChallengeCard: View {
         .pokeWindow(fill: challenge.kind == .promotion || challenge.kind == .permanence ? PokeUI.panelAlt : PokeUI.panel, radius: 6)
     }
 
+    /// "RIVAL", with the score between you once you've fought.
+    private var tagText: String {
+        let label = challenge.kind.label.uppercased()
+        guard let rival = game.rival(challenge.foe.rivalID), rival.meetings > 0 else { return label }
+        return "\(label) \(rival.playerWins)–\(rival.rivalWins)"
+    }
+
     private var tagColor: Color {
         switch challenge.kind {
         case .promotion: PokeUI.gold.opacity(0.85)
         case .permanence, .title: PokeUI.red
-        case .rival: Color(hex: 0x7C5CD6)
+        case .rival: RivalColors.fill
         default: PokeUI.blue.opacity(0.8)
         }
     }

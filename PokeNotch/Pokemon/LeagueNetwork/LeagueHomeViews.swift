@@ -99,6 +99,9 @@ struct GymScene: View {
     let rank: LeagueRank
     let team: [OwnedPokemon]
     let gymLevel: Int
+    /// A rival visiting your gym.
+    var visitor: LeagueRival?
+    var onTalk: () -> Void = {}
     let onEdit: () -> Void
 
     /// Tallest figure, in points (the scene's free height).
@@ -156,6 +159,19 @@ struct GymScene: View {
                 ZStack {
                     // Each one strolls around its own part of the room: you first, your partner beside you.
                     let homes = (0...walkers.count).map { 0.14 + 0.72 * Double($0) / Double(max(1, walkers.count)) }
+                    // A visitor waits by the door, facing you, until you talk.
+                    if let visitor {
+                        TrainerSprite(id: visitor.look, figureHeight: heights[0])
+                            .overlay(alignment: .top) {
+                                MoodBubble(reaction: nil, mood: .exclaim, size: 18).offset(y: -20)
+                            }
+                            .frame(width: 60, height: heights[0], alignment: .bottom)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: onTalk)
+                            .help("Talk to \(visitor.name)")
+                            .position(x: geo.size.width - 24, y: geo.size.height - 2 - heights[0] / 2)
+                            .zIndex(2)
+                    }
                     walker(seed: 1, home: homes[0], tick: tick, in: geo.size, height: heights[0]) { right in
                         TrainerSprite(id: game.trainerSpriteID, flipped: right, figureHeight: heights[0])
                             .transaction { $0.animation = nil }

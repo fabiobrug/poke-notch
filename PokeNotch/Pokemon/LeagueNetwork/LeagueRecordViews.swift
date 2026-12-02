@@ -3,7 +3,7 @@
 //  PokeNotch
 //
 //  Your career as a fighter: the card (record, fame, world ranking, titles) and,
-//  next to it, every fight, the world ranking, your story and your numbers.
+//  next to it, every fight, your rivals, the world ranking, your story and numbers.
 //  The fights are read from disk a page at a time, only while this is open.
 //
 
@@ -17,7 +17,7 @@ struct RecordScreen: View {
     @State private var limit = Self.pageSize
     @State private var world: [WorldRanking.Row] = []
 
-    enum Page: Hashable { case fights, world, story, stats }
+    enum Page: Hashable { case fights, rivals, world, story, stats }
     private static let pageSize = 40
 
     init(region: GymRegion, page: Page = .fights) {
@@ -30,7 +30,8 @@ struct RecordScreen: View {
             FighterCard(region: region, world: world.first(where: \.isPlayer)?.position, worldCount: world.count)
                 .frame(width: 226)
             VStack(spacing: 4) {
-                PokeSegmentBar(items: [.init(id: Page.fights, title: "Fights"), .init(id: .world, title: "World"),
+                PokeSegmentBar(items: [.init(id: Page.fights, title: "Fights"), .init(id: .rivals, title: "Rivals"),
+                                       .init(id: .world, title: "World"),
                                        .init(id: .story, title: "Story"), .init(id: .stats, title: "Stats")],
                                selection: $page, height: 20)
                 content
@@ -55,6 +56,7 @@ struct RecordScreen: View {
     private var content: some View {
         switch page {
         case .fights: fightList
+        case .rivals: RivalsPage()
         case .world: WorldList(rows: WorldRanking.shown(world))
         case .story: story
         case .stats: RecordStats()
@@ -253,8 +255,8 @@ private struct WorldList: View {
             Text(row.name).font(.poke(9.5)).foregroundStyle(row.isPlayer ? PokeUI.gold : PokeUI.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 2)
-            Text("\(row.region.name) \(row.rank.title)").font(.poke(8.5))
-                .foregroundStyle(row.rank == .champion ? PokeUI.gold : PokeUI.dim).lineLimit(1)
+            Text(row.title).font(.poke(8.5))
+                .foregroundStyle(row.rank == .champion ? PokeUI.gold : (row.isRival ? RivalColors.tag : PokeUI.dim)).lineLimit(1)
         }
         .padding(.trailing, 3)
         .frame(height: 18)
