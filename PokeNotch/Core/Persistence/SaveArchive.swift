@@ -29,6 +29,8 @@ nonisolated struct SaveArchive: Codable, Sendable {
     var settings: SettingsRecord?
     var encounters: [EncounterRecord]
     var extras: GameExtrasState
+    /// League fights (nil in saves from before they were kept).
+    var fights: [LeagueFight]?
 
     nonisolated struct PokemonRecord: Codable, Sendable, Equatable {
         var uuid: UUID
@@ -209,7 +211,7 @@ extension GameStore {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
         return SaveArchive(exportedAt: now, appVersion: version, pokemon: pokemon, progress: progress,
                            days: days, commits: commits, settings: settings, encounters: encounters,
-                           extras: extras.state)
+                           extras: extras.state, fights: fightLog.all())
     }
 
     /// Writes the save to `url`.
@@ -311,6 +313,7 @@ extension GameStore {
         }
         save()
         extras.replace(with: archive.extras)
+        fightLog.replace(with: archive.fights ?? [])
 
         battle = nil
         raidHit = nil

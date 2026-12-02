@@ -226,6 +226,7 @@ extension GameStore {
     /// Cheap: compares timestamps. Called by the minute tick and when the League opens.
     func leagueNetworkTick(now: Date = Date()) {
         guard !unlockedNetworkRegions.isEmpty else { return }
+        importFightHistoryIfNeeded()
         normalizeLeagueCareer(now: now)
         expireLeagueChallenges(now: now)
         checkReignMilestones(now: now)
@@ -366,7 +367,9 @@ extension GameStore {
                                          roll: roll)
         let delta = LeagueBalance.pdlDelta(kind: .regular, won: outcome.won)
         let summary = AutoBattle.summary(outcome, foe: foe, ace: nil, gymName: gym.name, delta: delta)
-        let applied = applyLeagueResult(region, foe: foe, kind: .regular, won: outcome.won, manual: false, summary: summary, now: now)
+        let applied = applyLeagueResult(region, foe: foe, kind: .regular, won: outcome.won, manual: false, summary: summary,
+                                        detail: FightDetail(chance: Int((outcome.chance * 100).rounded()), reason: outcome.reason.short),
+                                        now: now)
         addNews(region, summary, personal: true, now: now)
         postLeagueToast(LeagueToast(region: region,
                                     text: outcome.won ? "Gym defended! +\(applied)" : "Gym lost \(applied) PDL",
@@ -378,7 +381,9 @@ extension GameStore {
     /// Books a result and returns the PDL change actually applied.
     @discardableResult
     func applyLeagueResult(_ region: GymRegion, foe: LeagueFoe, kind: LeagueChallengeKind, won: Bool, manual: Bool,
-                           summary: String, now: Date = Date()) -> Int {
+                           summary: String, detail: FightDetail? = nil, now: Date = Date()) -> Int {
+        importFightHistoryIfNeeded()
+        let rank = regionLeague(region).rank
         var applied = 0
         updateRegion(region) { s in
             let before = s.pdl
@@ -401,6 +406,7 @@ extension GameStore {
                                          pdlDelta: applied, manual: manual, summary: summary), at: 0)
             if s.recent.count > LeagueBalance.maxRecent { s.recent.removeLast(s.recent.count - LeagueBalance.maxRecent) }
         }
+        recordFight(region, foe: foe, kind: kind, won: won, manual: manual, pdl: applied, rank: rank, detail: detail, now: now)
         let r = regionLeague(region)
         extras.update { s in
             s.leagueNetwork.bestPDL = max(s.leagueNetwork.bestPDL, r.bestPDL)
@@ -620,8 +626,9 @@ extension GameStore {
                                     opponentVariety: isSeat ? 0.05 : max(0.05, 0.3 - 0.05 * Double(foe.stars)),
                                     intro: intro)
         let fighters = players.map(\.id)
-        session.onFinish = { [weak self] won in
-            self?.finishLeagueNetworkBattle(region: region, challengeID: challengeID, won: won, fighters: fighters)
+        session.onFinish = { [weak self, weak session] won in
+            self?.finishLeagueNetworkBattle(region: region, challengeID: challengeID, won: won, fighters: fighters,
+                                            detail: session.map(FightDetail.init(session:)))
                 ?? GymBattleOutcome(pages: [], badgePage: nil)
         }
         battle = session
@@ -630,11 +637,13 @@ extension GameStore {
 
     /// Pays out a hand-fought battle and returns the closing dialog pages.
     func finishLeagueNetworkBattle(region: GymRegion, challengeID: UUID, won: Bool, fighters: [String],
-                                   now: Date = Date()) -> GymBattleOutcome {
+                                   detail: FightDetail? = nil, now: Date = Date()) -> GymBattleOutcome {
         guard let challenge = regionLeague(region).pending.first(where: { $0.id == challengeID }) else {
             return GymBattleOutcome(pages: [], badgePage: nil)
         }
         let foe = challenge.foe
+        let rank = regionLeague(region).rank
+        importFightHistoryIfNeeded()
         updateRegion(region) { $0.pending.removeAll { $0.id == challengeID } }
 
         let ids = Set(fighters)
@@ -659,13 +668,16 @@ extension GameStore {
         switch challenge.kind {
         case .promotion:
             if won, let npcID = foe.npcID, let npc = LeagueHierarchy.npc(npcID, in: region) {
+                recordFight(region, foe: foe, kind: .promotion, won: true, manual: true, pdl: 0, rank: rank, detail: detail, now: now)
                 pages += promote(region, over: npc, now: now)
             } else {
                 let delta = applyLeagueResult(region, foe: foe, kind: .promotion, won: false, manual: true,
-                                              summary: "Lost the promotion battle to \(foe.name).", now: now)
+                                              summary: "Lost the promotion battle to \(foe.name).", detail: detail, now: now)
                 pages.append("\(foe.name) keeps the seat. \(delta) PDL — climb back to 1000 to try again.")
             }
         case .permanence:
+            recordFight(region, foe: foe, kind: .permanence, won: won, manual: true,
+                        pdl: won ? LeagueBalance.afterPermanenceWinPDL : 0, rank: rank, detail: detail, now: now)
             if won {
                 updateRegion(region) { s in
                     s.pdl = LeagueBalance.afterPermanenceWinPDL
@@ -683,7 +695,8 @@ extension GameStore {
             }
         default:
             let summary = won ? "Beat \(foe.fullName) in a hand-fought battle." : "Lost to \(foe.fullName)."
-            let delta = applyLeagueResult(region, foe: foe, kind: challenge.kind, won: won, manual: true, summary: summary, now: now)
+            let delta = applyLeagueResult(region, foe: foe, kind: challenge.kind, won: won, manual: true, summary: summary,
+                                          detail: detail, now: now)
             pages.append("\(delta >= 0 ? "+" : "")\(delta) PDL in \(region.name).")
             addNews(region, "\(summary) \(delta >= 0 ? "+" : "")\(delta) PDL.", personal: true, now: now)
         }

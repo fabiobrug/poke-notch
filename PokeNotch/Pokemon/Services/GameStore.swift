@@ -882,6 +882,7 @@ final class GameStore: ObservableObject {
         save()
 
         extras.reset()
+        fightLog.remove()
         battle = nil
         raidHit = nil
         breakTracker = BreakTracker()

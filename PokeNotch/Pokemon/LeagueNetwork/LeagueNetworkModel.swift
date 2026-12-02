@@ -380,6 +380,8 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     var longestReignDays = 0
     /// Regions whose title you held and lost (winning it back = "reclaimed").
     var lostTitles: Set<String> = []
+    /// Your record as a fighter, across every region (the fights are in FightLog).
+    var career = CareerRecord()
 
     init() {}
 
@@ -399,6 +401,7 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
         bestStreak = c.value(.bestStreak, or: 0)
         longestReignDays = c.value(.longestReignDays, or: 0)
         lostTitles = c.value(.lostTitles, or: [])
+        career = c.value(.career, or: CareerRecord())
     }
 
     func region(_ region: GymRegion) -> RegionLeagueState { regions[region.rawValue] ?? RegionLeagueState() }

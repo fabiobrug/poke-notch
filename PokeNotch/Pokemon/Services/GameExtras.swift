@@ -148,6 +148,11 @@ final class GameExtrasStore {
     private let url: URL
     /// Folder holding extras.json — backups are written next to it (tests use a temp folder).
     var directory: URL { url.deletingLastPathComponent() }
+    /// League fights (see FightLog): "fights.jsonl" next to extras.json.
+    var fightLogURL: URL {
+        let name = url.deletingPathExtension().lastPathComponent
+        return directory.appendingPathComponent(name == "extras" ? "fights.jsonl" : "\(name)-fights.jsonl")
+    }
 
     nonisolated init(url: URL = AppPaths.applicationSupport.appendingPathComponent("extras.json")) {
         self.url = url
@@ -190,7 +195,7 @@ final class GameExtrasStore {
 
     /// Unit tests run inside the app, whose own GameStore loads the user's real
     /// extras.json: it may read it but must never write it back.
-    private var isUserSaveUnderTests: Bool {
+    var isUserSaveUnderTests: Bool {
         AppRuntime.isRunningTests
             && url.standardizedFileURL == AppPaths.applicationSupport.appendingPathComponent("extras.json").standardizedFileURL
     }

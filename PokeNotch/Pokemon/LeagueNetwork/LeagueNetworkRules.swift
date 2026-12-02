@@ -508,7 +508,22 @@ nonisolated enum LeagueTypeBonus {
 }
 
 nonisolated enum AutoBattle {
-    enum Reason: Sendable, Equatable { case typeEdge, typeTrouble, levelEdge, levelGap, outnumbered, numbers, close }
+    enum Reason: Sendable, Equatable {
+        case typeEdge, typeTrouble, levelEdge, levelGap, outnumbered, numbers, close
+
+        /// For the fight record.
+        var short: String {
+            switch self {
+            case .typeEdge: "by type matchup"
+            case .typeTrouble: "their types won it"
+            case .levelEdge: "by strength"
+            case .levelGap: "they were stronger"
+            case .outnumbered: "outnumbered"
+            case .numbers: "by numbers"
+            case .close: "down to the last"
+            }
+        }
+    }
 
     struct Outcome: Sendable, Equatable {
         let won: Bool
