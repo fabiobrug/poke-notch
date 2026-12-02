@@ -403,10 +403,15 @@ extension GameStore {
             ], badgePage: nil)
         }
         if firstWin {
+            let lesson = LeaderMoves.move(of: gym).map { move in [
+                "\(leader): Take this too. I'll show you the move \(move.displayName)!",
+                "Teach \(move.displayName) any time in Party, under Moves, to any Pokémon that can learn it.",
+            ] } ?? []
             return GymBattleOutcome(pages: [
                 "\(leader): Wow… your team really is strong. You've earned this!",
                 "\(leader) gave you the \(gym.badgeName)!",
                 "The \(gym.badgeName) boosts your \(gym.perk.label) by \(Int(gym.perk.amount * 100))%!",
+            ] + lesson + [
                 "Your team gained \(xpEach) Exp. Points each!",
                 "You received \(candy) Candy!",
             ], badgePage: 1)

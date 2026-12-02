@@ -118,7 +118,8 @@ private struct VersusStage: View {
 
             PokeCommandRow {
                 PokeTextBox(text: earned ? "Rematch \(gym.leader): +\(gym.rematchCandy) Candy, +\(gym.rematchXP) Exp."
-                                         : "Win the \(gym.badgeName): +\(Int(gym.perk.amount * 100))% \(gym.perk.label)",
+                                         : "Win the \(gym.badgeName): +\(Int(gym.perk.amount * 100))% \(gym.perk.label)"
+                                            + (LeaderMoves.move(of: gym).map { " and the move \($0.displayName)" } ?? ""),
                             light: true) {
                     EnergyBolts(energy: game.battleEnergy)
                     Text(game.energyRefillLine.map { "1 per battle · \($0)" } ?? "1 per battle · full")
@@ -198,7 +199,8 @@ private struct BadgeCase: View {
             ForEach(gyms) { gym in
                 let earned = game.badges.contains(gym.id)
                 slot(id: gym.id, earned: earned,
-                     help: "\(gym.leader) · \(gym.badgeName) · \(gym.type.capitalized) · Lv \(gym.level)") {
+                     help: "\(gym.leader) · \(gym.badgeName) · \(gym.type.capitalized) · Lv \(gym.level)"
+                        + (LeaderMoves.move(of: gym).map { " · " + (earned ? "taught you \($0.displayName)" : "teaches \($0.displayName)") } ?? "")) {
                     BadgeIcon(gym: gym, earned: earned, size: 20)
                 }
             }
