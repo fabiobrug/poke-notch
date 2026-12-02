@@ -426,6 +426,8 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     var heritage: [String: Int] = [:]
     /// Regions where you raised the golden statue.
     var statues: Set<String> = []
+    /// Friends whose codes you pasted.
+    var friends = FriendsState()
 
     /// Every star you've brought with you.
     var heritageStars: Int { heritage.values.reduce(0) { $0 + min(5, max(0, $1)) } }
@@ -454,6 +456,7 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
         pastGyms = c.value(.pastGyms, or: [])
         heritage = c.value(.heritage, or: [:])
         statues = c.value(.statues, or: [])
+        friends = c.value(.friends, or: FriendsState())
     }
 
     func region(_ region: GymRegion) -> RegionLeagueState { regions[region.rawValue] ?? RegionLeagueState() }
