@@ -373,13 +373,20 @@ struct LeagueRoomBackdrop: View {
     let color: Color
 
     var body: some View {
+        let art = Self.art(rank: rank, room: room)
         switch rank {
-        case .gymLeader:
-            ArtBackdrop(art: (GymLook(rawValue: room) ?? .city).art, base: color)
-        case .eliteFour:
-            ArtBackdrop(art: (EliteRoomLook(rawValue: room) ?? .arena).art, base: color, tint: color)
-        case .champion:
-            ArtBackdrop(art: (ChampionRoomLook(rawValue: room) ?? .skyPillar).art, base: PokeUI.gold, tint: PokeUI.gold)
+        case .gymLeader: ArtBackdrop(art: art, base: color)
+        case .eliteFour: ArtBackdrop(art: art, base: color, tint: color)
+        case .champion: ArtBackdrop(art: art, base: PokeUI.gold, tint: PokeUI.gold)
+        }
+    }
+
+    /// The room's background (Showdown art path).
+    nonisolated static func art(rank: LeagueRank, room: Int) -> String {
+        switch rank {
+        case .gymLeader: (GymLook(rawValue: room) ?? .city).art
+        case .eliteFour: (EliteRoomLook(rawValue: room) ?? .arena).art
+        case .champion: (ChampionRoomLook(rawValue: room) ?? .skyPillar).art
         }
     }
 }

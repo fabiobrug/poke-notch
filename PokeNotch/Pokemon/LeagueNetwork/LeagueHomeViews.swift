@@ -158,6 +158,7 @@ struct GymScene: View {
     var visitor: LeagueRival?
     var onTalk: () -> Void = {}
     var onBuild: () -> Void = {}
+    var onPhoto: () -> Void = {}
     let onEdit: () -> Void
     /// "+2" over the garden, right after you pick it.
     @State private var picked = 0
@@ -212,6 +213,9 @@ struct GymScene: View {
             .buttonStyle(PokeMiniButtonStyle())
             .help("\(GymBuilding.money(build.funds)) of prize money")
             Button("Edit", action: onEdit).buttonStyle(PokeMiniButtonStyle())
+            Button(action: onPhoto) { PixelArtView(art: GymArt.camera, scale: 1) }.buttonStyle(PokeMiniButtonStyle())
+                .help("Take a picture of your gym")
+                .accessibilityLabel("Gym photo")
         }
         .padding(.horizontal, 8).padding(.top, 6)
     }

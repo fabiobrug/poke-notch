@@ -229,6 +229,7 @@ private struct GymScreen: View {
     let region: GymRegion
     @State private var editing = false
     @State private var building: Bool
+    @State private var photographing = false
     @State private var talk: RivalTalk?
 
     init(region: GymRegion, building: Bool = false) {
@@ -242,12 +243,14 @@ private struct GymScreen: View {
             GymForm(mode: .edit(region)) { editing = false } onDone: { editing = false }
         } else if building, r.gym != nil {
             GymBuildScreen(region: region) { building = false }
+        } else if photographing, r.gym != nil {
+            GymPhotoScreen { photographing = false }
         } else if let gym = r.gym {
             VStack(spacing: 5) {
                 HStack(alignment: .top, spacing: 6) {
                     GymScene(gym: gym, rank: r.rank, team: game.teamMembers(), region: region, build: r.build,
                              reputation: r.reputation, visitor: talk == nil ? game.rivalVisit?.rival : nil,
-                             onTalk: startTalk, onBuild: { building = true }) { editing = true }
+                             onTalk: startTalk, onBuild: { building = true }, onPhoto: { photographing = true }) { editing = true }
                         .frame(width: 250)
                     panel(r)
                 }

@@ -92,6 +92,18 @@ struct PixelArtView: View {
 // MARK: - The pictures
 
 nonisolated enum GymArt {
+    /// The photo button.
+    static let camera = PixelArt(id: "camera", rows: [
+        "....www....",
+        "wwwwwwwwwww",
+        "wwww...ww.w",
+        "www.www.www",
+        "ww.ww.ww.ww",
+        "ww.w.w.w.ww",
+        "ww.ww.ww.ww",
+        "www.www.www",
+        "wwwwwwwwwww",
+    ])
     // Training hall
     static let bag = PixelArt(id: "bag", rows: [
         "kkkkkkkkkkkkkk",
