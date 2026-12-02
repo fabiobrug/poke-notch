@@ -44,6 +44,13 @@ nonisolated enum Wander {
         path(seed: seed, at: walked(seed: seed, tick: tick), home: home)
     }
 
+    /// Around a golden statue everyone keeps to their side of it, with shorter
+    /// strolls (the same turns, so nobody walks backwards).
+    static func besideStatue(_ x: Double, home: Double) -> Double {
+        let side = home < 0.45 ? 0.08 + home * 0.5 : 0.72 + (home - 0.45) * 0.5
+        return min(0.97, max(0.03, side + (x - home) * 0.5))
+    }
+
     /// How far back it stands (0 = front, 1 = back), drifting slowly as it walks.
     static func depth(seed: Int, tick: Int64) -> Double {
         0.5 + 0.5 * sin(0.17 * walked(seed: seed, tick: tick) + unit(seed, 0, salt: 11) * 2 * .pi)
@@ -273,7 +280,8 @@ struct GymScene: View {
     /// stride, facing where it last walked; nearer walkers stand lower, in front.
     private func walker<Content: View>(seed: Int, home: Double, tick: Int64, in size: CGSize, height: CGFloat,
                                        inFront: Bool = false, @ViewBuilder _ content: (Bool) -> Content) -> some View {
-        let x = Wander.spot(seed: seed, tick: tick, home: home)
+        let path = Wander.spot(seed: seed, tick: tick, home: home)
+        let x = build.statue ? Wander.besideStatue(path, home: home) : path
         let depth = Wander.depth(seed: seed, tick: tick)
         let foot = size.height - 3 - CGFloat(depth) * 12
         // Sprites face left: flipped = facing right.
@@ -287,15 +295,28 @@ struct GymScene: View {
             .animation(.linear(duration: Wander.step * 0.95), value: depth)
     }
 
+    /// Whatever fits: "ELITE FOUR", five stars and an egg are too much for one line.
     private func footer(partner: OwnedPokemon?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            footerRow(partner: partner)
+            footerRow(partner: partner, filledOnly: true)
+            footerRow(partner: partner, filledOnly: true, showsRank: false)
+        }
+        .frame(height: 18)
+        .padding(.horizontal, 8).padding(.bottom, 5)
+    }
+
+    private func footerRow(partner: OwnedPokemon?, filledOnly: Bool = false, showsRank: Bool = true) -> some View {
         HStack(spacing: 5) {
             TypeChip(type: gym.type, height: 12)
-            Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "LV \(build.gymLevel)"))
-                .font(.poke(8.5)).foregroundStyle(rank == .champion ? PokeUI.gold : PokeUI.text.opacity(0.9))
-                .pokeTextShadow()
-                .fixedSize()
-                .help("Gym level \(build.gymLevel) of \(GymBuilding.maxGymLevel)")
-            GymStars(count: build.stars, size: 7)
+            if showsRank {
+                Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "LV \(build.gymLevel)"))
+                    .font(.poke(8.5)).foregroundStyle(rank == .champion ? PokeUI.gold : PokeUI.text.opacity(0.9))
+                    .pokeTextShadow()
+                    .fixedSize()
+                    .help("Gym level \(build.gymLevel) of \(GymBuilding.maxGymLevel)")
+            }
+            GymStars(count: build.stars, size: 7, filledOnly: filledOnly)
             Spacer(minLength: 2)
             if let partner {
                 FriendshipHearts(affection: game.affection(of: partner), timeOfDay: TimeOfDay.at(Date()))
@@ -303,7 +324,5 @@ struct GymScene: View {
             }
             PartnerExtrasView()
         }
-        .frame(height: 18)
-        .padding(.horizontal, 8).padding(.bottom, 5)
     }
 }

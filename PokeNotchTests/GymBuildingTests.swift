@@ -333,4 +333,13 @@ struct GymArtTests {
             }
         }
     }
+
+    @Test func nobodyStopsInFrontOfTheStatue() {
+        for home in [0.14, 0.32, 0.5, 0.68, 0.86] {
+            for tick in stride(from: Int64(0), to: 400, by: 1) {
+                let x = Wander.besideStatue(Wander.spot(seed: 101, tick: tick, home: home), home: home)
+                #expect(!(0.38...0.6).contains(x), "home \(home) stood at \(x)")
+            }
+        }
+    }
 }
