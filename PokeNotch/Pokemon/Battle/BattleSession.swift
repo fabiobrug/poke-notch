@@ -172,7 +172,8 @@ final class BattleSession: ObservableObject, Identifiable {
     private func loop() async {
         for line in intro {
             message = line
-            await pause(1900)
+            // Long enough to type it out and read it.
+            await pause(max(1900, 1000 + line.count * 34))
         }
         message = "You are challenged by \(trainer)!"
         await pause(1500)
