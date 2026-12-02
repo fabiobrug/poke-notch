@@ -12,6 +12,7 @@
 # Environment (all optional):
 #   VERSION=1.2.0                 CFBundleShortVersionString (default: the project's MARKETING_VERSION)
 #   BUILD_NUMBER=42               CFBundleVersion (default: the project's CURRENT_PROJECT_VERSION)
+#   POKENOTCH_UPDATES=1           turn on automatic updates in this build (releases only)
 #   POKENOTCH_SIGN_IDENTITY=...   codesign identity. Default: "PokeNotch Dev" when that cert is
 #                                 in the keychain (scripts/make-dev-cert.sh), otherwise ad-hoc.
 #
@@ -52,6 +53,22 @@ fi
 SHORT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
 echo "  PokeNotch $SHORT ($BUILD), $(lipo -archs "$APP/Contents/MacOS/PokeNotch")"
+
+# Automatic updates: only release builds know where to look and whose signature to trust.
+if [ "${POKENOTCH_UPDATES:-}" = "1" ]; then
+  KEY_FILE="scripts/update-public-key.txt"
+  [ -s "$KEY_FILE" ] || { echo "✗ There's no $KEY_FILE. Run scripts/setup-updates.sh first."; exit 1; }
+  PUBLIC_KEY="$(tr -d '[:space:]' < "$KEY_FILE")"
+  REPO_SLUG="${POKENOTCH_REPO:-kizzcross/poke-notch}"
+  PLIST="$APP/Contents/Info.plist"
+  set_key() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" >/dev/null 2>&1 || true; /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST"; }
+  set_key SUFeedURL string "https://github.com/$REPO_SLUG/releases/latest/download/appcast.xml"
+  set_key SUPublicEDKey string "$PUBLIC_KEY"
+  # Nothing is unpacked before its signature checks out, and nothing installs without a click.
+  set_key SUVerifyUpdateBeforeExtraction bool true
+  set_key SUAllowsAutomaticUpdates bool false
+  echo "▸ Automatic updates are on in this build"
+fi
 
 # Apple Silicon refuses to run unsigned code, so the bundle is always signed: with the
 # stable dev identity when it's there (keeps the Input Monitoring grant across updates),
