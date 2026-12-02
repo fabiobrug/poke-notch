@@ -47,6 +47,52 @@ nonisolated struct EvolutionCandidate: Sendable, Equatable, Identifiable {
     }
 }
 
+/// What a Pokémon can become now, and what it could become if you wait.
+nonisolated struct EvolutionOutlook: Sendable, Equatable {
+    var ready: [EvolutionCandidate] = []
+    /// "Scizor at Lv 36"; nil when there's nothing else to wait for.
+    var wait: String? = nil
+
+    init(_ candidates: [EvolutionCandidate] = [], level: Int = 1, affection: Int = 0, timeOfDay: TimeOfDay = .day) {
+        var groups: [(needs: String, level: Int, names: [String])] = []
+        for candidate in candidates {
+            let rule = candidate.rule
+            if EvolutionRuleResolver.qualifies(rule, level: level, affection: affection, timeOfDay: timeOfDay) {
+                ready.append(candidate)
+                continue
+            }
+            let needs = Self.missing(rule, level: level, affection: affection, timeOfDay: timeOfDay)
+            if let i = groups.firstIndex(where: { $0.needs == needs }) {
+                groups[i].names.append(candidate.displayName)
+            } else {
+                groups.append((needs, max(level, rule.requiredLevel), [candidate.displayName]))
+            }
+        }
+        guard !groups.isEmpty else { return }
+        // The closest ones first (ties keep the PokéAPI's order).
+        let sorted = groups.enumerated().sorted { ($0.element.level, $0.offset) < ($1.element.level, $1.offset) }
+        wait = sorted.map { "\(Self.either($0.element.names)) \($0.element.needs)" }.joined(separator: " · ")
+    }
+
+    /// What's still missing: "at Lv 36", "at night with friendship 160".
+    private static func missing(_ rule: EvolutionRuleResolver.ResolvedRule, level: Int, affection: Int,
+                                timeOfDay: TimeOfDay) -> String {
+        var parts: [String] = []
+        if level < rule.requiredLevel { parts.append("at Lv \(rule.requiredLevel)") }
+        if !timeOfDay.matches(apiValue: rule.timeOfDay), let time = rule.timeOfDay?.lowercased() {
+            parts.append(time == "day" ? "by day" : "at \(time)")
+        }
+        if let need = rule.minAffection, affection < need { parts.append("with friendship \(need)") }
+        return parts.joined(separator: " ")
+    }
+
+    /// "Vaporeon, Jolteon or Flareon".
+    private static func either(_ names: [String]) -> String {
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " or " + last
+    }
+}
+
 /// An evolution the player put off with "Later", tied to the Pokémon it was for.
 nonisolated struct DeferredEvolution: Sendable, Equatable {
     let pokemonID: UUID
@@ -114,11 +160,14 @@ final class EvolutionService {
     /// Candidates the Pokémon currently qualifies for (level, friendship, time of day).
     func eligibleCandidates(for pokemon: OwnedPokemon, affection: Int = BondRules.maxAffection,
                             now: Date = Date()) async -> [EvolutionCandidate] {
+        await outlook(for: pokemon, affection: affection, now: now).ready
+    }
+
+    /// The evolutions it qualifies for, and the ones it would get by waiting.
+    func outlook(for pokemon: OwnedPokemon, affection: Int = BondRules.maxAffection,
+                 now: Date = Date()) async -> EvolutionOutlook {
         let all = await candidates(for: pokemon)
-        let time = TimeOfDay.at(now)
-        return all.filter {
-            EvolutionRuleResolver.qualifies($0.rule, level: pokemon.level, affection: affection, timeOfDay: time)
-        }
+        return EvolutionOutlook(all, level: pokemon.level, affection: affection, timeOfDay: TimeOfDay.at(now))
     }
 
     /// Performs the evolution into `candidate`: resolves the new form, caches its
