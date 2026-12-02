@@ -132,6 +132,8 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
 
 Once you've beaten a region's League, the League becomes your home screen. You found a gym there, pick its type, room and badge, and your party defends it while you work. Challengers come every few hours. Your gym handles most of them, and the tough ones wait for you. You win and lose PDL, climb to the Elite Four and then to Champion, and the region's news keeps track of what happens.
 
+**Record** is your career as a fighter. Every fight is kept, in every region you move to. Winning makes you famous, from Rookie up to World Star and Legend, and you're ranked against every Gym Leader, Elite Four member and Champion in the world.
+
 ---
 
 ## The PokéDock
