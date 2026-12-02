@@ -61,7 +61,7 @@ nonisolated struct Egg: Codable, Sendable, Equatable, Identifiable {
     var steps = 0
     var isShiny = false
     var receivedAt = Date()
-    /// "mystery", "trainer" (old saves: "daycare").
+    /// "mystery", "trainer", "starter" (old saves: "daycare").
     var origin = "mystery"
 
     var progress: Double { Double(min(steps, stepsNeeded)) / Double(max(1, stepsNeeded)) }
