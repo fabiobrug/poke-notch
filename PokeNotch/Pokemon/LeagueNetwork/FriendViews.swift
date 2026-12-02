@@ -34,7 +34,7 @@ struct FriendsScreen: View {
                 Text("Friends").font(.poke(11)).foregroundStyle(PokeUI.text).pokeTextShadow()
             }
             Spacer(minLength: 0)
-            Text(message.isEmpty ? "Send your code to a friend by any chat. When they send you theirs, copy it and paste it here." : message)
+            Text(message.isEmpty ? hint : message)
                 .font(.poke(9)).foregroundStyle(message.isEmpty ? PokeUI.dim : PokeUI.gold)
                 .lineLimit(5).minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
@@ -53,6 +53,12 @@ struct FriendsScreen: View {
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .pokeWindow()
+    }
+
+    private var hint: String {
+        game.friends.isEmpty
+            ? "Send your code to a friend by any chat. When they send you theirs, copy it and paste it here."
+            : "When a friend changes their team, paste the new code they send. Only the team changes: your score stays."
     }
 
     private var howItWorks: some View {
@@ -136,7 +142,7 @@ private struct FriendCard: View {
         let pass = friend.pass
         let block = game.leagueBattleBlockReason(region)
         HStack(spacing: 6) {
-            TrainerSprite(id: pass.look, size: 40)
+            TrainerSprite(id: pass.look, size: 40).help(pass.gym)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     LeagueBadgeIcon(art: pass.badgeArt, tint: pass.badgeTint, size: 12)
@@ -173,8 +179,8 @@ private struct FriendCard: View {
     }
 
     private var scoreLine: String {
-        let gym = friend.pass.gym
-        return friend.wins + friend.losses == 0 ? gym : "\(gym) · \(friend.score)"
+        let team = friend.pass.madeAt.map { "Team from \($0.formatted(.dateTime.day().month(.abbreviated)))" } ?? friend.pass.gym
+        return friend.wins + friend.losses == 0 ? team : "\(team) · \(friend.score)"
     }
 
     private var scoreColor: Color {

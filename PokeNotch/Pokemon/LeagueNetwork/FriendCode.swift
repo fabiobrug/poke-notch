@@ -79,15 +79,18 @@ nonisolated struct FriendPass: Codable, Sendable, Equatable {
     var onWin: String
     var onLose: String
     var team: [FriendMon]
+    /// When they copied it (seconds since 1970): an older code never replaces a newer one.
+    var made: Int
 
     enum CodingKeys: String, CodingKey {
         case id = "i", name = "n", look = "l", gym = "g", type = "t", badgeArt = "b", badgeTint = "c", region = "r"
         case rank = "k", room = "o", stars = "s", wins = "w", losses = "x", title = "e", intro = "a", onWin = "v"
-        case onLose = "d", team = "m"
+        case onLose = "d", team = "m", made = "z"
     }
 
     init(id: String, name: String, look: String, gym: PlayerGym, region: GymRegion, rank: LeagueRank, stars: Int,
-         wins: Int, losses: Int, team: [FriendMon]) {
+         wins: Int, losses: Int, team: [FriendMon], made: Int = 0) {
+        self.made = made
         self.id = id; self.name = name; self.look = look
         self.gym = gym.name; type = gym.type; badgeArt = gym.badgeArt; badgeTint = gym.badgeTint
         self.region = region.rawValue; self.rank = rank; room = gym.room(for: rank); self.stars = stars
@@ -116,6 +119,17 @@ nonisolated struct FriendPass: Codable, Sendable, Equatable {
         intro = c.value(.intro, or: "")
         onWin = c.value(.onWin, or: "")
         onLose = c.value(.onLose, or: "")
+        made = c.value(.made, or: 0)
+    }
+
+    /// The day this team was copied (nil when the code doesn't say).
+    var madeAt: Date? { made > 0 ? Date(timeIntervalSince1970: TimeInterval(made)) : nil }
+
+    /// Nothing but the moment it was copied is different.
+    func sameTeam(as other: FriendPass) -> Bool {
+        var a = self, b = other
+        a.made = 0; b.made = 0
+        return a == b
     }
 
     /// The same friend with everything kept inside what the game allows, or nil when
@@ -142,6 +156,8 @@ nonisolated struct FriendPass: Codable, Sendable, Equatable {
         p.stars = min(5, max(0, stars))
         p.wins = min(999_999, max(0, wins))
         p.losses = min(999_999, max(0, losses))
+        // A date far ahead would make every newer code look old.
+        p.made = min(Int(Date().timeIntervalSince1970) + 86_400, max(0, made))
         p.title = clean(title, GymPresets.maxTitle)
         p.intro = clean(intro, GymPresets.maxLine)
         p.onWin = clean(onWin, GymPresets.maxLine)

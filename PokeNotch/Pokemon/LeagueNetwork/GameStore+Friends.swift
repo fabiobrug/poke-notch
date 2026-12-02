@@ -26,7 +26,7 @@ extension GameStore {
     // MARK: Your code
 
     /// Your gym and team as they are now (nil without a gym or a team).
-    func friendPass() async -> FriendPass? {
+    func friendPass(now: Date = Date()) async -> FriendPass? {
         guard let region = leagueCareer, let gym = regionLeague(region).gym else { return nil }
         if network.friends.myID.isEmpty { updateFriends { $0.myID = FriendRules.newID() } }
         var team: [FriendMon] = []
@@ -37,7 +37,8 @@ extension GameStore {
         }
         let r = regionLeague(region)
         return FriendPass(id: network.friends.myID, name: trainerName, look: trainerSpriteID, gym: gym, region: region,
-                          rank: r.rank, stars: r.build.stars, wins: career.wins, losses: career.losses, team: team).checked
+                          rank: r.rank, stars: r.build.stars, wins: career.wins, losses: career.losses, team: team,
+                          made: Int(now.timeIntervalSince1970)).checked
     }
 
     /// Copies the message with your code in it. Returns what to tell you.
@@ -62,9 +63,11 @@ extension GameStore {
         }
         if pass.id == network.friends.myID { return "That's your own code. Send it to a friend!" }
         if let i = friends.firstIndex(where: { $0.id == pass.id }) {
-            let same = friends[i].pass == pass
+            let known = friends[i].pass
+            if pass.made < known.made { return "That code is older than the one you have from \(pass.name)." }
             updateFriends { $0.list[i].pass = pass }
-            return same ? "\(pass.name)'s team is already up to date." : "\(pass.name)'s team was updated."
+            return known.sameTeam(as: pass) ? "\(pass.name)'s team hasn't changed."
+                : "\(pass.name)'s team was updated. The score between you stays."
         }
         guard friends.count < FriendRules.maxFriends else {
             return "You have \(FriendRules.maxFriends) friends here already. Remove someone first."

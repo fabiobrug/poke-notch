@@ -13,13 +13,13 @@ import Testing
 
 private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-private nonisolated func pass(id: String = "ABCDE23456", name: String = "Ana", team: [FriendMon]? = nil) -> FriendPass {
+private nonisolated func pass(id: String = "ABCDE23456", name: String = "Ana", team: [FriendMon]? = nil, made: Int = 0) -> FriendPass {
     var gym = PlayerGym(name: "Ana's Ice Gym", type: "ice", badgeName: "Frost Badge", badgeArt: 4, look: 6, foundedAt: now, replacedLeaderID: "")
     gym.title = "the Ice Queen"
     gym.introLine = "Está frio aqui dentro, né?"
     let mons = team ?? [FriendMon(id: 448, level: 62, moves: ["close-combat", "flash-cannon"], nickname: "Aço", shiny: true, prestige: 2, mega: "lucario-mega"),
                         FriendMon(id: 10_100, level: 48)]
-    return FriendPass(id: id, name: name, look: "dawn", gym: gym, region: .sinnoh, rank: .gymLeader, stars: 3, wins: 41, losses: 7, team: mons)
+    return FriendPass(id: id, name: name, look: "dawn", gym: gym, region: .sinnoh, rank: .gymLeader, stars: 3, wins: 41, losses: 7, team: mons, made: made)
 }
 
 struct FriendCodeTests {
@@ -121,7 +121,7 @@ struct FriendStoreTests {
         #expect(store.addFriend(from: try code(pass()), now: now).contains("2 Pokémon"))
         #expect(store.friends.count == 1 && store.friends[0].score == "No battles yet")
         #expect(store.regionLeague(.kanto).news.first?.text.contains("Ana") == true)
-        #expect(store.addFriend(from: try code(pass()), now: now).contains("already up to date"))
+        #expect(store.addFriend(from: try code(pass()), now: now).contains("hasn't changed"))
         #expect(store.addFriend(from: try code(pass(team: [FriendMon(id: 25, level: 70)])), now: now).contains("updated"))
         #expect(store.friends.count == 1 && store.friends[0].pass.level == 70)
         #expect(store.addFriend(from: "nothing", now: now) == FriendCode.Problem.notFound.text)
@@ -131,6 +131,23 @@ struct FriendStoreTests {
         #expect(store.friends.count == FriendRules.maxFriends)
         store.removeFriend("ABCDE23456")
         #expect(!store.friends.contains { $0.id == "ABCDE23456" })
+    }
+
+    @Test func aNewerCodeOnlyChangesTheTeam() throws {
+        let store = try makeCareer()
+        let mine = [try #require(store.activePokemon()).uuid.uuidString]
+        _ = store.addFriend(from: try code(pass(made: 1_700_000_000)), now: now)
+        _ = store.finishFriendBattle("ABCDE23456", won: true, fighters: mine, now: now)
+        let newTeam = [FriendMon(id: 25, level: 70)]
+        #expect(store.addFriend(from: try code(pass(team: newTeam, made: 1_700_090_000)), now: now).contains("updated"))
+        #expect(store.friends.count == 1 && store.friends[0].pass.team.map(\.id) == [25] && store.friends[0].wins == 1)
+        // An old message pasted again doesn't bring the old team back.
+        #expect(store.addFriend(from: try code(pass(made: 1_700_000_000)), now: now).contains("older"))
+        #expect(store.friends[0].pass.team.map(\.id) == [25])
+        // Copied again with nothing changed.
+        #expect(store.addFriend(from: try code(pass(team: newTeam, made: 1_700_100_000)), now: now).contains("hasn't changed"))
+        // A date from the future doesn't lock the friend.
+        #expect(try #require(pass(made: .max).checked).made < Int(Date().timeIntervalSince1970) + 100_000)
     }
 
     @Test func friendlyBattlesNeverTouchYourCareer() throws {
