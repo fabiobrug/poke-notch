@@ -414,7 +414,7 @@ Right-click ▸ Open no longer skips this on macOS 15 and later. If macOS instea
 xattr -dr com.apple.quarantine /Applications/PokeNotch.app
 ```
 
-Each update is a new build, so macOS may ask once more after updating. Allow it the same way.
+If you update by hand, macOS may ask once more. Allow it the same way. Updates installed by PokeNotch itself don't need this.
 
 ### Let typing earn EXP (Input Monitoring)
 
@@ -455,7 +455,7 @@ On 1.3.7 or older, update by hand one last time:
 1. *(Optional, for peace of mind)* **Settings ▸ Productivity ▸ Export Save…** saves your whole game to a `.pokenotch` file.
 2. Quit PokeNotch: menu bar icon ▸ **Quit PokeNotch**. Quitting also puts the macOS Dock back.
 3. Download the new **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)**, open it, drag **PokeNotch** into **Applications** and click **Replace**.
-4. Open PokeNotch. If macOS says it can't verify it, allow it again under **Privacy & Security ▸ Open Anyway**. Each new build needs this once.
+4. Open PokeNotch. If macOS says it can't verify it, allow it again under **Privacy & Security ▸ Open Anyway**. Each build you download by hand needs this once.
 
 From 1.3.1 on, the first launch of a new version also writes a backup of your game on its own. You can see the backups under **Settings ▸ Productivity ▸ Show Backups**. **Import Save…** restores any backup or exported file.
 

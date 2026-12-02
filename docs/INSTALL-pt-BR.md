@@ -64,9 +64,9 @@ Pronto. Daqui pra frente ele abre normalmente.
 
 3. Abra o PokeNotch de novo.
 
-### Depois de cada atualização
+### Depois de atualizar à mão
 
-Cada versão nova é um app "novo" pro macOS, então ele pode pedir a liberação de novo na primeira abertura. É só repetir os passos acima.
+Cada versão que você baixa à mão é um app "novo" pro macOS, então ele pode pedir a liberação de novo na primeira abertura. É só repetir os passos acima. As atualizações que o próprio PokeNotch instala não precisam disso.
 
 ## 3. Onde fica o app depois de aberto
 
