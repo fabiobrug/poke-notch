@@ -122,11 +122,18 @@ extension GameStore {
         if let hatch = eggStatusLine() { return hatch }
         if let league = leagueStatusLine() { return league }
         if let mood = moodLine(now: now) { return mood }
-        if let event = eventStatusLine(now: now) { return event }
         if needsBreak() {
             return CompanionStatus(icon: "cup.and.saucer.fill",
                                    title: "\(name) looks tired after \(minutesWorkedInBlock()) minutes… Take a 5-minute break and come back Rested!")
         }
+        // Today's events and your day take turns, so neither hides the other.
+        let events = eventStatusLines(now: now)
+        let turn = StatusRotation.turn(at: now, of: events.count + 1)
+        return turn < events.count ? events[turn] : dayStatus(name: name)
+    }
+
+    /// Rested, or today's next task.
+    private func dayStatus(name: String) -> CompanionStatus {
         if isRested() {
             return CompanionStatus(icon: "leaf.fill",
                                    title: "\(name) is well rested! It gains \(Int(BreakTracker.restedBonus * 100))% more Exp. Points for a while.")
@@ -142,6 +149,16 @@ extension GameStore {
         }
         return CompanionStatus(icon: "heart",
                                title: "All of today's tasks are done! \(name) looks really happy.")
+    }
+}
+
+/// Whose turn it is in a text box that shows several lines one after another.
+nonisolated enum StatusRotation {
+    static let seconds = 15.0
+
+    static func turn(at date: Date, of count: Int) -> Int {
+        guard count > 1 else { return 0 }
+        return Int((date.timeIntervalSince1970 / seconds).rounded(.down)) % count
     }
 }
 

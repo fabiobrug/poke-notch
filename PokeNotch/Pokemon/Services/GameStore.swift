@@ -246,7 +246,7 @@ final class GameStore: ObservableObject {
 
     /// Night, events, Mega types and (for commit encounters) your repo's language.
     func encounterContext(forCommits: Bool, now: Date = Date()) -> EncounterContext {
-        var ctx = EncounterContext(timeOfDay: TimeOfDay.at(now), events: SeasonalEvents.active(on: now))
+        var ctx = EncounterContext(timeOfDay: TimeOfDay.at(now), events: activeEvents(now: now))
         if let form = activeMegaForm(now: now) { ctx.megaTypes = form.types }
         if forCommits, let language = habitatLanguage() {
             ctx.habitatTypes = LanguageHabitat.types(for: language)
@@ -259,14 +259,15 @@ final class GameStore: ObservableObject {
         extras.state.encounterNotes[encounter.uuid.uuidString]
     }
 
-    /// The Partner screen's line for an active seasonal event (nil if none).
-    func eventStatusLine(now: Date = Date()) -> CompanionStatus? {
-        guard let event = SeasonalEvents.active(on: now).first else { return nil }
-        if event.id.hasPrefix("community"), let featured = event.featuredSpecies.first {
-            let name = SeasonalEvents.communityDayNames[featured] ?? "A special Pokémon"
-            return CompanionStatus(icon: event.icon, title: "It's Community Day! \(name) is appearing everywhere today — and shinies are far more common.")
-        }
-        return CompanionStatus(icon: event.icon, title: event.detail)
+    /// The events on right now, with only Pokémon from the generations you play.
+    func activeEvents(now: Date = Date()) -> [GameEvent] {
+        let last = PokemonPool(maxGeneration: xp.gameSettings().maxGeneration).lastSpeciesID
+        return SeasonalEvents.active(on: now).compactMap { $0.limited(toLastSpecies: last) }
+    }
+
+    /// The Partner screen's line for each event that's on.
+    func eventStatusLines(now: Date = Date()) -> [CompanionStatus] {
+        activeEvents(now: now).map { CompanionStatus(icon: $0.icon, title: $0.detail) }
     }
 
     /// Registers a species as SEEN in the Pokédex.

@@ -20,10 +20,8 @@ struct EncounterFlavorTests {
         #expect(SeasonalEvents.active(on: date(2026, 12, 10)).contains { $0.name == "Winter Festival" })
         #expect(SeasonalEvents.active(on: date(2026, 10, 31)).contains { $0.name == "Halloween" })
         #expect(SeasonalEvents.active(on: date(2027, 2, 14)).contains { $0.name == "Lovely Week" })
-        // 2026-11-18 is a Wednesday: nothing on.
-        #expect(SeasonalEvents.active(on: date(2026, 11, 18)).isEmpty)
         // Saturday 2026-11-21: Community Day.
-        let community = SeasonalEvents.active(on: date(2026, 11, 21)).first
+        let community = SeasonalEvents.active(on: date(2026, 11, 21)).first { $0.id.hasPrefix("community") }
         #expect(community?.name == "Community Day")
         #expect(community?.shinyBoost == 8)
         // The featured species is the same all weekend.

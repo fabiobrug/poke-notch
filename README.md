@@ -45,7 +45,7 @@
 
 - **A partner in the notch.** Pick a starter from any generation. It idles by the camera, runs while you type fast, jumps when you commit, naps when you're away and sleeps at night.
 - **Work earns EXP.** Each keystroke counts toward EXP (only the count is kept, never what you type). GitHub commits, merged PRs, reviews and closed issues count too. Level up, evolve, and raise friendship.
-- **Catch them all while you work.** Wild Pokémon appear at milestones, with night spawns, seasonal events, Community Days and shinies. You catch them with a Poké Ball throw in the notch.
+- **Catch them all while you work.** Wild Pokémon appear at milestones, with night spawns, over 50 festivals a year, monthly swarms, daily outbreaks, Community Days and shinies. You catch them with a Poké Ball throw in the notch.
 - **A real game underneath.** Raids, Gyms, the Elite Four and Champion, a Battle Tower, trainers who challenge you on the road, Mega Evolution, eggs, a PC Box, and a regional Pokédex with rewards.
 - **Battles that look like the DS games.** Real battle backgrounds, your Pokémon seen from behind, the light HP boxes, the white text box and the HGSS party screen.
 - **Your own gym after the League.** Beat a region's League and found a gym there. Challengers arrive while you work, and you climb from Gym Leader to the Elite Four and Champion.
