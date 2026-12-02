@@ -115,7 +115,10 @@ struct GameStorePerkTests {
         #expect(!store.canTransfer(active))
         #expect(store.transfer(active) == 0)
         #expect(store.transfer(spare) == 2)
-        #expect(store.candy == 2)
+        // Some days one of the daily tasks is "transfer a Pokémon": it pays out too.
+        let claimed = Set(store.extras.state.claimedQuestIDs)
+        let taskCandy = store.todayQuests().filter { claimed.contains($0.id) }.reduce(0) { $0 + $1.candyReward }
+        #expect(store.candy == 2 + taskCandy)
         #expect(!store.isNewSpecies(4))
         #expect(store.allOwned().count == 1)
     }

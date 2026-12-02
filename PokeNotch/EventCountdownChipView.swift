@@ -21,17 +21,27 @@ enum EventCountdownChipMetrics {
     nonisolated static let musicComboCollapsedWidth: CGFloat = 316
     // Keeps the music + calendar countdown's right edge aligned with the
     // calendar-only collapsed countdown while preserving enough room for music.
-    nonisolated static let musicComboLeftAnchorWidth: CGFloat = 292
+    nonisolated static let musicComboLeftAnchor: CGFloat = 292
     nonisolated static let eventOnlyCollapsedWidth: CGFloat = 300
-    nonisolated static let eventOnlyLeftAnchorWidth: CGFloat = 260
+    nonisolated static let eventOnlyLeftAnchor: CGFloat = 260
+
+    /// Every width here is designed around the 184 pt notch; around the real one
+    /// they keep the same wings (see NotchWings).
+    nonisolated static func musicComboLeftAnchorWidth(baseWidth: CGFloat) -> CGFloat {
+        NotchWings.width(musicComboLeftAnchor, around: baseWidth)
+    }
+
+    nonisolated static func eventOnlyLeftAnchorWidth(baseWidth: CGFloat) -> CGFloat {
+        NotchWings.width(eventOnlyLeftAnchor, around: baseWidth)
+    }
     nonisolated static let calendarIconSize: CGFloat = 24
 
     nonisolated static func eventOnlyBodyWidth(baseWidth: CGFloat) -> CGFloat {
-        max(baseWidth, eventOnlyCollapsedWidth)
+        NotchWings.width(eventOnlyCollapsedWidth, around: baseWidth)
     }
 
     nonisolated static func musicComboBodyWidth(baseWidth: CGFloat) -> CGFloat {
-        max(baseWidth, musicComboCollapsedWidth)
+        NotchWings.width(musicComboCollapsedWidth, around: baseWidth)
     }
 
     nonisolated static func rightBiasedContainerBodyWidth(
@@ -55,14 +65,14 @@ enum EventCountdownChipMetrics {
     nonisolated static func eventOnlyContainerBodyWidth(baseWidth: CGFloat) -> CGFloat {
         rightBiasedContainerBodyWidth(
             bodyWidth: eventOnlyBodyWidth(baseWidth: baseWidth),
-            leftAnchorWidth: eventOnlyLeftAnchorWidth
+            leftAnchorWidth: eventOnlyLeftAnchorWidth(baseWidth: baseWidth)
         )
     }
 
     nonisolated static func musicComboContainerBodyWidth(baseWidth: CGFloat) -> CGFloat {
         rightBiasedContainerBodyWidth(
             bodyWidth: musicComboBodyWidth(baseWidth: baseWidth),
-            leftAnchorWidth: musicComboLeftAnchorWidth
+            leftAnchorWidth: musicComboLeftAnchorWidth(baseWidth: baseWidth)
         )
     }
 }

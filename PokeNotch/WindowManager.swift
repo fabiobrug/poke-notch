@@ -1070,22 +1070,22 @@ final class WindowManager: NSObject {
         }
 
         if screenLockPresentation != nil {
-            let bodyW = max(baseWidth, LockScreenAlertMetrics.width) + 2 * FloatingNotchView.featureCompanionWidth
+            let bodyW = NotchWings.width(LockScreenAlertMetrics.width, around: baseWidth) + 2 * FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: LockScreenAlertMetrics.fallbackHeight)
         }
         if airDrop.isDropTargetVisible {
-            let bodyW = max(baseWidth, AirDropZoneMetrics.width) + 2 * FloatingNotchView.featureCompanionWidth
+            let bodyW = NotchWings.width(AirDropZoneMetrics.width, around: baseWidth) + 2 * FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: AirDropZoneMetrics.height)
         }
         if let batteryPresentation {
             switch batteryPresentation {
             case .charging, .lowBattery:
-                let bodyW = max(baseWidth, BatteryAlertMetrics.width(for: batteryPresentation)) + 2 * FloatingNotchView.featureCompanionWidth
+                let bodyW = NotchWings.width(BatteryAlertMetrics.width(for: batteryPresentation), around: baseWidth) + 2 * FloatingNotchView.featureCompanionWidth
                 return CGSize(width: bodyW + extra, height: baseHeight)
             }
         }
         if focusPresentation != nil {
-            let bodyW = max(baseWidth, FocusModeAlertMetrics.width) + 2 * FloatingNotchView.featureCompanionWidth
+            let bodyW = NotchWings.width(FocusModeAlertMetrics.width, around: baseWidth) + 2 * FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if appState.isExpanded {
@@ -1138,7 +1138,7 @@ final class WindowManager: NSObject {
             return CGSize(width: bodyW + extra, height: baseHeight + extraH)
         }
         if hasMusic {
-            let bodyW = max(baseWidth, NowPlayingMetrics.collapsedWidth)
+            let bodyW = NotchWings.width(NowPlayingMetrics.collapsedWidth, around: baseWidth)
             let extraH = appState.isHovering
                 ? NowPlayingMetrics.hoverExtraHeight
                 : NowPlayingMetrics.collapsedExtraHeight

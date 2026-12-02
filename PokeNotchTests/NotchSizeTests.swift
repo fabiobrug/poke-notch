@@ -35,3 +35,25 @@ struct NotchSizeTests {
         #expect(WindowManager.hardwareNotchSize(screenWidth: 1920, safeTop: 24, leftArea: 0, rightArea: 0) == nil)
     }
 }
+
+/// Every collapsed state keeps its wings (the part outside the notch) whatever
+/// the display mode, so its icons never slide under the real notch.
+struct NotchWingsTests {
+    @Test func defaultScalingIsUnchanged() {
+        #expect(NotchWings.width(250, around: 184) == 250)                       // music
+        #expect(EventCountdownChipMetrics.eventOnlyBodyWidth(baseWidth: 184) == 300)
+        #expect(EventCountdownChipMetrics.musicComboLeftAnchorWidth(baseWidth: 184) == 292)
+    }
+
+    @Test func moreSpaceKeepsTheSameWings() {
+        // "More Space": the notch is ~225 pt; the music state keeps its 33 pt wings.
+        #expect(NotchWings.width(250, around: 225) == 291)
+        #expect(EventCountdownChipMetrics.eventOnlyBodyWidth(baseWidth: 225) == 341)
+        // "Larger Text": a smaller notch, the same wings.
+        #expect(NotchWings.width(250, around: 161) == 227)
+    }
+
+    @Test func aStateNarrowerThanTheNotchIsJustTheNotch() {
+        #expect(NotchWings.width(120, around: 225) == 225)
+    }
+}

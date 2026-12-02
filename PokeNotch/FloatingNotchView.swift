@@ -442,10 +442,10 @@ struct FloatingNotchView: View {
             leftAnchorWidth = targetBodyWidth
         } else if key == "collapsed-music-event" {
             targetBodyWidth = EventCountdownChipMetrics.musicComboBodyWidth(baseWidth: baseWidth)
-            leftAnchorWidth = EventCountdownChipMetrics.musicComboLeftAnchorWidth
+            leftAnchorWidth = EventCountdownChipMetrics.musicComboLeftAnchorWidth(baseWidth: baseWidth)
         } else {
             targetBodyWidth = EventCountdownChipMetrics.eventOnlyBodyWidth(baseWidth: baseWidth)
-            leftAnchorWidth = EventCountdownChipMetrics.eventOnlyLeftAnchorWidth
+            leftAnchorWidth = EventCountdownChipMetrics.eventOnlyLeftAnchorWidth(baseWidth: baseWidth)
         }
 
         let containerBodyWidth = max(size.width - invertedR * 2, 0)
@@ -1332,19 +1332,19 @@ struct FloatingNotchView: View {
         if isBatteryAlertBranch(key) {
             let batteryWidth = (batteryAlerts.currentPresentation ?? renderedBatteryPresentation)
                 .map(BatteryAlertMetrics.width(for:)) ?? BatteryAlertMetrics.chargingWidth
-            let bodyW = max(baseWidth, batteryWidth) + 2 * Self.featureCompanionWidth
+            let bodyW = NotchWings.width(batteryWidth, around: baseWidth) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if isFocusModeBranch(key) {
-            let bodyW = max(baseWidth, FocusModeAlertMetrics.width) + 2 * Self.featureCompanionWidth
+            let bodyW = NotchWings.width(FocusModeAlertMetrics.width, around: baseWidth) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if isScreenLockBranch(key) {
-            let bodyW = max(baseWidth, LockScreenAlertMetrics.width) + 2 * Self.featureCompanionWidth
+            let bodyW = NotchWings.width(LockScreenAlertMetrics.width, around: baseWidth) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: LockScreenAlertMetrics.fallbackHeight)
         }
         if isAirDropDropBranch(key) {
-            let bodyW = max(baseWidth, AirDropZoneMetrics.width) + 2 * Self.featureCompanionWidth
+            let bodyW = NotchWings.width(AirDropZoneMetrics.width, around: baseWidth) + 2 * Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: AirDropZoneMetrics.height)
         }
         if key == Self.hardwareNotchBranchKey {
@@ -1358,7 +1358,7 @@ struct FloatingNotchView: View {
             return CGSize(width: bodyW + extra, height: baseHeight + extraH)
         }
         if hasMusic {
-            let bodyW = max(baseWidth, NowPlayingMetrics.collapsedWidth)
+            let bodyW = NotchWings.width(NowPlayingMetrics.collapsedWidth, around: baseWidth)
             let extraH = shouldShowCollapsedMusicMarquee(for: key)
                 ? NowPlayingMetrics.hoverExtraHeight
                 : NowPlayingMetrics.collapsedExtraHeight

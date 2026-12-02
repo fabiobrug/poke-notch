@@ -254,3 +254,18 @@ nonisolated final class NotchSettings: ObservableObject {
 // ─────────────────────────────────────────────────────────────────────────────
 // Developed by Rudra Shah — Author & Creator of NotchLand.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Every collapsed state (music, the calendar countdown, battery / Focus / lock /
+/// AirDrop alerts) was designed around the notch at macOS's "Default" scaling,
+/// 184 pt wide, with its icons in the "wings" on either side. The real notch
+/// covers more points with "More Space" (~225) and fewer with "Larger Text", so a
+/// state is the real notch plus the same wings: its icons stay outside the notch
+/// in every display mode (a fixed width put them under its edges).
+enum NotchWings {
+    nonisolated static let designBase: CGFloat = 184
+
+    /// A state designed `designed` wide around the 184 pt notch, around a `base`-wide one.
+    nonisolated static func width(_ designed: CGFloat, around base: CGFloat) -> CGFloat {
+        base + max(0, designed - designBase)
+    }
+}

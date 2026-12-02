@@ -40,7 +40,7 @@ struct GitHubSettingsView: View {
     private var connectCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Not connected").font(.headline)
-            Text("Create a Personal Access Token with the **repo** (or **public_repo**) scope and paste it below.")
+            Text("Create a token (classic) with the **repo** scope and paste it below. **Create token** opens GitHub with it already ticked. **repo** is needed for commits in private repositories.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -57,7 +57,7 @@ struct GitHubSettingsView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty)
 
-                Link("Create token", destination: URL(string: "https://github.com/settings/tokens/new")!)
+                Link("Create token", destination: Self.newTokenURL)
                     .font(.caption)
             }
 
@@ -115,10 +115,27 @@ struct GitHubSettingsView: View {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.red)
             }
+
+            DisclosureGroup("A commit didn't count?") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("• It has to be **pushed** to GitHub: commits only on your Mac don't count.")
+                    Text("• It has to be on the repository's **default branch** (usually main). GitHub only searches there, so a branch counts once it's merged.")
+                    Text("• Your git email (`git config user.email`) has to be one of the emails on your GitHub account, or GitHub can't tell the commit is yours.")
+                    Text("• In a **private** repository, the token needs the **repo** scope.")
+                    Text("• GitHub's search can take a few minutes to see a new commit. PokeNotch checks every 10 minutes; **Sync Now** checks right away.")
+                }
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            }
+            .font(.caption)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.4)))
     }
+
+    /// GitHub's "new token (classic)" page with the repo scope ticked and a name filled in.
+    static let newTokenURL = URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=PokeNotch")!
 
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {

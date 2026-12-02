@@ -289,6 +289,19 @@ PokeNotch counts **how many** keys you press, never **which** ones. macOS asks f
 
 After an update, macOS treats the new build as a new app. If typing stops earning EXP, turn PokeNotch **off and on again** in Input Monitoring (and Accessibility). If that doesn't work, remove it with **−** and add it again with **+**.
 
+### Connect GitHub (commit EXP)
+
+1. Menu bar icon ▸ **Settings ▸ GitHub** ▸ **Create token**. GitHub opens with a classic token named PokeNotch and the **repo** scope ticked; **repo** is what lets it see commits in private repositories.
+2. Create it, copy it, paste it in PokeNotch and click **Connect**. The token stays in your Mac's Keychain.
+
+If a commit doesn't count, check these:
+
+- It has to be **pushed** to GitHub. Commits that only exist on your Mac don't count.
+- It has to be on the repository's **default branch** (usually `main`). GitHub's commit search only looks there, so a branch counts once it's merged.
+- Your git email (`git config user.email`) has to be one of the emails on your GitHub account (**GitHub ▸ Settings ▸ Emails**), or GitHub can't tell the commit is yours.
+- In a **private** repository, the token needs the **repo** scope.
+- GitHub's search can take a few minutes to see a new commit. PokeNotch checks every 10 minutes, and **Sync Now** checks right away.
+
 ### Updating (your save is kept)
 
 Your game doesn't live inside the app. It's in `~/Library/Application Support/PokeNotch`, so replacing the app never touches your Pokémon, badges or progress.
@@ -332,7 +345,7 @@ Releases are built and published by GitHub Actions when a `v*` tag is pushed. Se
 
 1. Go through the welcome in the notch and **pick your starter**.
 2. Let typing earn EXP: see **[Input Monitoring](#let-typing-earn-exp-input-monitoring)** above.
-3. Optional: connect **GitHub** in Settings (a personal access token, stored in the Keychain) for commit and PR EXP.
+3. Optional: connect **GitHub** for commit and PR EXP: see **[Connect GitHub](#connect-github-commit-exp)** above.
 4. The **PokéDock** greets you with a welcome card. Choose whether to hide the macOS Dock, then pick a look.
 
 ---
