@@ -3,8 +3,8 @@
 //  PokeNotch
 //
 //  The Build screen: your gym's level, stars and prize money beside its six parts
-//  and the region's golden statue. Its second page is the gyms you left behind and
-//  what they're still worth to you.
+//  and the region's golden statue. Its other pages: what shows in your room
+//  (GymDecorViews) and the gyms you left behind, with what they're still worth.
 //
 
 import SwiftUI
@@ -17,7 +17,7 @@ struct GymBuildScreen: View {
     /// What was just built (its card lights up for a moment).
     @State private var fresh: GymPart?
 
-    enum Page: Hashable { case parts, past }
+    enum Page: Hashable { case parts, decor, past }
 
     init(region: GymRegion, page: Page = .parts, onBack: @escaping () -> Void) {
         self.region = region
@@ -32,6 +32,7 @@ struct GymBuildScreen: View {
                 .frame(width: 148)
             switch page {
             case .parts: parts(r)
+            case .decor: GymDecorPage(region: region, build: r.build)
             case .past: PastGymsPage(current: r.gym == nil ? nil : region)
             }
         }
@@ -44,9 +45,16 @@ struct GymBuildScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Button("Back", action: onBack).buttonStyle(PokeMiniButtonStyle())
-                Spacer(minLength: 2)
-                Button(page == .parts ? "Past gyms" : "Build") { page = page == .parts ? .past : .parts }
-                    .buttonStyle(PokeMiniButtonStyle())
+                Spacer(minLength: 0)
+                if page != .parts { Button("Build") { page = .parts }.buttonStyle(PokeMiniButtonStyle()) }
+                if page != .decor {
+                    Button("Decor") { page = .decor }.buttonStyle(PokeMiniButtonStyle())
+                        .help("Choose what shows in your gym")
+                }
+                if page == .parts {
+                    Button("Past") { page = .past }.buttonStyle(PokeMiniButtonStyle())
+                        .help("The gyms you left behind")
+                }
             }
             .padding(.bottom, 6)
             Text(GymBuilding.grade(build.stars)).font(.poke(12)).foregroundStyle(PokeUI.text).pokeTextShadow()
@@ -58,6 +66,21 @@ struct GymBuildScreen: View {
             }
             .padding(.top, 4)
             Spacer(minLength: 3)
+            if page == .decor, let gym = r.gym {
+                GymDecorPreview(gym: gym, rank: r.rank, region: region, build: build, reputation: r.reputation)
+                Spacer(minLength: 0)
+            } else {
+                money(r)
+            }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .pokeWindow()
+    }
+
+    private func money(_ r: RegionLeagueState) -> some View {
+        let build = r.build
+        return VStack(alignment: .leading, spacing: 0) {
             Text("PRIZE MONEY").font(.poke(8)).foregroundStyle(PokeUI.dim)
             MoneyText(amount: build.funds, size: 20, color: PokeUI.gold)
             HStack(spacing: 4) {
@@ -81,9 +104,6 @@ struct GymBuildScreen: View {
                     .padding(.top, 2)
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .pokeWindow()
     }
 
     private func starProgress(_ build: GymBuild) -> Double {
