@@ -28,6 +28,8 @@ final class XPService {
     var commitPerkMultiplier: () -> Double = { 1 }
     /// Extra days that count as active for the streak (meeting-heavy days). Empty by default.
     var extraActiveDays: () -> Set<Date> = { [] }
+    /// Called with whoever gains a level: the partner, the team or the Box.
+    var onLevelUp: (OwnedPokemon) -> Void = { _ in }
 
     init(context: ModelContext, levels: LevelService = LevelService()) {
         self.context = context
@@ -121,6 +123,7 @@ final class XPService {
                 levelsGained: result.levelsGained,
                 reachedMaxLevel: result.reachedMax
             )
+            if result.levelsGained > 0 { onLevelUp(mon) }
         }
 
         // Shared XP: every other team member also gains a fraction — and members BELOW
@@ -137,6 +140,7 @@ final class XPService {
                     member.level = result.level
                     member.currentXP = result.currentXP
                     member.totalXP += shared
+                    if result.levelsGained > 0 { onLevelUp(member) }
                 }
             }
         }
@@ -193,6 +197,7 @@ final class XPService {
         mon.level = result.level
         mon.currentXP = result.currentXP
         mon.totalXP += amount
+        if result.levelsGained > 0 { onLevelUp(mon) }
         let progress = playerProgress()
         progress.totalXP += amount
         progress.lastUpdatedAt = Date()
