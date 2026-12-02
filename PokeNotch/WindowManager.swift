@@ -306,9 +306,10 @@ final class WindowManager: NSObject {
 
         // While the HUD is showing, don't propagate hover state to AppState —
         // volume/brightness key bursts shouldn't trigger a hover-to-expand,
-        // which would replace the HUD with the expanded panel.
+        // which would replace the HUD with the expanded panel. Open, the notch
+        // doesn't show the HUD, so changing the volume must not close it.
         let effectiveInside = isInside
-            && hud.current == nil
+            && (hud.current == nil || appState.isExpanded)
             && batteryAlerts.currentPresentation == nil
             && focusMode.currentPresentation == nil
             && screenLock.currentPresentation == nil
@@ -554,7 +555,7 @@ final class WindowManager: NSObject {
             return
         }
 
-        if eventCountdown.presentation != nil, eventCountdown.trackedEvent != nil {
+        if eventCountdown.presentation != nil, eventCountdown.trackedEvent != nil, !gameStore.hasNotchMoment {
             eventCountdown.showDetail()
         }
         appState.expand()
@@ -884,21 +885,10 @@ final class WindowManager: NSObject {
             ? 0
             : max(OnboardingMetrics.expandedStepSize.height, OnboardingLockNotchMetrics.height)
 
-        let expandedWidth = max(
-            CGFloat(settings.expandedWidth),
-            NowPlayingMetrics.expandedSize.width + FloatingNotchView.musicCompanionWidth + FloatingNotchView.musicVolumeWidth,
-            CalendarNotchMetrics.expandedSize.width,
-            EventDetailMetrics.eventOnlySize.width,
-            onboardingWidth
-        )
-        let expandedHeight = max(
-            CGFloat(settings.expandedHeight),
-            NowPlayingMetrics.expandedSize.height + FloatingNotchView.musicDanceFloorHeight,
-            CalendarNotchMetrics.expandedSize.height,
-            EventDetailMetrics.eventOnlySize.height,
-            FloatingNotchView.pokemonExpandedHeight,
-            onboardingHeight
-        )
+        let card = NotchCard.largest(expandedWidth: CGFloat(settings.expandedWidth),
+                                     expandedHeight: CGFloat(settings.expandedHeight))
+        let expandedWidth = max(card.width, onboardingWidth)
+        let expandedHeight = max(card.height, onboardingHeight)
 
         let collapsedFamilyWidth = max(
             baseWidth,
@@ -965,8 +955,7 @@ final class WindowManager: NSObject {
               screenLock.currentPresentation == nil,
               !airDrop.isDropTargetVisible,
               eventCountdown.presentation == nil,
-              gameStore.pendingEvolution == nil,
-              gameStore.currentEncounter == nil else { return 0 }
+              gameStore.leagueToast == nil else { return 0 }
         let base = CGFloat(settings.collapsedWidth)
         let body = FloatingNotchView.companionCollapsedWidth(base: base)
         return max(0, (body - base) / 2)
@@ -1089,39 +1078,10 @@ final class WindowManager: NSObject {
             return CGSize(width: bodyW + extra, height: baseHeight)
         }
         if appState.isExpanded {
-            if eventCountdown.isDetailPresented, eventCountdown.trackedEvent != nil {
-                return CGSize(
-                    width: EventDetailMetrics.eventOnlySize.width + FloatingNotchView.featureCompanionWidth + extra,
-                    height: EventDetailMetrics.eventOnlySize.height
-                )
-            }
-            // Same priority as FloatingNotchView.branchKey: a trainer battle in
-            // progress, then evolution/hatch, a waiting trainer, encounters — all before music.
-            let challenge = gameStore.challenge
-            if challenge?.phase == .fighting
-                || (challenge != nil && gameStore.pendingEvolution == nil && gameStore.pendingHatch == nil) {
-                return CGSize(
-                    width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
-                    height: max(CGFloat(settings.expandedHeight), CalendarNotchMetrics.expandedSize.height,
-                                FloatingNotchView.pokemonExpandedHeight)
-                )
-            }
-            if gameStore.pendingEvolution != nil || gameStore.currentEncounter != nil || gameStore.pendingHatch != nil {
-                return CGSize(
-                    width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
-                    height: FloatingNotchView.pokemonEventHeight
-                )
-            }
-            if hasMusic {
-                return CGSize(
-                    width: NowPlayingMetrics.expandedSize.width + FloatingNotchView.musicCompanionWidth + FloatingNotchView.musicVolumeWidth + extra,
-                    height: NowPlayingMetrics.expandedSize.height + FloatingNotchView.musicDanceFloorHeight
-                )
-            }
-            return CGSize(
-                width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
-                height: max(CalendarNotchMetrics.expandedSize.height, FloatingNotchView.pokemonExpandedHeight)
-            )
+            // The very card FloatingNotchView draws, so the mouse area always covers it.
+            let card = gameStore.notchCard(eventDetail: eventCountdown.showsDetail, music: hasMusic)
+                .size(expandedWidth: CGFloat(settings.expandedWidth), expandedHeight: CGFloat(settings.expandedHeight))
+            return CGSize(width: card.width + extra, height: card.height)
         }
         if hud.current != nil {
             let bodyW = NotchWings.width(HUDController.drawerMinWidth, around: baseWidth) + FloatingNotchView.featureCompanionWidth

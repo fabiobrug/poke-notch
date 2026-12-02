@@ -211,6 +211,9 @@ struct FloatingNotchView: View {
             }
         }
         .onChange(of: branchKey) { oldBranch, newBranch in
+            // A battle or encounter took over: don't fall back to the (smaller)
+            // meeting card when it ends.
+            if NotchCard(rawValue: newBranch)?.isGameMoment == true { countdown.clearDetail() }
             handleBranchChange(from: oldBranch, to: newBranch)
             playBorderEntrance()
         }
@@ -224,11 +227,10 @@ struct FloatingNotchView: View {
                 // Expanding (e.g. via hover-to-expand) while a calendar event is the
                 // collapsed surface should reveal the event detail — not fall through
                 // to the companion home. Only when the event is what's actually shown
-                // collapsed (no music, and nothing higher-priority waiting).
+                // collapsed (no music, and nothing in the game waiting).
                 if countdown.trackedEvent != nil,
                    nowPlaying.track == nil,
-                   game.pendingEvolution == nil,
-                   game.currentEncounter == nil {
+                   !game.hasNotchMoment {
                     countdown.showDetail()
                 }
             } else {
@@ -594,7 +596,7 @@ struct FloatingNotchView: View {
             return
         }
 
-        countdown.showDetail()
+        if !game.hasNotchMoment { countdown.showDetail() }
         appState.expand()
     }
 
@@ -1169,16 +1171,7 @@ struct FloatingNotchView: View {
             // Evolution and encounters only take over the notch once the user opens
             // it — they never force it open (you might be busy). A collapsed badge
             // signals they're waiting.
-            // A trainer battle in progress keeps the notch until it ends.
-            if game.challenge?.phase == .fighting { return "expanded-challenge" }
-            if game.pendingEvolution != nil { return "expanded-evolution" }
-            if game.pendingHatch != nil { return "expanded-hatch" }
-            if game.challenge != nil { return "expanded-challenge" }
-            if game.currentEncounter != nil { return "expanded-encounter" }
-            if countdown.isDetailPresented, countdown.trackedEvent != nil {
-                return "expanded-event-detail"
-            }
-            return nowPlaying.track != nil ? "expanded-music" : "expanded-bare"
+            return game.notchCard(eventDetail: countdown.showsDetail, music: nowPlaying.track != nil).rawValue
         }
         if hud.current != nil { return "hud" }
         if game.leagueToast != nil { return "league-toast" }
@@ -1290,33 +1283,9 @@ struct FloatingNotchView: View {
                             CalendarNotchMetrics.expandedSize.height)
                 return CGSize(width: w + extra, height: h)
             }
-            if key == "expanded-bare" || key == "expanded-challenge" {
-                // Pokémon home (companion/Box tabs) and trainer battles — full card, content below the notch.
-                let w = max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width)
-                let h = max(CGFloat(settings.expandedHeight), CalendarNotchMetrics.expandedSize.height, Self.pokemonExpandedHeight)
-                return CGSize(width: w + extra, height: h)
-            }
-            if key == "expanded-evolution" || key == "expanded-encounter" || key == "expanded-hatch" {
-                // Compact card right under the hardware notch, where the companion sits.
-                let w = max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width)
-                return CGSize(width: w + extra, height: Self.pokemonEventHeight)
-            }
-            if key == "expanded-event-detail" {
-                return CGSize(
-                    width: EventDetailMetrics.eventOnlySize.width + FloatingNotchView.featureCompanionWidth + extra,
-                    height: EventDetailMetrics.eventOnlySize.height
-                )
-            }
-            if hasMusic {
-                return CGSize(
-                    width: NowPlayingMetrics.expandedSize.width + Self.musicCompanionWidth + Self.musicVolumeWidth + extra,
-                    height: NowPlayingMetrics.expandedSize.height + Self.musicDanceFloorHeight
-                )
-            }
-            return CGSize(
-                width: max(CGFloat(settings.expandedWidth), CalendarNotchMetrics.expandedSize.width) + extra,
-                height: CalendarNotchMetrics.expandedSize.height
-            )
+            let card = (NotchCard(rawValue: key) ?? .home).size(expandedWidth: CGFloat(settings.expandedWidth),
+                                                               expandedHeight: CGFloat(settings.expandedHeight))
+            return CGSize(width: card.width + extra, height: card.height)
         }
         if key == "league-toast" {
             return CGSize(width: LeagueToastMetrics.width(base: baseWidth) + extra, height: baseHeight)
