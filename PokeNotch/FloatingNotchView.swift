@@ -927,6 +927,7 @@ struct FloatingNotchView: View {
                 onEvolve: { Task { await game.confirmEvolution() } },
                 onLater: { game.dismissEvolution(); appState.collapse() },
                 choices: game.evolutionChoices,
+                wait: game.evolutionWait,
                 onChoose: { game.chooseEvolution($0) }
             )
             .padding(.top, Self.pokemonTopInset)

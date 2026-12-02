@@ -78,6 +78,9 @@ final class GameStore: ObservableObject {
     @Published var inMeeting = false
     /// Every evolution the partner qualifies for right now (branching species).
     @Published var evolutionChoices: [EvolutionCandidate] = []
+    /// What else the partner could become if you wait ("Scizor at Lv 36"), for the
+    /// evolution screen: evolving now gives that up.
+    @Published private(set) var evolutionWait: String?
     /// The evolution put off with "Later", for the partner it belongs to. The
     /// League's partner panel offers it again (`resumeEvolution`) instead of making
     /// you wait for the next level-up.
@@ -464,10 +467,16 @@ final class GameStore: ObservableObject {
     func checkEvolution() async {
         // Either it's offered again right now, or it no longer applies.
         deferredEvolution = nil
-        guard let mon = activePokemon() else { pendingEvolution = nil; evolutionChoices = []; return }
-        let eligible = await evolution.eligibleCandidates(for: mon, affection: affection(of: mon))
-        evolutionChoices = eligible
-        pendingEvolution = eligible.first
+        guard let mon = activePokemon() else {
+            pendingEvolution = nil
+            evolutionChoices = []
+            evolutionWait = nil
+            return
+        }
+        let outlook = await evolution.outlook(for: mon, affection: affection(of: mon))
+        evolutionChoices = outlook.ready
+        evolutionWait = outlook.wait
+        pendingEvolution = outlook.ready.first
     }
 
     /// The evolution `mon` was ready for when you said "Later" (nil for anyone else).
@@ -498,6 +507,7 @@ final class GameStore: ObservableObject {
         markSeen(mon.speciesID)
         pendingEvolution = nil
         evolutionChoices = []
+        evolutionWait = nil
         deferredEvolution = nil
         playCry(pokemonID: mon.pokemonID, volume: 0.4)
         refresh()
@@ -512,6 +522,7 @@ final class GameStore: ObservableObject {
         }
         pendingEvolution = nil
         evolutionChoices = []
+        evolutionWait = nil
     }
 
     // MARK: - Queries

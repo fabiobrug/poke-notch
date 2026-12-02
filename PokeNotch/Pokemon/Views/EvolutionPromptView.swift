@@ -18,6 +18,8 @@ struct EvolutionPromptView: View {
     let onLater: () -> Void
     /// Every branch it qualifies for (Eevee…); picking one selects it.
     var choices: [EvolutionCandidate] = []
+    /// What else it could become if you wait ("Scizor at Lv 36").
+    var wait: String? = nil
     var onChoose: (EvolutionCandidate) -> Void = { _ in }
 
     private var tint: Color { pokemon?.typeColor ?? PokeColors.lilac }
@@ -74,10 +76,19 @@ struct EvolutionPromptView: View {
                     Label(label, systemImage: candidate?.minAffection != nil ? "heart.fill" : "clock.fill")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                } else if candidate?.wasConverted == true {
+                } else if candidate?.wasConverted == true, wait == nil {
                     Label("Rule adapted for PokeNotch", systemImage: "wand.and.stars")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                }
+                if let wait {
+                    // "Lv 36" stays on one line.
+                    Text("If you wait: \(wait.replacingOccurrences(of: "Lv ", with: "Lv\u{00A0}"))")
+                        .font(.poke(11))
+                        .foregroundStyle(PokeUI.gold)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack(spacing: 10) {
