@@ -207,6 +207,6 @@ struct DeferredEvolutionTests {
 
         store.dismissEvolution()
 
-        #expect(store.deferredEvolution == nil)
+        #expect(store.deferredEvolutions.isEmpty)
     }
 }

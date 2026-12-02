@@ -93,10 +93,27 @@ nonisolated struct EvolutionOutlook: Sendable, Equatable {
     }
 }
 
-/// An evolution the player put off with "Later", tied to the Pokémon it was for.
-nonisolated struct DeferredEvolution: Sendable, Equatable {
-    let pokemonID: UUID
-    let candidate: EvolutionCandidate
+/// What the evolution rules need to know about a Pokémon. Copied before looking
+/// anything up, so one released meanwhile is never read.
+nonisolated struct EvolutionSubject: Sendable, Equatable {
+    let id: UUID
+    let pokemonID: Int
+    let speciesID: Int
+    let level: Int
+}
+
+extension EvolutionSubject {
+    @MainActor
+    init(_ mon: OwnedPokemon) {
+        self.init(id: mon.uuid, pokemonID: mon.pokemonID, speciesID: mon.speciesID, level: mon.level)
+    }
+}
+
+/// A Pokémon that can evolve right now.
+nonisolated struct ReadyEvolution: Sendable, Equatable, Identifiable {
+    let id: UUID
+    let level: Int
+    let outlook: EvolutionOutlook
 }
 
 @MainActor
@@ -141,11 +158,11 @@ final class EvolutionService {
     /// so a regional form never evolves down the default line by mistake.
     /// A default form that can evolve into a regional one (Pikachu → Alolan Raichu)
     /// does so by its own fixed roll, so the prompt already shows what it becomes.
-    func candidates(for pokemon: OwnedPokemon) async -> [EvolutionCandidate] {
+    func candidates(for pokemon: EvolutionSubject) async -> [EvolutionCandidate] {
         guard RegionalForms.isAlternateForm(pokemonID: pokemon.pokemonID) else {
             return await candidates(speciesID: pokemon.speciesID).map { candidate in
                 guard let regional = candidate.regionalFormName, candidate.toFormName == nil,
-                      RegionalForms.evolvesRegionally(pokemon: pokemon.uuid, into: regional) else { return candidate }
+                      RegionalForms.evolvesRegionally(pokemon: pokemon.id, into: regional) else { return candidate }
                 var c = candidate
                 c.toFormName = regional
                 return c
@@ -157,14 +174,18 @@ final class EvolutionService {
         return await candidates(speciesID: pokemon.speciesID, form: form)
     }
 
+    func candidates(for pokemon: OwnedPokemon) async -> [EvolutionCandidate] {
+        await candidates(for: EvolutionSubject(pokemon))
+    }
+
     /// Candidates the Pokémon currently qualifies for (level, friendship, time of day).
     func eligibleCandidates(for pokemon: OwnedPokemon, affection: Int = BondRules.maxAffection,
                             now: Date = Date()) async -> [EvolutionCandidate] {
-        await outlook(for: pokemon, affection: affection, now: now).ready
+        await outlook(for: EvolutionSubject(pokemon), affection: affection, now: now).ready
     }
 
     /// The evolutions it qualifies for, and the ones it would get by waiting.
-    func outlook(for pokemon: OwnedPokemon, affection: Int = BondRules.maxAffection,
+    func outlook(for pokemon: EvolutionSubject, affection: Int = BondRules.maxAffection,
                  now: Date = Date()) async -> EvolutionOutlook {
         let all = await candidates(for: pokemon)
         return EvolutionOutlook(all, level: pokemon.level, affection: affection, timeOfDay: TimeOfDay.at(now))
@@ -180,6 +201,8 @@ final class EvolutionService {
             Log.pokemon.error("evolution resolve failed for \(candidate.resolveKey, privacy: .public)")
             return false
         }
+        // Released while we were looking it up.
+        guard !pokemon.isDeleted, pokemon.modelContext != nil else { return false }
         pokemon.pokemonID = resolved.pokemonID
         pokemon.speciesID = resolved.speciesID
         pokemon.name = resolved.name

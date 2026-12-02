@@ -243,10 +243,10 @@ struct FloatingNotchView: View {
             }
         }
         .task(id: game.activePokemonID) {
-            // Re-check evolution eligibility whenever the active companion changes
-            // (starter chosen, companion swapped, or just evolved).
+            // Re-check evolution eligibility when the app opens and whenever the active
+            // companion changes (starter chosen or companion swapped).
             guard settings.hasCompletedOnboarding else { return }
-            await game.checkEvolution()
+            await game.offerPartnerEvolution()
         }
         .onDisappear {
             notchTransitionTask?.cancel()
@@ -921,11 +921,15 @@ struct FloatingNotchView: View {
             }
         case "expanded-evolution":
             EvolutionPromptView(
-                pokemon: game.activePokemon(),
+                pokemon: game.evolvingPokemon(),
                 candidate: game.pendingEvolution,
                 isBusy: game.isBusy,
                 onEvolve: { Task { await game.confirmEvolution() } },
-                onLater: { game.dismissEvolution(); appState.collapse() },
+                onLater: {
+                    game.dismissEvolution()
+                    // Someone else may be ready too.
+                    if game.pendingEvolution == nil { appState.collapse() }
+                },
                 choices: game.evolutionChoices,
                 wait: game.evolutionWait,
                 onChoose: { game.chooseEvolution($0) }

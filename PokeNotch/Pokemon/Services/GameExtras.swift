@@ -79,6 +79,9 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     /// Gym Leaders' moves each Pokémon can learn (PokéAPI pokemon id → slugs, offline).
     /// Rename it if LeaderMoves changes, so it's looked up again.
     var leaderMoveCache: [Int: [String]] = [:]
+    /// Evolutions put off with "Later" (Pokémon uuid → its level then): it's offered
+    /// again at the next level.
+    var evolutionLater: [String: Int] = [:]
 
     init() {}
 
@@ -126,6 +129,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         heights = c.value(.heights, or: [:])
         starterEggs = c.value(.starterEggs, or: [])
         leaderMoveCache = c.value(.leaderMoveCache, or: [:])
+        evolutionLater = c.value(.evolutionLater, or: [:])
     }
 
     /// Adds to today's activity log.

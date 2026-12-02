@@ -26,9 +26,11 @@ final class GameStore: ObservableObject {
     @Published private(set) var activePokemonID: UUID?
     /// True while an async resolve (starter/encounter) is in flight.
     @Published var isBusy: Bool = false
-    /// Set when the active companion qualifies to evolve; drives the evolve prompt.
+    /// Set when one of your Pokémon qualifies to evolve; drives the evolve prompt.
     /// PokeNotch never evolves automatically — the user must confirm.
     @Published var pendingEvolution: EvolutionCandidate?
+    /// Who `pendingEvolution` is for (nil = the partner).
+    @Published private(set) var evolvingPokemonID: UUID?
     /// The wild encounter currently being offered, if any.
     @Published var currentEncounter: PendingEncounter?
     /// Increments on every XP award so the companion can react (bounce) live.
@@ -76,15 +78,22 @@ final class GameStore: ObservableObject {
     var tiredNoticed = false
     /// True while a calendar meeting is in progress (the partner keeps quiet).
     @Published var inMeeting = false
-    /// Every evolution the partner qualifies for right now (branching species).
+    /// Every evolution it qualifies for right now (branching species).
     @Published var evolutionChoices: [EvolutionCandidate] = []
-    /// What else the partner could become if you wait ("Scizor at Lv 36"), for the
+    /// What else it could become if you wait ("Scizor at Lv 36"), for the
     /// evolution screen: evolving now gives that up.
     @Published private(set) var evolutionWait: String?
-    /// The evolution put off with "Later", for the partner it belongs to. The
-    /// League's partner panel offers it again (`resumeEvolution`) instead of making
-    /// you wait for the next level-up.
-    @Published private(set) var deferredEvolution: DeferredEvolution?
+    /// Evolutions put off with "Later", by Pokémon. The League's partner panel offers
+    /// the partner's again (`resumeEvolution`) instead of making you wait for the next
+    /// level-up.
+    @Published private(set) var deferredEvolutions: [UUID: EvolutionCandidate] = [:]
+    /// Everyone ready to evolve; the first one is on the evolution screen.
+    private var evolutionQueue: [ReadyEvolution] = []
+    /// Who gained a level since the app opened, so the Box is looked at too.
+    private var leveledUp: Set<UUID> = []
+    private var evolutionCheck = 0
+    private var evolutionCheckScheduled = false
+    private var isEvolving = false
     let cries = CryService()
     let cryPlayer = CryPlayer()
     /// Bumps when the partner Mega Evolves (rainbow burst on the Partner screen).
@@ -118,6 +127,7 @@ final class GameStore: ObservableObject {
         self.xp = XPService(context: context)
         self.evolution = EvolutionService(repository: repository)
         self.encounters = EncounterService(repository: repository)
+        xp.onLevelUp = { [weak self] in self?.pokemonLeveledUp($0) }
         refresh()
         pruneDuplicateEncountersOnce()
         refreshEncounter()
@@ -463,32 +473,105 @@ final class GameStore: ObservableObject {
 
     // MARK: - Evolution
 
-    /// Refreshes `pendingEvolution` from the active companion's eligibility.
+    /// Looks for everyone who can evolve: the partner and the team, plus anyone in the
+    /// Box who gained a level. They're offered one at a time.
     func checkEvolution() async {
-        // Either it's offered again right now, or it no longer applies.
-        deferredEvolution = nil
-        guard let mon = activePokemon() else {
-            pendingEvolution = nil
-            evolutionChoices = []
-            evolutionWait = nil
-            return
+        guard !isEvolving else { return } // it checks again when it's done
+        evolutionCheck &+= 1
+        let check = evolutionCheck
+        let subjects = evolutionSubjects()
+        var ready: [ReadyEvolution] = []
+        for (subject, affection) in subjects where !putOff(subject.id, level: subject.level) {
+            let outlook = await evolution.outlook(for: subject, affection: affection)
+            // A newer check is on it, with the newest levels.
+            guard check == evolutionCheck, !isEvolving else { return }
+            deferredEvolutions[subject.id] = nil
+            if !outlook.ready.isEmpty {
+                ready.append(ReadyEvolution(id: subject.id, level: subject.level, outlook: outlook))
+            }
         }
-        let outlook = await evolution.outlook(for: mon, affection: affection(of: mon))
-        evolutionChoices = outlook.ready
-        evolutionWait = outlook.wait
-        pendingEvolution = outlook.ready.first
+        // Someone may have been put off while we looked.
+        evolutionQueue = ready.filter { !putOff($0.id, level: $0.level) }
+        showNextEvolution()
+    }
+
+    /// Someone gained a level: check soon, once for everyone who gained one together.
+    func pokemonLeveledUp(_ mon: OwnedPokemon) {
+        leveledUp.insert(mon.uuid)
+        guard !AppRuntime.isRunningTests, !evolutionCheckScheduled else { return }
+        evolutionCheckScheduled = true
+        Task { [weak self] in
+            self?.evolutionCheckScheduled = false
+            await self?.checkEvolution()
+        }
+    }
+
+    /// Who to look at, in order: the one on the screen, the partner, the team, the Box.
+    private func evolutionSubjects() -> [(EvolutionSubject, affection: Int)] {
+        let owned = allOwned()
+        let shown = pendingEvolution == nil ? [] : owned.filter { $0.uuid == evolvingPokemonID }
+        let box = owned.filter { leveledUp.contains($0.uuid) }
+        var seen: Set<UUID> = []
+        return (shown + owned.filter(\.isActive) + teamMembers() + box)
+            .filter { seen.insert($0.uuid).inserted }
+            .map { (EvolutionSubject($0), affection(of: $0)) }
+    }
+
+    /// Whether you said "Later" to it at this level (it's offered again at the next one).
+    private func putOff(_ id: UUID, level: Int) -> Bool {
+        extras.state.evolutionLater[id.uuidString] == level
+    }
+
+    /// Puts the first one waiting on the screen, keeping the branch you had picked.
+    private func showNextEvolution() {
+        let owned = Set(allOwned().map(\.uuid))
+        evolutionQueue.removeAll { !owned.contains($0.id) }
+        guard let next = evolutionQueue.first else { return clearEvolutionScreen() }
+        let picked = next.id == evolvingPokemonID ? next.outlook.ready.first { $0 == pendingEvolution } : nil
+        evolvingPokemonID = next.id
+        evolutionChoices = next.outlook.ready
+        evolutionWait = next.outlook.wait
+        pendingEvolution = picked ?? next.outlook.ready.first
+    }
+
+    private func clearEvolutionScreen() {
+        pendingEvolution = nil
+        evolvingPokemonID = nil
+        evolutionChoices = []
+        evolutionWait = nil
+    }
+
+    /// Forgets everyone waiting (a new game, or another save).
+    func forgetEvolutions() {
+        evolutionCheck &+= 1
+        evolutionQueue = []
+        leveledUp = []
+        deferredEvolutions = [:]
+        clearEvolutionScreen()
+    }
+
+    /// The Pokémon on the evolution screen.
+    func evolvingPokemon() -> OwnedPokemon? {
+        guard let id = evolvingPokemonID else { return activePokemon() }
+        return allOwned().first { $0.uuid == id }
     }
 
     /// The evolution `mon` was ready for when you said "Later" (nil for anyone else).
-    func deferredEvolution(for mon: OwnedPokemon) -> EvolutionCandidate? {
-        guard let deferred = deferredEvolution, deferred.pokemonID == mon.uuid else { return nil }
-        return deferred.candidate
+    func deferredEvolution(for mon: OwnedPokemon) -> EvolutionCandidate? { deferredEvolutions[mon.uuid] }
+
+    /// A new partner (or the app just opened): "Later" doesn't count for it anymore.
+    func offerPartnerEvolution() async {
+        if let partner = activePokemonID { extras.update { $0.evolutionLater[partner.uuidString] = nil } }
+        await checkEvolution()
     }
 
     /// "Evolve" from the League: re-checks the partner (a night-only evolution may
     /// have passed) and, if it still qualifies, brings the evolution screen back.
     func resumeEvolution() async {
-        await checkEvolution()
+        if let partner = activePokemonID, evolvingPokemonID != partner {
+            clearEvolutionScreen()
+        }
+        await offerPartnerEvolution()
     }
 
     /// Picks which branch to evolve into (Eevee & co.).
@@ -499,30 +582,38 @@ final class GameStore: ObservableObject {
 
     /// Confirms the pending evolution (user tapped "Evolve").
     func confirmEvolution() async {
-        guard let candidate = pendingEvolution, let mon = activePokemon() else { return }
+        guard !isEvolving, let candidate = pendingEvolution, let mon = evolvingPokemon() else { return }
+        isEvolving = true
         isBusy = true
-        defer { isBusy = false }
-        await evolution.evolve(mon, to: candidate, in: context)
+        let evolved = await evolution.evolve(mon, to: candidate, in: context)
+        isBusy = false
+        isEvolving = false
+        // No internet to look the new form up: the screen stays, so you can try again.
+        guard evolved else { return await checkEvolution() }
         registerInDex(mon.speciesID)
         markSeen(mon.speciesID)
-        pendingEvolution = nil
-        evolutionChoices = []
-        evolutionWait = nil
-        deferredEvolution = nil
+        // Like in the games, its next evolution waits for another level.
+        let next = mon.level < LevelService().maxLevel ? mon.level : nil
+        extras.update { $0.evolutionLater[mon.uuid.uuidString] = next }
+        deferredEvolutions[mon.uuid] = nil
+        evolutionQueue.removeAll { $0.id == mon.uuid }
+        showNextEvolution()
         playCry(pokemonID: mon.pokemonID, volume: 0.4)
         refresh()
         react(.joy, duration: PartnerReaction.longDuration)
+        await checkEvolution()
     }
 
-    /// Dismisses the pending evolution (user tapped "Later"). It comes back on the
-    /// next level-up, or right away from the League's "Evolve".
+    /// Dismisses the pending evolution (user tapped "Later"). It comes back when that
+    /// Pokémon gains a level or becomes your partner, or right away from the League's
+    /// "Evolve". The next one waiting takes the screen.
     func dismissEvolution() {
-        if let candidate = pendingEvolution, let partner = activePokemonID {
-            deferredEvolution = DeferredEvolution(pokemonID: partner, candidate: candidate)
+        if let candidate = pendingEvolution, let mon = evolvingPokemon() {
+            deferredEvolutions[mon.uuid] = candidate
+            extras.update { $0.evolutionLater[mon.uuid.uuidString] = mon.level }
+            evolutionQueue.removeAll { $0.id == mon.uuid }
         }
-        pendingEvolution = nil
-        evolutionChoices = []
-        evolutionWait = nil
+        showNextEvolution()
     }
 
     // MARK: - Queries
@@ -886,8 +977,7 @@ final class GameStore: ObservableObject {
         liveTodayCharacters = 0
         keyTick = 0
         currentEncounter = nil
-        pendingEvolution = nil
-        deferredEvolution = nil
+        forgetEvolutions()
         refresh()
         refreshEncounter()
         objectWillChange.send()

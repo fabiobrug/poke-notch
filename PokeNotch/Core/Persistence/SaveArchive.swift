@@ -344,7 +344,7 @@ extension GameStore {
         battle = nil
         raidHit = nil
         currentEncounter = nil
-        pendingEvolution = nil
+        forgetEvolutions()
         resyncLiveCounters()
         refresh()
         refreshEncounter()

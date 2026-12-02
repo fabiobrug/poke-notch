@@ -2,7 +2,7 @@
 //  EvolutionPromptView.swift
 //  PokeNotch
 //
-//  Shown in the expanded notch when the active companion qualifies to evolve.
+//  Shown in the expanded notch when one of your Pokémon qualifies to evolve.
 //  The user always decides — Evolve now or Later. Never automatic.
 //
 
