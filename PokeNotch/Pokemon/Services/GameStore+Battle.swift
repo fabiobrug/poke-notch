@@ -379,6 +379,11 @@ extension GameStore {
         Task { await checkEvolution() }
         if won { checkMegaRing() }
         var outcome = Self.outcomeDialog(gym: gym, won: won, firstWin: firstWin, xpEach: xpEach, candy: candy)
+        // The region's eighth badge: the Professor has an Egg for you (Gyms tab).
+        if firstWin, starterEggWaiting(gym.region) {
+            outcome.pages.append("That's all eight \(gym.region.name) badges! \(StarterEggs.professor(gym.region)) has an Egg for you.")
+            outcome.pages.append("Pick it up in Gyms: it's next to the \(gym.region.name) badges.")
+        }
         // Korrina, guardian of Mega Evolution (Shalour City), entrusts you with Lucarionite.
         if firstWin, gym.id == "kalos-korrina" {
             outcome.pages.append("Korrina: You and your Pokémon share a real bond. Take this — Lucarionite!")

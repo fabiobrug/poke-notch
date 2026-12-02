@@ -15,12 +15,13 @@ struct GymsView: View {
     @State private var selectedID: String?
     @State private var rosterSprites: [Int: String] = [:]
 
-    /// Where you are in the journey: an unfinished League run, else the next gym,
-    /// else the first League not yet conquered.
+    /// Where you are in the journey: an unfinished League run, else a starter Egg you
+    /// can take, else the next gym, else the first League not yet conquered.
     private var nextID: String {
         if let run = game.leagueRun, let league = LeagueCatalog.all.first(where: { $0.region.rawValue == run.region }) {
             return league.id
         }
+        if let egg = game.nextStarterEgg { return StarterEggs.id(egg) }
         if let gym = GymCatalog.all.first(where: { !game.badges.contains($0.id) }) {
             if let league = LeagueCatalog.all.first(where: { game.leagueUnlocked($0.region) && !game.isChampion($0.region)
                                                                 && $0.region.levelOffset < gym.region.levelOffset }) {
@@ -35,7 +36,8 @@ struct GymsView: View {
         let id = selectedID ?? nextID
         let league = LeagueCatalog.league(id: id)
         let gym = GymCatalog.gym(id: id)
-        let region = league?.region ?? gym?.region ?? .kanto
+        let egg = StarterEggs.region(id: id)
+        let region = league?.region ?? gym?.region ?? egg ?? .kanto
         VStack(spacing: 6) {
             // One row: ◀ REGION ▶ and that region's badge case (badges + League).
             BadgeCase(region: region, selectedID: id, nextID: nextID,
@@ -44,6 +46,9 @@ struct GymsView: View {
                 LeagueStage(league: league, rosterSprites: rosterSprites)
             } else if let gym {
                 VersusStage(gym: gym, rosterSprites: rosterSprites)
+            } else if let egg {
+                // Taken: on to this region's League.
+                StarterEggStage(region: egg) { select(LeagueCatalog.league(for: egg)?.id) }
             }
         }
         .padding(.horizontal, 14)
@@ -218,6 +223,12 @@ private struct BadgeCase: View {
                     }
                 }
             }
+            if game.starterEggWaiting(region) {
+                slot(id: StarterEggs.id(region), earned: false,
+                     help: "\(StarterEggs.professor(region)) has an Egg for you: pick one of \(region.name)'s three starters") {
+                    EggShape(spots: Color(hex: 0x86EFAC)).frame(width: 13, height: 17)
+                }
+            }
             }
             // The badge case: a dark case with a socket per badge.
             .padding(.horizontal, 5)
@@ -250,6 +261,84 @@ private struct BadgeCase: View {
         }
         .buttonStyle(.plain)
         .help(id == nextID && !earned ? "Next: " + help : help)
+    }
+}
+
+// MARK: - Starter Egg
+
+/// All eight badges: the Professor's three Eggs, one per starter. Pick one.
+private struct StarterEggStage: View {
+    @EnvironmentObject var game: GameStore
+    let region: GymRegion
+    let onTaken: () -> Void
+    @State private var picked: StarterOption?
+    @State private var sprites: [Int: String] = [:]
+
+    var body: some View {
+        let options = StarterEggs.options(region)
+        let blocked = game.starterEggBlockReason
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                let size = min(64, geo.size.height * 0.5)
+                ZStack(alignment: .bottom) {
+                    BattleBackdrop(art: BattleScenery.routeArt)
+                    HStack(alignment: .bottom, spacing: 0) {
+                        ForEach(options) { option in
+                            starter(option, size: size).frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .pokeStage()
+            }
+            PokeCommandRow {
+                PokeTextBox(text: picked.map { "\(StarterEggs.professor(region)): So you want the Egg of \($0.name)?" }
+                                ?? "\(StarterEggs.professor(region)): All eight badges! Which Egg will you take?",
+                            light: true) {
+                    Text(blocked ?? "It hatches as you type, like your other Eggs.")
+                }
+            } commands: {
+                Button("Take Egg") {
+                    if let picked, game.takeStarterEgg(region, picked) { onTaken() }
+                }
+                .buttonStyle(.game(PokeGameColors.pokemon, compact: true))
+                .disabled(picked == nil || blocked != nil)
+                .help(blocked ?? (picked == nil ? "Pick one of the three first" : "Take the Egg. You get one per region."))
+            }
+        }
+        .onChange(of: region) { picked = nil }
+        .task(id: region) {
+            for option in options where sprites[option.id] == nil {
+                if let path = await game.starterSpritePath(id: option.id) { sprites[option.id] = path }
+            }
+        }
+    }
+
+    private func starter(_ option: StarterOption, size: CGFloat) -> some View {
+        let on = picked == option
+        return Button { picked = option } label: {
+            VStack(spacing: 3) {
+                ZStack(alignment: .bottom) {
+                    GroundBase(width: size * 2).offset(y: 5)
+                    HStack(alignment: .bottom, spacing: 4) {
+                        SpriteImage(path: sprites[option.id], size: size, trimmed: true, grounded: true)
+                        EggShape(spots: TypePalette.color(StarterEggs.type(of: option)))
+                            .frame(width: size * 0.3, height: size * 0.38)
+                    }
+                    .offset(y: on ? -4 : 0)
+                }
+                Text(option.name).font(.poke(9.5)).dsText()
+                    .padding(.horizontal, 8).frame(height: 17)
+                    .dsPlate()
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(on ? PokeUI.red : .clear, lineWidth: 2))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: on)
+        .accessibilityLabel("\(option.name)\(on ? ", picked" : "")")
+        .help("Pick the Egg of \(option.name)")
     }
 }
 

@@ -24,7 +24,7 @@ struct NurserySection: View {
             }
             HStack(alignment: .top, spacing: 8) {
                 Text(eggs.isEmpty
-                     ? "Trainers you beat, 7-day streaks and the Battle Tower can give you Eggs. Every key you type helps them hatch."
+                     ? "Trainers you beat, all 8 badges of a region, 7-day streaks and the Battle Tower can give you Eggs. Every key you type helps them hatch."
                      : "Every key you type helps your Eggs hatch.")
                     .font(.poke(9)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
