@@ -22,6 +22,11 @@ struct EvolutionPromptView: View {
 
     private var tint: Color { pokemon?.typeColor ?? PokeColors.lilac }
 
+    /// Four names fit in a row; Eevee can have up to seven.
+    private var choiceRows: [[EvolutionCandidate]] {
+        stride(from: 0, to: choices.count, by: 4).map { Array(choices[$0..<min($0 + 4, choices.count)]) }
+    }
+
     var body: some View {
         HStack(spacing: 18) {
             // Clock-driven glow (no withAnimation(.repeatForever) in onAppear — it can
@@ -53,12 +58,16 @@ struct EvolutionPromptView: View {
                     ForEach(pokemon?.types ?? [], id: \.self) { TypeChip(type: $0, compact: true) }
                 }
                 if choices.count > 1 {
-                    HStack(spacing: 4) {
-                        ForEach(choices) { choice in
-                            let selected = choice == candidate
-                            Button(choice.displayName) { onChoose(choice) }
-                                .buttonStyle(GameButtonStyle(tint: selected ? PokeColors.lilac : Color.white.opacity(0.25),
-                                                             prominent: selected, compact: true))
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(choiceRows, id: \.first?.id) { row in
+                            HStack(spacing: 4) {
+                                ForEach(row) { choice in
+                                    let selected = choice == candidate
+                                    Button(choice.displayName) { onChoose(choice) }
+                                        .buttonStyle(GameButtonStyle(tint: selected ? PokeColors.lilac : Color.white.opacity(0.25),
+                                                                     prominent: selected, compact: true))
+                                }
+                            }
                         }
                     }
                 } else if let label = candidate?.requirementLabel {
