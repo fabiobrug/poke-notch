@@ -56,8 +56,9 @@ nonisolated enum GymPart: String, Codable, Sendable, CaseIterable, Identifiable 
             return "Your type: stats +\(stats)%, moves +\(Int(((LeagueBalance.typeMovePower + GymBuilding.floorMoves[l] - 1) * 100).rounded()))%"
         case .stands: return "Prize money +\(Int((GymBuilding.standsPrize[l] * 100).rounded()))%"
         case .training:
-            return ["", "Team gets Exp. when the gym wins", "Twice that Exp.", "Three times that Exp."][l]
-        case .crew: return "The gym loses \(Int((GymBuilding.crewHelp[l] * 100).rounded()))% less on its own"
+            return ["", "Team gets Exp. from the gym's own wins", "Team gets twice the Exp. from its wins",
+                    "Team gets triple Exp. from its wins"][l]
+        case .crew: return "\(Int((GymBuilding.crewHelp[l] * 100).rounded()))% fewer losses in the gym's own fights"
         case .healing: return "Losses cost \(Int((GymBuilding.healingCut[l] * 100).rounded()))% less PDL"
         case .garden: return "\(GymBuilding.gardenCandy[l]) candy every day"
         }
@@ -191,7 +192,7 @@ nonisolated enum GymBuilding {
     }
 
     static func grade(_ stars: Int) -> String {
-        ["Small gym", "Town gym", "City gym", "Grand gym", "Master gym", "Legendary gym"][min(5, max(0, stars))]
+        ["Small Gym", "Town Gym", "City Gym", "Grand Gym", "Master Gym", "Legendary Gym"][min(5, max(0, stars))]
     }
 
     /// The gym level the next star needs (nil: the statue, or nothing left).
@@ -307,8 +308,10 @@ nonisolated enum GymBuilding {
         return -Int((Double(-delta) * (1 - healingCut[build.level(.healing)])).rounded())
     }
 
-    /// "3,200" with the Pokémon Dollar sign.
-    static func money(_ amount: Int) -> String { "₽\(amount.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US"))))" }
+    /// "3,200".
+    static func amount(_ amount: Int) -> String { amount.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US"))) }
+    /// "₽3,200", for sentences (screens draw the sign: MoneyText).
+    static func money(_ amount: Int) -> String { "₽" + self.amount(amount) }
 }
 
 // MARK: - The golden statues

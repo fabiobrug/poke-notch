@@ -32,6 +32,8 @@ nonisolated enum TypeArt {
         "dark": 0x50413F, "fairy": 0xEF71EF,
     ]
 
+    static func hex(_ type: String) -> UInt32 { UInt32(colors[type.lowercased()] ?? 0x9FA19F) }
+
     static func color(_ type: String) -> Color { Color(hex: colors[type.lowercased()] ?? 0x9FA19F) }
 
     /// Every SV label draws its symbol inside the same 30×30 square (x 15–44,

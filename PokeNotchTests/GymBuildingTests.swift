@@ -201,8 +201,8 @@ struct GymBuildingStoreTests {
         let (store, _) = try makeGym(100_000)
         for part in [GymPart.floor, .stands, .training, .crew] { #expect(store.buildGym(part, now: now)) }
         #expect(store.gymBuild?.stars == 1)
-        #expect(store.network.legacy.contains { $0.text == "Haunt became a Town gym." })
-        #expect(store.leagueToast?.text == "Town gym!")
+        #expect(store.network.legacy.contains { $0.text == "Haunt became a Town Gym." })
+        #expect(store.leagueToast?.text == "Town Gym!")
         store.updateRegion(.kanto) { s in
             for part in GymPart.allCases { s.build.levels[part.rawValue] = 3 }
         }
@@ -311,5 +311,26 @@ struct GymBuildingStoreTests {
         let (store, _) = try makeGym()
         store.moveLeagueCareer(to: .johto, draft: draft(), packed: .crew, now: now)
         #expect(store.gymBuild?.levels == [:])
+    }
+}
+
+struct GymArtTests {
+    @Test func everyTypeHasThreeTrainersWhoArentRivals() {
+        let rivals = Set(RivalCast.all.flatMap { [$0.sprite, $0.grownSprite] })
+        for type in TypeChart.allTypes {
+            let crew = GymArt.crew(type: type)
+            #expect(crew.count == 3 && Set(crew).count == 3, "\(type)")
+            #expect(rivals.isDisjoint(with: crew), "\(type)")
+        }
+    }
+
+    @Test func everyPartHasAPictureAtEveryLevel() {
+        for part in GymPart.allCases {
+            for level in 1...GymPart.maxLevel {
+                let art = GymArt.icon(part, level: level)
+                #expect(Set(art.rows.map(\.count)).count == 1, "\(art.id) has rows of different lengths")
+                #expect(art.cgImage(tint: 0x9FA19F, gray: false) != nil)
+            }
+        }
     }
 }
