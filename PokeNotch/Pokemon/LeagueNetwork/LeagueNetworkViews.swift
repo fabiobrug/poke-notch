@@ -4,7 +4,7 @@
 //
 //  The League tab. Before your career starts: every region, pick where to found
 //  your gym. After: your career's screens (your gym, challengers, ranking,
-//  legacy) and, from the region plate, moving to another region. Your party is
+//  your record in LeagueRecordViews.swift) and, from the region plate, moving to another region. Your party is
 //  the team that defends your gym (Party tab, with its moves).
 //  DS-game look: framed windows, the game font, pixel sprites, flat colors.
 //  The gym form lives in LeagueGymForm.swift, the move picker in Views/MovePicker.swift.
@@ -17,7 +17,7 @@ struct LeagueNetworkView: View {
     @State private var screen: Screen
     @State private var page: CareerPage
 
-    enum CareerPage: Hashable { case gym, ranking, challenges, legacy }
+    enum CareerPage: Hashable { case gym, ranking, challenges, record }
     enum Screen: Equatable {
         /// Your career (or, before it starts, the region list).
         case home
@@ -174,7 +174,7 @@ private struct CareerScreen: View {
             PokeSegmentBar(items: [.init(id: LeagueNetworkView.CareerPage.gym, title: "Gym"),
                                    .init(id: .challenges, title: "Challengers", short: "Fights", badge: r.pending.count),
                                    .init(id: .ranking, title: "Ranking", short: "Rank"),
-                                   .init(id: .legacy, title: "Legacy")],
+                                   .init(id: .record, title: "Record")],
                            selection: $page) {
                 RegionPlate(region: region, action: onRegions)
             }
@@ -184,7 +184,7 @@ private struct CareerScreen: View {
                 case .gym: GymScreen(region: region)
                 case .ranking: RankingScreen(region: region)
                 case .challenges: ChallengesScreen(region: region)
-                case .legacy: LegacyScreen()
+                case .record: RecordScreen(region: region)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -267,7 +267,7 @@ private struct GymScreen: View {
                     .font(.poke(8.5).monospacedDigit()).foregroundStyle(toGo == 0 ? PokeUI.gold : PokeUI.dim)
             }
             InfoLine(label: "Record", index: 2) {
-                Text("\(r.wins)W \(r.losses)L").monospacedDigit()
+                Text("\(game.career.wins)W \(game.career.losses)L").monospacedDigit()
                 Spacer(minLength: 2)
                 HStack(spacing: 2) {
                     ForEach(Array(r.recent.prefix(5).enumerated()), id: \.offset) { _, res in
@@ -348,7 +348,7 @@ private struct PartnerRows: View {
 }
 
 /// A striped info row (label cell + value), like the Summary screen.
-private struct InfoLine<Value: View>: View {
+struct InfoLine<Value: View>: View {
     let label: String
     let index: Int
     @ViewBuilder var value: Value
@@ -667,65 +667,6 @@ private struct ChallengeCard: View {
         case .permanence: "lose: step down"
         default: "+\(LeagueBalance.hardWinPDL) / −\(LeagueBalance.hardLossPDL)"
         }
-    }
-}
-
-// MARK: - Legacy
-
-private struct LegacyScreen: View {
-    @EnvironmentObject var game: GameStore
-
-    var body: some View {
-        let n = game.network
-        let reign = currentReignDays()
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 6) {
-                VStack(spacing: 0) {
-                    InfoLine(label: "Gyms founded", index: 0) { Text("\(n.gymsFounded)").monospacedDigit() }
-                    InfoLine(label: "Promotions", index: 1) { Text("\(n.promotions)").monospacedDigit() }
-                    InfoLine(label: "Titles won", index: 2) { Text("\(n.titlesWon)").monospacedDigit() }
-                    InfoLine(label: "Reclaimed", index: 3) { Text("\(n.titlesReclaimed)").monospacedDigit() }
-                    InfoLine(label: "Best PDL", index: 4) { Text("\(n.bestPDL)").monospacedDigit() }
-                    InfoLine(label: "Best streak", index: 5) { Text("\(n.bestStreak) defenses").monospacedDigit() }
-                    InfoLine(label: "Longest reign", index: 6) { Text("\(max(n.longestReignDays, reign)) days").monospacedDigit() }
-                    InfoLine(label: "Rivals", index: 7) {
-                        Text(n.rivals.isEmpty ? "none yet" : n.rivals.map { "\($0.name) \($0.playerWins)–\($0.rivalWins)" }.joined(separator: "  "))
-                            .minimumScaleFactor(0.7)
-                    }
-                }
-                .padding(.vertical, 5)
-                .frame(width: 250)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .pokeWindow()
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        if n.legacy.isEmpty {
-                            Text("Your story starts when you found your first gym.").font(.poke(9)).foregroundStyle(PokeUI.dim)
-                        }
-                        ForEach(Array(n.legacy.enumerated()), id: \.offset) { _, entry in
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("\(entry.date.formatted(.dateTime.day().month(.abbreviated).year())) · \((GymRegion(rawValue: entry.region)?.name ?? entry.region).uppercased())")
-                                    .font(.poke(7.5)).foregroundStyle(PokeUI.gold)
-                                Text(entry.text).font(.poke(9)).foregroundStyle(PokeUI.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    .padding(7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: .infinity)
-                .pokeWindow()
-            }
-        }
-    }
-
-    private func currentReignDays() -> Int {
-        game.unlockedNetworkRegions.compactMap { r -> Int? in
-            let s = game.regionLeague(r)
-            guard s.rank == .champion, let since = s.rankSince else { return nil }
-            return Int(Date().timeIntervalSince(since) / 86_400)
-        }.max() ?? 0
     }
 }
 
