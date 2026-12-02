@@ -2,12 +2,25 @@
 //  GymProps.swift
 //  PokeNotch
 //
-//  Everything you've built, standing in your gym's scene: the court on the floor,
-//  the stands and their crowd, equipment, your gym trainers, the golden statue
-//  and the garden. Drawn once; only the crowd moves, a few times a minute.
+//  Everything you've built, standing in your gym's scene. You and your Pokémon are
+//  what the scene is about, so all of it keeps to one line at the back of the room:
+//  small, a little faded, and never in front of anyone. What you hid on the Decor
+//  page isn't drawn. Drawn once; only the crowd moves, a few times a minute.
 //
 
 import SwiftUI
+
+/// Where the back of the room is.
+enum GymBack {
+    /// The floor line everything stands on, from the bottom of the scene.
+    static let line: CGFloat = 33
+    /// Points per pixel of equipment (a crisp 2 screen pixels each).
+    static let scale: CGFloat = 1
+    /// People back there are this tall next to you.
+    static let people: CGFloat = 0.5
+    /// The garden's corner.
+    static let gardenX: CGFloat = 23
+}
 
 /// Behind everyone who walks around.
 struct GymBackProps: View {
@@ -21,59 +34,58 @@ struct GymBackProps: View {
     /// The scene's clock step (gym trainers look around on it).
     let tick: Int64
 
-    /// Points per pixel of equipment: about right beside a person.
-    static let scale: CGFloat = 1.5
-
     var body: some View {
-        let tint = TypeArt.hex(type)
-        let floor = build.level(.floor), stands = build.level(.stands)
+        let floor = build.shown(.floor)
         ZStack(alignment: .topLeading) {
-            if stands > 0 {
-                GymStands(level: stands, reputation: build.statue ? 100 : reputation, seed: region.rawValue.count,
-                          color: TypeArt.color(type))
-                    .frame(width: size.width, height: size.height - 28)
-            }
-            if floor > 0 {
-                GymCourt(level: floor, color: TypeArt.color(type))
+            if !floor.isDisjoint(with: [1, 2]) {
+                GymCourt(lines: floor.contains(1), fill: floor.contains(2), color: TypeArt.color(type))
                     .frame(width: size.width, height: size.height)
             }
-            if floor >= 3 { GymLights(color: TypeArt.color(type)).frame(width: size.width, height: size.height) }
-            if build.statue {
-                VStack(spacing: -2) {
-                    GoldenStatue(species: GymStatue.species(region), height: 42, maxWidth: 62)
-                    PixelArtView(art: GymArt.pedestal, tint: tint)
+            if floor.contains(3) { GymLights().frame(width: size.width, height: size.height) }
+            // Farther away: less color, less light.
+            back.saturation(0.72).brightness(-0.07).opacity(0.94)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    private var back: some View {
+        let tint = TypeArt.hex(type)
+        let training = build.shown(.training), crew = build.shown(.crew), garden = build.shown(.garden).max() ?? 0
+        return ZStack(alignment: .topLeading) {
+            if let stands = build.shown(.stands).max() {
+                GymStands(level: stands, reputation: build.statue ? 100 : reputation, seed: region.rawValue.count,
+                          color: TypeArt.color(type))
+                    .frame(width: size.width, height: size.height - GymBack.line - 2)
+                    // The farthest away of all: never a wall of colors.
+                    .saturation(0.6).opacity(0.62)
+            }
+            if garden > 0 { standing(GymArt.icon(.garden, level: garden), x: GymBack.gardenX, tint: tint) }
+            if training.contains(1) { standing(GymArt.bag, x: 52, tint: tint) }
+            if training.contains(3) { standing(GymArt.machine, x: 70, tint: tint) }
+            if training.contains(2) { standing(GymArt.weights, x: 92, tint: tint) }
+            if build.showsStatue {
+                VStack(spacing: -1.5) {
+                    GoldenStatue(species: GymStatue.species(region), height: 28, maxWidth: 38)
+                    PixelArtView(art: GymArt.pedestal, tint: tint, scale: 0.75)
                 }
-                // Tall enough to rise over everyone's heads.
-                .position(x: size.width * 0.47, y: size.height - 19 - 30)
+                .frame(width: 60, height: 60, alignment: .bottom)
+                .position(x: size.width * 0.47, y: size.height - GymBack.line + 2 - 30)
                 .help("The \(GymStatue.name(region))")
             }
-            switch build.level(.training) {
-            case 1: standing(GymArt.bag, x: 22, tint: tint)
-            case 2:
-                standing(GymArt.bag, x: 18, tint: tint)
-                standing(GymArt.weights, x: 52, tint: tint)
-            case 3...:
-                standing(GymArt.machine, x: 46, tint: tint)
-                standing(GymArt.bag, x: 18, tint: tint)
-                standing(GymArt.weights, x: 78, tint: tint)
-            default: EmptyView()
-            }
-            switch build.level(.healing) {
-            case 1: standing(GymArt.firstAid, x: size.width - 22, tint: tint)
-            case 2: standing(GymArt.healer, x: size.width - 26, tint: tint)
-            case 3...: standing(GymArt.clinic, x: size.width - 34, tint: tint)
-            default: EmptyView()
-            }
-            let crew = Array(GymArt.crew(type: type).prefix(build.level(.crew)))
-            // Between the spots everyone strolls around.
-            let spots: [CGFloat] = [0.23, 0.77, 0.59]
-            ForEach(Array(crew.enumerated()), id: \.offset) { i, id in
+            let trainers = GymArt.crew(type: type)
+            ForEach(crew.sorted(), id: \.self) { level in
+                let i = level - 1, height = personHeight * GymBack.people
                 let right = Wander.unit(71 + i * 13, tick / 2, salt: 3) < 0.5
-                TrainerSprite(id: id, flipped: right, figureHeight: personHeight)
-                    .brightness(-0.06)
+                TrainerSprite(id: trainers[i], flipped: right, figureHeight: height)
                     .help("Your gym trainer")
-                    .frame(width: 60, height: personHeight, alignment: .bottom)
-                    .position(x: size.width * spots[i], y: size.height - 20 - personHeight / 2)
+                    .frame(width: 40, height: height, alignment: .bottom)
+                    .position(x: size.width * [0.63, 0.71, 0.79][i], y: size.height - GymBack.line + 2 - height / 2)
+            }
+            switch build.shown(.healing).max() {
+            case 1: standing(GymArt.firstAid, x: size.width - 24, tint: tint)
+            case 2: standing(GymArt.healer, x: size.width - 24, tint: tint)
+            case 3: standing(GymArt.clinic, x: size.width - 24, tint: tint)
+            default: EmptyView()
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -81,40 +93,30 @@ struct GymBackProps: View {
 
     /// A piece of equipment, standing at the back of the room.
     private func standing(_ art: PixelArt, x: CGFloat, tint: UInt32) -> some View {
-        PixelArtView(art: art, tint: tint, scale: Self.scale)
-            .position(x: x, y: size.height - 19 - CGFloat(art.height) * Self.scale / 2)
+        PixelArtView(art: art, tint: tint, scale: GymBack.scale)
+            .position(x: x, y: size.height - GymBack.line - CGFloat(art.height) * GymBack.scale / 2)
     }
 }
 
-/// In front of everyone: the candy plants. Ready candy waits in a bubble.
-struct GymFrontProps: View {
-    let build: GymBuild
+/// The garden's ready candy, waiting in its corner (above everyone, so you can
+/// always pick it, even with the plants hidden).
+struct GymCandy: View {
     let size: CGSize
     let ready: Int
     let onPick: () -> Void
 
     var body: some View {
-        let level = build.level(.garden)
-        if level > 0 {
-            let art = GymArt.icon(.garden, level: level)
-            let width = CGFloat(art.width) * GymBackProps.scale, height = CGFloat(art.height) * GymBackProps.scale
-            ZStack(alignment: .topLeading) {
-                PixelArtView(art: art, scale: GymBackProps.scale)
-                    .position(x: 7 + width / 2, y: size.height - height / 2 + 2)
-                if ready > 0 {
-                    Button(action: onPick) {
-                        LoopingPhase(period: 1.4) { p in
-                            CandyIcon(size: 13).offset(y: -2 * p)
-                        }
-                        .padding(3)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Pick \(ready) candy from your garden")
-                    .position(x: 7 + width / 2, y: size.height - height - 6)
+        if ready > 0 {
+            Button(action: onPick) {
+                LoopingPhase(period: 1.4) { p in
+                    CandyIcon(size: 12).offset(y: -2 * p)
                 }
+                .padding(4)
+                .contentShape(Rectangle())
             }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .buttonStyle(.plain)
+            .help("Pick \(ready) candy from your garden")
+            .position(x: GymBack.gardenX, y: size.height - GymBack.line - 21)
         }
     }
 }
@@ -145,7 +147,7 @@ private struct GymStands: View {
     }
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize, beat: Int64) {
-        let rowHeight: CGFloat = 10, seatWidth: CGFloat = 8
+        let rowHeight: CGFloat = 6.5, seatWidth: CGFloat = 5.5
         let rows = level
         let fill = 0.25 + 0.75 * Double(reputation) / 100
         // One row of benches covers the sides; the bigger stands run wall to wall.
@@ -157,44 +159,40 @@ private struct GymStands: View {
             let base = size.height - CGFloat(row) * rowHeight
             for (s, section) in sections.enumerated() {
                 let width = section.upperBound - section.lowerBound
-                let count = Int((width - 4) / seatWidth)
+                let count = Int((width - 3) / seatWidth)
                 for i in 0..<count {
                     let n = seed * 1_000 + s * 331 + row * 97 + i
                     guard Wander.unit(n, 0, salt: 21) < fill else { continue }
-                    let cheer = Wander.unit(n, beat, salt: 22) < 0.07 ? 2.0 : 0
-                    let x = (section.lowerBound + 3 + CGFloat(i) * seatWidth + (row.isMultiple(of: 2) ? 0 : 2)).rounded()
-                    let y = base - 5 - CGFloat(cheer)
+                    let cheer = Wander.unit(n, beat, salt: 22) < 0.05 ? 1.0 : 0
+                    let x = section.lowerBound + 2 + CGFloat(i) * seatWidth + (row.isMultiple(of: 2) ? 0 : 1.5)
+                    let y = base - 3 - CGFloat(cheer)
                     func pick(_ list: [Color], _ salt: UInt64) -> Color { list[Int(Wander.unit(n, 0, salt: salt) * Double(list.count))] }
                     func rect(_ dx: CGFloat, _ dy: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: Color) {
                         context.fill(Path(CGRect(x: x + dx, y: y + dy, width: w, height: h)), with: .color(c))
                     }
-                    rect(0, -1, 6, 6, pick(Self.shirts, 23))
-                    rect(1, -5, 4, 4, pick(Self.skins, 24))
-                    rect(1, -6, 4, 2, pick(Self.hairs, 25))
-                    if cheer > 0 {   // arms up
-                        rect(-1, -4, 1, 4, pick(Self.skins, 24))
-                        rect(6, -4, 1, 4, pick(Self.skins, 24))
-                    }
+                    rect(0, -1, 4, 4, pick(Self.shirts, 23))
+                    rect(0.5, -3.5, 3, 2.5, pick(Self.skins, 24))
+                    rect(0.5, -4, 3, 1.5, pick(Self.hairs, 25))
                 }
-                let bench = CGRect(x: section.lowerBound, y: base - 3, width: width, height: row == 0 ? 8 : rowHeight)
+                let bench = CGRect(x: section.lowerBound, y: base - 2, width: width, height: row == 0 ? 5 : rowHeight)
                 context.fill(Path(bench), with: .color(woodDark))
-                context.fill(Path(CGRect(x: bench.minX, y: bench.minY, width: bench.width, height: 2)), with: .color(wood))
+                context.fill(Path(CGRect(x: bench.minX, y: bench.minY, width: bench.width, height: 1)), with: .color(wood))
             }
         }
         guard level >= 3 else { return }
         // The grandstand's pennants, in your gym's color.
-        let y = size.height - CGFloat(rows) * rowHeight - 9
-        context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.white.opacity(0.75)))
+        let y = size.height - CGFloat(rows) * rowHeight - 5
+        context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.5)), with: .color(.white.opacity(0.5)))
         var x: CGFloat = 4
         var i = 0
-        while x < size.width - 6 {
+        while x < size.width - 5 {
             var flag = Path()
             flag.move(to: CGPoint(x: x, y: y))
-            flag.addLine(to: CGPoint(x: x + 8, y: y))
-            flag.addLine(to: CGPoint(x: x + 4, y: y + 6))
+            flag.addLine(to: CGPoint(x: x + 5, y: y))
+            flag.addLine(to: CGPoint(x: x + 2.5, y: y + 4))
             flag.closeSubpath()
-            context.fill(flag, with: .color(i.isMultiple(of: 2) ? color : .white.opacity(0.9)))
-            x += 13
+            context.fill(flag, with: .color(i.isMultiple(of: 2) ? color : .white.opacity(0.8)))
+            x += 9
             i += 1
         }
     }
@@ -202,12 +200,13 @@ private struct GymStands: View {
 
 /// The battle court painted on the floor.
 private struct GymCourt: View {
-    let level: Int
+    let lines: Bool
+    let fill: Bool
     let color: Color
 
     var body: some View {
         Canvas { context, size in
-            let top = size.height - 25, bottom = size.height + 1
+            let top = size.height - GymBack.line + 4, bottom = size.height + 1
             func corner(_ t: CGFloat, _ side: CGFloat, inset: CGFloat = 0) -> CGPoint {
                 let half = size.width * (0.35 + 0.13 * t) - inset
                 return CGPoint(x: size.width / 2 + side * half, y: top + (bottom - top) * t)
@@ -221,20 +220,16 @@ private struct GymCourt: View {
                 p.closeSubpath()
                 return p
             }
-            if level >= 2 {
-                context.fill(outline(inset: 0), with: .color(color.opacity(0.42)))
-            }
-            let line = GraphicsContext.Shading.color(.white.opacity(level == 1 ? 0.6 : 0.85))
-            context.stroke(outline(inset: 0), with: line, lineWidth: 1.5)
+            if fill { context.fill(outline(inset: 0), with: .color(color.opacity(0.34))) }
+            guard lines else { return }
+            let line = GraphicsContext.Shading.color(.white.opacity(0.5))
+            context.stroke(outline(inset: 0), with: line, lineWidth: 1)
             var middle = Path()
             middle.move(to: CGPoint(x: size.width / 2, y: top + 1))
             middle.addLine(to: CGPoint(x: size.width / 2, y: bottom - 1))
             context.stroke(middle, with: line, lineWidth: 1)
             let ball = CGRect(x: size.width / 2 - 24, y: (top + bottom) / 2 - 6, width: 48, height: 12)
-            context.stroke(Path(ellipseIn: ball), with: line, lineWidth: 1.5)
-            if level >= 2 {
-                context.fill(Path(ellipseIn: ball.insetBy(dx: 18, dy: 4)), with: line)
-            }
+            context.stroke(Path(ellipseIn: ball), with: line, lineWidth: 1)
         }
         .accessibilityHidden(true)
     }
@@ -242,8 +237,6 @@ private struct GymCourt: View {
 
 /// Stage lights from above.
 private struct GymLights: View {
-    let color: Color
-
     var body: some View {
         Canvas { context, size in
             for (x, lean) in [(0.16, 0.16), (0.84, -0.16)] {
@@ -254,7 +247,7 @@ private struct GymLights: View {
                 beam.addLine(to: CGPoint(x: to + 34, y: size.height))
                 beam.addLine(to: CGPoint(x: to - 34, y: size.height))
                 beam.closeSubpath()
-                context.fill(beam, with: .linearGradient(Gradient(colors: [.white.opacity(0.4), .white.opacity(0.02)]),
+                context.fill(beam, with: .linearGradient(Gradient(colors: [.white.opacity(0.2), .white.opacity(0.01)]),
                                                          startPoint: CGPoint(x: from, y: 0), endPoint: CGPoint(x: to, y: size.height)))
             }
         }

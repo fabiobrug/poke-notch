@@ -23,10 +23,11 @@ nonisolated enum Wander {
 
     /// Its path: two slow waves around its own part of the room (`home`, 0…1),
     /// phases and speeds its own (short steps).
-    static func path(seed: Int, at v: Double, home: Double = 0.5) -> Double {
+    /// `reach` shortens its strolls (1 = the usual).
+    static func path(seed: Int, at v: Double, home: Double = 0.5, reach: Double = 1) -> Double {
         let p1 = unit(seed, 0, salt: 7) * 2 * .pi, p2 = unit(seed, 0, salt: 8) * 2 * .pi
         let f1 = 0.22 + 0.1 * unit(seed, 0, salt: 9), f2 = 0.47 + 0.15 * unit(seed, 0, salt: 10)
-        let x = home + 0.16 * sin(f1 * v + p1) + 0.08 * sin(f2 * v + p2)
+        let x = home + reach * (0.16 * sin(f1 * v + p1) + 0.08 * sin(f2 * v + p2))
         return min(0.94, max(0.06, x))
     }
 
@@ -40,15 +41,20 @@ nonisolated enum Wander {
     }
 
     /// Horizontal spot (0…1) at step `tick`.
-    static func spot(seed: Int, tick: Int64, home: Double = 0.5) -> Double {
-        path(seed: seed, at: walked(seed: seed, tick: tick), home: home)
+    static func spot(seed: Int, tick: Int64, home: Double = 0.5, reach: Double = 1) -> Double {
+        path(seed: seed, at: walked(seed: seed, tick: tick), home: home, reach: reach)
     }
 
-    /// Around a golden statue everyone keeps to their side of it, with shorter
-    /// strolls (the same turns, so nobody walks backwards).
-    static func besideStatue(_ x: Double, home: Double) -> Double {
-        let side = home < 0.45 ? 0.08 + home * 0.5 : 0.72 + (home - 0.45) * 0.5
-        return min(0.97, max(0.03, side + (x - home) * 0.5))
+    /// Everyone's own part of the room (its middle, 0…1), left to right: wide ones
+    /// get more of it, so they don't end up in a pile.
+    static func lanes(_ widths: [Double]) -> [Double] {
+        let total = widths.reduce(0, +)
+        guard total > 0 else { return widths.map { _ in 0.5 } }
+        var left = 0.0
+        return widths.map { width in
+            defer { left += width }
+            return (left + width / 2) / total
+        }
     }
 
     /// How far back it stands (0 = front, 1 = back), drifting slowly as it walks.
@@ -56,16 +62,24 @@ nonisolated enum Wander {
         0.5 + 0.5 * sin(0.17 * walked(seed: seed, tick: tick) + unit(seed, 0, salt: 11) * 2 * .pi)
     }
 
+    /// You and your partner keep to the front half of the room, the rest of your
+    /// team to the back half: nobody ever stands in front of you two.
+    static func depth(seed: Int, tick: Int64, inFront: Bool) -> Double {
+        depth(seed: seed, tick: tick) * 0.45 + (inFront ? 0 : 0.55)
+    }
+
     /// Walking during this step (vs. standing).
-    static func isWalking(seed: Int, tick: Int64, home: Double = 0.5) -> Bool {
-        abs(spot(seed: seed, tick: tick, home: home) - spot(seed: seed, tick: tick - 1, home: home)) > stillness
+    static func isWalking(seed: Int, tick: Int64, home: Double = 0.5, reach: Double = 1) -> Bool {
+        abs(spot(seed: seed, tick: tick, home: home, reach: reach)
+            - spot(seed: seed, tick: tick - 1, home: home, reach: reach)) > stillness
     }
 
     /// Facing the way of its latest walk — standing still never turns it around.
-    static func facesRight(seed: Int, tick: Int64, home: Double = 0.5) -> Bool {
+    static func facesRight(seed: Int, tick: Int64, home: Double = 0.5, reach: Double = 1) -> Bool {
         var t = tick
         for _ in 0..<16 {
-            let now = spot(seed: seed, tick: t, home: home), before = spot(seed: seed, tick: t - 1, home: home)
+            let now = spot(seed: seed, tick: t, home: home, reach: reach)
+            let before = spot(seed: seed, tick: t - 1, home: home, reach: reach)
             if abs(now - before) > stillness { return now > before }
             t -= 1
         }
@@ -150,6 +164,8 @@ struct GymScene: View {
 
     /// Tallest figure, in points (the scene's free height).
     private static let budget: CGFloat = 64
+    /// Short strolls: everyone stays around their own part of the room.
+    private static let reach = 0.4
 
     var body: some View {
         let partner = game.activePokemon()
@@ -212,17 +228,15 @@ struct GymScene: View {
                                  personHeight: heights[0], size: geo.size, tick: tick)
                         .zIndex(-1)
                     let ready = GymBuilding.gardenReady(build, now: timeline.date)
-                    GymFrontProps(build: build, size: geo.size, ready: ready, onPick: pick)
+                    GymCandy(size: geo.size, ready: ready, onPick: pick)
                         .zIndex(1.5)
-                        .overlay(alignment: .bottomLeading) {
-                            if picked > 0 {
-                                Text("+\(picked)").font(.poke(11)).foregroundStyle(PokeUI.gold).pokeTextShadow()
-                                    .padding(.leading, 16).padding(.bottom, 20)
-                                    .transition(.offset(y: 8).combined(with: .opacity))
-                            }
-                        }
-                    // Each one strolls around its own part of the room: you first, your partner beside you.
-                    let homes = (0...walkers.count).map { 0.14 + 0.72 * Double($0) / Double(max(1, walkers.count)) }
+                    if picked > 0 {
+                        Text("+\(picked)").font(.poke(11)).foregroundStyle(PokeUI.gold).pokeTextShadow()
+                            .position(x: GymBack.gardenX, y: geo.size.height - GymBack.line - 21)
+                            .zIndex(1.5)
+                            .transition(.offset(y: 8).combined(with: .opacity))
+                    }
+                    let homes = Self.homes(walkers: walkers, heights: heights)
                     // A visitor waits by the door, facing you, until you talk.
                     if let visitor {
                         TrainerSprite(id: visitor.look, figureHeight: heights[0])
@@ -236,7 +250,7 @@ struct GymScene: View {
                             .position(x: geo.size.width - 24, y: geo.size.height - 2 - heights[0] / 2)
                             .zIndex(2)
                     }
-                    walker(seed: 1, home: homes[0], tick: tick, in: geo.size, height: heights[0]) { right in
+                    walker(seed: 1, home: homes[0], tick: tick, in: geo.size, height: heights[0], inFront: true) { right in
                         TrainerSprite(id: game.trainerSpriteID, flipped: right, figureHeight: heights[0])
                             .transaction { $0.animation = nil }
                     }
@@ -264,6 +278,22 @@ struct GymScene: View {
         }
     }
 
+    /// Where everyone strolls: you and your partner in the middle of the room, your
+    /// team on both sides. You first, then the walkers in their order.
+    private static func homes(walkers: [OwnedPokemon], heights: [CGFloat]) -> [Double] {
+        // Left to right, as places in `walkers` (-1 is you; 0 is your partner).
+        let order = (walkers.count > 1 ? [1] : []) + [-1] + (walkers.isEmpty ? [] : [0]) + Array(walkers.indices.dropFirst(2))
+        let widths = order.map { i -> Double in
+            guard i >= 0 else { return Double(heights[0]) * 0.75 }
+            let image = walkers[i].spriteLocalPath.flatMap(SpriteImage.cachedTrimmed)
+            let aspect = image.map { $0.size.width / max(1, $0.size.height) } ?? 1
+            return Double(min(90, max(30, heights[i + 1] * aspect)))
+        }
+        var out = Array(repeating: 0.5, count: walkers.count + 1)
+        for (i, lane) in zip(order, Wander.lanes(widths)) { out[i + 1] = lane }
+        return out
+    }
+
     /// Picks the garden's candy; the number floats up for a moment.
     private func pick() {
         let candy = game.pickGarden()
@@ -280,17 +310,19 @@ struct GymScene: View {
     /// stride, facing where it last walked; nearer walkers stand lower, in front.
     private func walker<Content: View>(seed: Int, home: Double, tick: Int64, in size: CGSize, height: CGFloat,
                                        inFront: Bool = false, @ViewBuilder _ content: (Bool) -> Content) -> some View {
-        let path = Wander.spot(seed: seed, tick: tick, home: home)
-        let x = build.statue ? Wander.besideStatue(path, home: home) : path
-        let depth = Wander.depth(seed: seed, tick: tick)
+        let x = Wander.spot(seed: seed, tick: tick, home: home, reach: Self.reach)
+        let depth = Wander.depth(seed: seed, tick: tick, inFront: inFront)
         let foot = size.height - 3 - CGFloat(depth) * 12
         // Sprites face left: flipped = facing right.
-        return content(Wander.facesRight(seed: seed, tick: tick, home: home))
-            .modifier(Stride(walking: Wander.isWalking(seed: seed, tick: tick, home: home), seed: seed))
+        return content(Wander.facesRight(seed: seed, tick: tick, home: home, reach: Self.reach))
+            .modifier(Stride(walking: Wander.isWalking(seed: seed, tick: tick, home: home, reach: Self.reach), seed: seed))
             .frame(width: 96, height: height, alignment: .bottom)
+            // Its shadow on the floor lifts it off the room behind.
+            .background(alignment: .bottom) {
+                Ellipse().fill(.black.opacity(0.34)).frame(width: min(64, max(14, height * 0.62)), height: 6).offset(y: 3)
+            }
             .position(x: 18 + CGFloat(x) * max(1, size.width - 36), y: foot - height / 2)
-            // Your partner is never hidden behind the others.
-            .zIndex(inFront ? 1.2 : 1 - depth)
+            .zIndex(1 - depth)
             .animation(.linear(duration: Wander.step * 0.95), value: x)
             .animation(.linear(duration: Wander.step * 0.95), value: depth)
     }

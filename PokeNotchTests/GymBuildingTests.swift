@@ -334,12 +334,104 @@ struct GymArtTests {
         }
     }
 
-    @Test func nobodyStopsInFrontOfTheStatue() {
-        for home in [0.14, 0.32, 0.5, 0.68, 0.86] {
-            for tick in stride(from: Int64(0), to: 400, by: 1) {
-                let x = Wander.besideStatue(Wander.spot(seed: 101, tick: tick, home: home), home: home)
-                #expect(!(0.38...0.6).contains(x), "home \(home) stood at \(x)")
-            }
+    @Test func everyoneGetsTheirOwnPartOfTheRoom() {
+        let lanes = Wander.lanes([60, 44, 30, 90, 50])
+        #expect(lanes == lanes.sorted() && lanes.allSatisfy { (0...1).contains($0) })
+        // The wide one has more room around it than the small one.
+        #expect(lanes[4] - lanes[3] > lanes[2] - lanes[1])
+        #expect(Wander.lanes([]).isEmpty && Wander.lanes([40]) == [0.5])
+        // Short strolls stay near home.
+        for tick in stride(from: Int64(0), to: 400, by: 1) {
+            #expect(abs(Wander.spot(seed: 138, tick: tick, home: 0.5, reach: 0.4) - 0.5) < 0.1)
+        }
+    }
+
+    @Test func nobodyStandsInFrontOfYouAndYourPartner() {
+        for tick in stride(from: Int64(0), to: 400, by: 1) {
+            let you = Wander.depth(seed: 1, tick: tick, inFront: true)
+            let team = Wander.depth(seed: 138, tick: tick, inFront: false)
+            #expect((0...0.45).contains(you) && (0.55...1).contains(team))
+        }
+    }
+}
+
+struct GymDecorTests {
+    @Test func everythingYouOwnShowsAtFirst() {
+        let b = everything(3, statue: true)
+        #expect(b.shown(.training) == [1, 2, 3] && b.shown(.crew) == [1, 2, 3] && b.shown(.floor) == [1, 2, 3])
+        // These replace each other: only the best one shows.
+        #expect(b.shown(.stands) == [3] && b.shown(.healing) == [3] && b.shown(.garden) == [3])
+        #expect(b.showsStatue)
+        #expect(GymPart.allCases.allSatisfy { GymBuild().shown($0).isEmpty } && !GymBuild().showsStatue)
+        #expect(built([.training: 2]).shown(.training) == [1, 2])
+    }
+
+    @Test func oneThingHidesAndComesBack() {
+        var b = everything(3, statue: true)
+        b.toggle(.training, 1)
+        #expect(b.shown(.training) == [2, 3] && b.shown(.crew) == [1, 2, 3])
+        b.toggle(.training, 1)
+        #expect(b.shown(.training) == [1, 2, 3])
+        b.toggleStatue()
+        #expect(!b.showsStatue)
+        b.toggleStatue()
+        #expect(b.showsStatue && b == everything(3, statue: true))
+    }
+
+    @Test func youPickWhichStandsYouSee() {
+        var b = built([.stands: 3])
+        b.toggle(.stands, 1)
+        #expect(b.shown(.stands) == [1])
+        b.toggle(.stands, 2)
+        #expect(b.shown(.stands) == [2])
+        // Picking the one you see hides them all.
+        b.toggle(.stands, 2)
+        #expect(b.shown(.stands).isEmpty)
+        b.toggle(.stands, 3)
+        #expect(b.shown(.stands) == [3])
+    }
+
+    @Test func somethingNewAlwaysShows() {
+        var b = built([.stands: 1, .training: 1])
+        b.toggle(.stands, 1)
+        b.toggle(.training, 1)
+        b.levels[GymPart.stands.rawValue] = 2
+        b.levels[GymPart.training.rawValue] = 2
+        #expect(b.shown(.stands) == [2] && b.shown(.training) == [2])
+    }
+
+    @Test func youCantToggleWhatYouDontOwn() {
+        var b = built([.training: 1])
+        b.toggle(.training, 2)
+        b.toggle(.training, 0)
+        b.toggle(.garden, 1)
+        b.toggleStatue()
+        #expect(b.hidden.isEmpty)
+    }
+
+    @Test func hiddenThingsKeepWorking() {
+        var b = everything(3, statue: true)
+        let before = GymBuilding.prize(kind: .regular, won: true, rank: .gymLeader, reputation: 0, build: b, heritage: 0)
+        for part in GymPart.allCases { for level in b.shown(part).sorted() { b.toggle(part, level) } }
+        b.toggleStatue()
+        #expect(GymPart.allCases.allSatisfy { b.shown($0).isEmpty } && !b.showsStatue)
+        #expect(b.stars == 5 && b.gymLevel == GymBuilding.maxGymLevel && GymBuilding.gardenReady(b, now: now) == 3)
+        #expect(GymBuilding.prize(kind: .regular, won: true, rank: .gymLeader, reputation: 0, build: b, heritage: 0) == before)
+        #expect(GymBuilding.pdl(-40, build: b) == -20)
+    }
+
+    @Test func whatYouHidIsSavedAndOldSavesHideNothing() throws {
+        var b = everything(2)
+        b.toggle(.crew, 2)
+        let back = try JSONDecoder().decode(GymBuild.self, from: JSONEncoder().encode(b))
+        #expect(back == b && back.shown(.crew) == [1])
+        let old = try JSONDecoder().decode(GymBuild.self, from: Data(#"{"funds": 10, "levels": {"crew": 2}}"#.utf8))
+        #expect(old.hidden.isEmpty && old.shown(.crew) == [1, 2])
+    }
+
+    @Test func everyPieceHasItsName() {
+        for part in GymPart.allCases {
+            #expect(Set((1...3).map(part.piece)).count == 3)
         }
     }
 }
