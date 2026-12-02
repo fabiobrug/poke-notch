@@ -17,8 +17,22 @@ PokeNotch has no evolution stones and no trading, so some Pokémon evolve in a d
 - **Your partner is the one that evolves.** To evolve another Pokémon, make it your partner.
 - **PokeNotch always asks first.** Nothing evolves on its own.
 - **If there's more than one choice, you pick.**
+- **If another choice comes later, the evolution screen tells you.** See [Worth waiting for](#worth-waiting-for).
 - **Day** is from 5 a.m. to 5 p.m. **Night** is from 7 p.m. to 5 a.m.
 - Of 502 evolutions, 140 are different from the games. They're all listed below.
+
+## Worth waiting for
+
+These Pokémon have evolutions that come at different times. When the first one is ready, the evolution screen also shows what you'd get by waiting, like **If you wait: Scizor at Lv 36**. To wait, press **Later**. An evolution can't be undone.
+
+| Pokémon | First | If you wait |
+| --- | --- | --- |
+| Scyther | Kleavor, level 30 | Scizor, level 36 |
+| Poliwhirl | Poliwrath, level 30 | Politoed, level 36 |
+| Slowpoke | Slowking, level 36 | Slowbro, level 37 |
+| Snorunt | Froslass, level 30 | Glalie, level 42 |
+| Nincada | Ninjask, level 20 | Shedinja, level 40 |
+| Eevee | Depends on friendship and level | See the list below |
 
 ## Eevee
 

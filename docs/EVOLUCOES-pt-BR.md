@@ -17,8 +17,22 @@ O PokeNotch não tem pedras de evolução nem trocas, então alguns Pokémon evo
 - **Quem evolui é o seu parceiro.** Para evoluir outro Pokémon, coloque ele como parceiro.
 - **O PokeNotch sempre pergunta antes.** Nada evolui sozinho.
 - **Se houver mais de uma opção, você escolhe.**
+- **Se outra opção vier depois, a tela de evolução avisa.** Veja [Vale esperar](#vale-esperar).
 - **Dia** é das 5h às 17h. **Noite** é das 19h às 5h.
 - De 502 evoluções, 140 são diferentes dos jogos. Todas estão na lista abaixo.
+
+## Vale esperar
+
+Estes Pokémon têm evoluções que chegam em momentos diferentes. Quando a primeira fica pronta, a tela de evolução também mostra o que vem se você esperar, como **If you wait: Scizor at Lv 36**. Para esperar, clique em **Later**. Uma evolução não pode ser desfeita.
+
+| Pokémon | Primeiro | Se você esperar |
+| --- | --- | --- |
+| Scyther | Kleavor, nível 30 | Scizor, nível 36 |
+| Poliwhirl | Poliwrath, nível 30 | Politoed, nível 36 |
+| Slowpoke | Slowking, nível 36 | Slowbro, nível 37 |
+| Snorunt | Froslass, nível 30 | Glalie, nível 42 |
+| Nincada | Ninjask, nível 20 | Shedinja, nível 40 |
+| Eevee | Depende da amizade e do nível | Veja a lista abaixo |
 
 ## Eevee
 
