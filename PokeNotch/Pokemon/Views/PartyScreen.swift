@@ -70,12 +70,27 @@ struct PokemonIcon: View {
     /// Points per icon pixel (1 = 40×30 pt).
     var scale: CGFloat = 1
 
-    @State private var iconPath: String?
+    /// The icon this view downloaded, with the Pokémon it's for. Grids reuse a slot
+    /// for another Pokémon (the PC Box's 30 slots when you change boxes), and a
+    /// path kept on its own went on showing the previous Pokémon's icon.
+    @State private var downloaded: Downloaded?
+
+    struct Downloaded: Equatable {
+        let pokemonID: Int
+        let path: String
+    }
+
+    /// The icon to draw for `pokemonID`: the download only if it's this Pokémon's.
+    nonisolated static func iconPath(for pokemonID: Int, downloaded: Downloaded?,
+                                     cached: (Int) -> String? = PokemonIconArt.cachedPath) -> String? {
+        if let downloaded, downloaded.pokemonID == pokemonID { return downloaded.path }
+        return cached(pokemonID)
+    }
 
     var body: some View {
         let w = PokemonIconArt.pixelSize.width * scale, h = PokemonIconArt.pixelSize.height * scale
         Group {
-            if let path = iconPath ?? PokemonIconArt.cachedPath(pokemonID) {
+            if let path = Self.iconPath(for: pokemonID, downloaded: downloaded) {
                 SpriteImage(path: path, size: w)
                     .frame(width: w, height: h)
             } else {
@@ -85,7 +100,9 @@ struct PokemonIcon: View {
         }
         .frame(width: w, height: h)
         .task(id: pokemonID) {
-            if iconPath == nil { iconPath = await PokemonIconArt.ensure(pokemonID) }
+            guard Self.iconPath(for: pokemonID, downloaded: downloaded) == nil else { return }
+            let id = pokemonID
+            if let path = await PokemonIconArt.ensure(id) { downloaded = Downloaded(pokemonID: id, path: path) }
         }
     }
 }

@@ -22,8 +22,24 @@ struct SpriteImage: View {
     /// shifted down by exactly that empty space, keeping their relative size.
     var grounded = false
 
-    @State private var image: NSImage?
+    /// The decoded image with the sprite it's for. Grids reuse a view for another
+    /// Pokémon (the PC Box's slots when you change boxes): an image kept on its
+    /// own showed the previous Pokémon until the new one loaded.
+    @State private var loaded: Loaded?
+    /// Set once the ground metrics are measured, to redraw. The value drawn always
+    /// comes from `groundCache` for the current sprite, never a previous one's.
     @State private var ground: Ground?
+
+    private struct Loaded {
+        let key: NSString
+        let image: NSImage
+    }
+
+    /// The image for the current path, if it's decoded.
+    private var shownImage: NSImage? {
+        if let loaded, loaded.key == cacheKey { return loaded.image }
+        return cacheKey.flatMap { Self.cache.object(forKey: $0) }
+    }
 
     /// Empty space under the creature (fraction of the image height) and the
     /// image's height/width ratio.
@@ -45,7 +61,7 @@ struct SpriteImage: View {
 
     var body: some View {
         ZStack {
-            if let image = image ?? cacheKey.flatMap({ Self.cache.object(forKey: $0) }) {
+            if let image = shownImage {
                 if silhouette {
                     Image(nsImage: image)
                         .renderingMode(.template)
@@ -66,27 +82,31 @@ struct SpriteImage: View {
         .offset(y: groundShift)
         .frame(width: size, height: size)
         .task(id: cacheKey) {
+            let image: NSImage?
             if let key = cacheKey, let cached = Self.cache.object(forKey: key) {
                 image = cached
             } else {
                 image = await Self.loadImage(path, trimmed: trimmed)
                 if let key = cacheKey, let image { Self.cache.setObject(image, forKey: key) }
             }
+            if let key = cacheKey, let image { loaded = Loaded(key: key, image: image) } else { loaded = nil }
             guard grounded, let key = cacheKey as String? else { return }
             if let cached = Self.groundCache[key] { ground = cached; return }
+            var measured: Ground?
             if trimmed, let image {
                 // Trimmed sprites have no padding: only the letterbox matters.
-                ground = Ground(bottomPad: 0, aspect: image.size.height / max(1, image.size.width))
+                measured = Ground(bottomPad: 0, aspect: image.size.height / max(1, image.size.width))
             } else if let data = await Self.loadData(path) {
-                ground = await Task.detached(priority: .utility) { Self.groundMetrics(data) }.value
+                measured = await Task.detached(priority: .utility) { Self.groundMetrics(data) }.value
             }
-            if let ground { Self.groundCache[key] = ground }
+            if let measured { Self.groundCache[key] = measured }
+            ground = measured
         }
     }
 
     /// How far to push the sprite down so its lowest pixel meets the frame's bottom.
     private var groundShift: CGFloat {
-        guard grounded, let g = ground ?? cacheKey.flatMap({ Self.groundCache[$0 as String] }) else { return 0 }
+        guard grounded, let g = cacheKey.flatMap({ Self.groundCache[$0 as String] }) else { return 0 }
         // scaledToFit: a wide sprite is letterboxed (centered) inside the square frame.
         let shown = g.aspect >= 1 ? size : size * g.aspect
         return ((size - shown) / 2 + g.bottomPad * shown).rounded()
