@@ -1,7 +1,7 @@
 name: Release
 
 # Builds PokeNotch.app and publishes it as a GitHub Release with PokeNotch.dmg,
-# PokeNotch.zip and SHA256SUMS.txt attached.
+# PokeNotch.zip, SHA256SUMS.txt and appcast.xml (automatic updates) attached.
 #
 # Two ways to release (see docs/RELEASING.md):
 #   - Actions tab → Release → Run workflow, type a version (e.g. 1.2.0). This tags the
@@ -63,6 +63,23 @@ jobs:
             echo "prerelease=$PRERELEASE"
           } >> "$GITHUB_OUTPUT"
 
+      # Updates are signed with the SPARKLE_PRIVATE_KEY secret (scripts/setup-updates.sh).
+      # A fork without it still gets a release, just without automatic updates. Here, a
+      # release without it would leave whoever installs it without updates: stop instead.
+      - name: Check the update key
+        id: updates
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -n "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "on=1" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REPOSITORY" = "kizzcross/poke-notch" ]; then
+            echo "::error::The SPARKLE_PRIVATE_KEY secret is missing. Run scripts/setup-updates.sh once."
+            exit 1
+          else
+            echo "::warning::No SPARKLE_PRIVATE_KEY secret: this release won't update itself."
+          fi
+
       - name: Toolchain info
         run: xcodebuild -version
 
@@ -70,7 +87,17 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.short }}
           BUILD_NUMBER: ${{ github.run_number }}
+          POKENOTCH_UPDATES: ${{ steps.updates.outputs.on }}
+          POKENOTCH_REPO: ${{ github.repository }}
         run: scripts/make-dmg.sh
+
+      - name: Sign the update
+        if: steps.updates.outputs.on == '1'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          TAG: ${{ steps.version.outputs.tag }}
+          POKENOTCH_REPO: ${{ github.repository }}
+        run: scripts/make-appcast.sh
 
       - name: Upload the build log on failure
         if: failure()
@@ -88,6 +115,7 @@ jobs:
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           ASSETS=(build/release/PokeNotch.dmg build/release/PokeNotch.zip build/release/SHA256SUMS.txt)
+          if [ -f build/release/appcast.xml ]; then ASSETS+=(build/release/appcast.xml); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Re-run for a version that's already out: replace its files.
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
