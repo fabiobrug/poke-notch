@@ -92,17 +92,54 @@ private struct Stride: ViewModifier {
     }
 }
 
+/// A five-pointed star.
+struct RatingStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: rect.midX, y: rect.midY + rect.height * 0.05), r = min(rect.width, rect.height) / 2 * 1.08
+        for i in 0..<10 {
+            let a = Double(i) * .pi / 5 - .pi / 2, k = i.isMultiple(of: 2) ? r : r * 0.48
+            let point = CGPoint(x: c.x + cos(a) * k, y: c.y + sin(a) * k)
+            if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// A gym's stars, out of five.
+struct GymStars: View {
+    let count: Int
+    var size: CGFloat = 8
+    /// Hide the ones you don't have.
+    var filledOnly = false
+
+    var body: some View {
+        HStack(spacing: max(1, size * 0.15)) {
+            ForEach(0..<(filledOnly ? count : 5), id: \.self) { i in
+                RatingStar().fill(i < count ? PokeUI.gold : PokeUI.keyline).frame(width: size, height: size)
+            }
+        }
+        .help("\(GymBuilding.grade(count)) · \(count) of 5 stars")
+    }
+}
+
 /// Your room, alive: the backdrop, your gym's name, and everyone walking around.
 struct GymScene: View {
     @EnvironmentObject var game: GameStore
     let gym: PlayerGym
     let rank: LeagueRank
     let team: [OwnedPokemon]
-    let gymLevel: Int
+    let region: GymRegion
+    let build: GymBuild
+    var reputation = 0
     /// A rival visiting your gym.
     var visitor: LeagueRival?
     var onTalk: () -> Void = {}
+    var onBuild: () -> Void = {}
     let onEdit: () -> Void
+    /// "+2" over the garden, right after you pick it.
+    @State private var picked = 0
 
     /// Tallest figure, in points (the scene's free height).
     private static let budget: CGFloat = 64
@@ -138,12 +175,19 @@ struct GymScene: View {
                 Text(rank == .gymLeader ? gym.name : "\(game.trainerName)'s room")
                     .font(.poke(11)).foregroundStyle(PokeUI.text).pokeTextShadow()
                     .lineLimit(1).minimumScaleFactor(0.6)
-                if !gym.title.isEmpty {
-                    Text("\(game.trainerName), \(gym.title)").font(.poke(8)).foregroundStyle(PokeUI.gold)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                }
+                Text(gym.title.isEmpty ? GymBuilding.grade(build.stars) : "\(game.trainerName), \(gym.title)")
+                    .font(.poke(8)).foregroundStyle(PokeUI.gold).pokeTextShadow()
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 2)
+            Button(action: onBuild) {
+                HStack(spacing: 3) {
+                    if GymBuilding.canBuild(build) { Circle().fill(PokeUI.gold).frame(width: 5, height: 5) }
+                    Text("Build")
+                }
+            }
+            .buttonStyle(PokeMiniButtonStyle())
+            .help("\(GymBuilding.money(build.funds)) of prize money")
             Button("Edit", action: onEdit).buttonStyle(PokeMiniButtonStyle())
         }
         .padding(.horizontal, 8).padding(.top, 6)
@@ -157,6 +201,19 @@ struct GymScene: View {
             let tick = Int64((timeline.date.timeIntervalSince1970 / Wander.step).rounded(.down))
             GeometryReader { geo in
                 ZStack {
+                    GymBackProps(build: build, type: gym.type, region: region, reputation: reputation,
+                                 personHeight: heights[0], size: geo.size, tick: tick)
+                        .zIndex(-1)
+                    let ready = GymBuilding.gardenReady(build, now: timeline.date)
+                    GymFrontProps(build: build, size: geo.size, ready: ready, onPick: pick)
+                        .zIndex(1.5)
+                        .overlay(alignment: .bottomLeading) {
+                            if picked > 0 {
+                                Text("+\(picked)").font(.poke(11)).foregroundStyle(PokeUI.gold).pokeTextShadow()
+                                    .padding(.leading, 16).padding(.bottom, 20)
+                                    .transition(.offset(y: 8).combined(with: .opacity))
+                            }
+                        }
                     // Each one strolls around its own part of the room: you first, your partner beside you.
                     let homes = (0...walkers.count).map { 0.14 + 0.72 * Double($0) / Double(max(1, walkers.count)) }
                     // A visitor waits by the door, facing you, until you talk.
@@ -178,7 +235,8 @@ struct GymScene: View {
                     }
                     ForEach(Array(walkers.enumerated()), id: \.element.uuid) { i, mon in
                         let isPartner = mon.uuid == partner?.uuid
-                        walker(seed: 101 + i * 37, home: homes[i + 1], tick: tick, in: geo.size, height: heights[i + 1]) { right in
+                        walker(seed: 101 + i * 37, home: homes[i + 1], tick: tick, in: geo.size, height: heights[i + 1],
+                               inFront: isPartner) { right in
                             HeightSprite(path: mon.spriteLocalPath, height: heights[i + 1], maxWidth: 90, flipped: right)
                                 // Turning around is instant (an animated flip squashed the sprite).
                                 .transaction { $0.animation = nil }
@@ -199,10 +257,22 @@ struct GymScene: View {
         }
     }
 
+    /// Picks the garden's candy; the number floats up for a moment.
+    private func pick() {
+        let candy = game.pickGarden()
+        guard candy > 0 else { return }
+        game.react(.heart)
+        withAnimation(.easeOut(duration: 0.25)) { picked = candy }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation(.easeIn(duration: 0.3)) { picked = 0 }
+        }
+    }
+
     /// Someone walking: strolls to its next spot at a steady pace with a little
     /// stride, facing where it last walked; nearer walkers stand lower, in front.
     private func walker<Content: View>(seed: Int, home: Double, tick: Int64, in size: CGSize, height: CGFloat,
-                                       @ViewBuilder _ content: (Bool) -> Content) -> some View {
+                                       inFront: Bool = false, @ViewBuilder _ content: (Bool) -> Content) -> some View {
         let x = Wander.spot(seed: seed, tick: tick, home: home)
         let depth = Wander.depth(seed: seed, tick: tick)
         let foot = size.height - 3 - CGFloat(depth) * 12
@@ -211,7 +281,8 @@ struct GymScene: View {
             .modifier(Stride(walking: Wander.isWalking(seed: seed, tick: tick, home: home), seed: seed))
             .frame(width: 96, height: height, alignment: .bottom)
             .position(x: 18 + CGFloat(x) * max(1, size.width - 36), y: foot - height / 2)
-            .zIndex(1 - depth)
+            // Your partner is never hidden behind the others.
+            .zIndex(inFront ? 1.2 : 1 - depth)
             .animation(.linear(duration: Wander.step * 0.95), value: x)
             .animation(.linear(duration: Wander.step * 0.95), value: depth)
     }
@@ -219,9 +290,12 @@ struct GymScene: View {
     private func footer(partner: OwnedPokemon?) -> some View {
         HStack(spacing: 5) {
             TypeChip(type: gym.type, height: 12)
-            Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "GYM LV \(gymLevel)"))
+            Text(rank == .champion ? "CHAMPION" : (rank == .eliteFour ? "ELITE FOUR" : "LV \(build.gymLevel)"))
                 .font(.poke(8.5)).foregroundStyle(rank == .champion ? PokeUI.gold : PokeUI.text.opacity(0.9))
                 .pokeTextShadow()
+                .fixedSize()
+                .help("Gym level \(build.gymLevel) of \(GymBuilding.maxGymLevel)")
+            GymStars(count: build.stars, size: 7)
             Spacer(minLength: 2)
             if let partner {
                 FriendshipHearts(affection: game.affection(of: partner), timeOfDay: TimeOfDay.at(Date()))

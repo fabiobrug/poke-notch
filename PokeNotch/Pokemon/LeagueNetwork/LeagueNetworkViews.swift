@@ -119,6 +119,9 @@ private struct RegionCard: View {
                                 .background(RoundedRectangle(cornerRadius: 3).fill(PokeUI.gold))
                         }
                         Spacer(minLength: 2)
+                        // The best gym you've had there (or have now).
+                        let stars = isCareer ? r.build.stars : game.network.heritage[region.rawValue] ?? 0
+                        if stars > 0 { GymStars(count: stars, size: 7, filledOnly: true) }
                     }
                     detail(unlocked: unlocked, r: r)
                 }
@@ -225,26 +228,41 @@ private struct GymScreen: View {
     @EnvironmentObject var game: GameStore
     let region: GymRegion
     @State private var editing = false
+    @State private var building: Bool
     @State private var talk: RivalTalk?
+
+    init(region: GymRegion, building: Bool = false) {
+        self.region = region
+        _building = State(initialValue: building)
+    }
 
     var body: some View {
         let r = game.regionLeague(region)
         if editing, r.gym != nil {
             GymForm(mode: .edit(region)) { editing = false } onDone: { editing = false }
+        } else if building, r.gym != nil {
+            GymBuildScreen(region: region) { building = false }
         } else if let gym = r.gym {
             VStack(spacing: 5) {
                 HStack(alignment: .top, spacing: 6) {
-                    GymScene(gym: gym, rank: r.rank, team: game.teamMembers(), gymLevel: r.gymLevel,
-                             visitor: talk == nil ? game.rivalVisit?.rival : nil, onTalk: startTalk) { editing = true }
+                    GymScene(gym: gym, rank: r.rank, team: game.teamMembers(), region: region, build: r.build,
+                             reputation: r.reputation, visitor: talk == nil ? game.rivalVisit?.rival : nil,
+                             onTalk: startTalk, onBuild: { building = true }) { editing = true }
                         .frame(width: 250)
                     panel(r)
                 }
                 .frame(height: 131)
                 // The Partner screen's text box: today's tasks, a raid, an egg, the League…
                 TimelineView(.periodic(from: .now, by: 2)) { timeline in
-                    // Takes turns with the day's news, so a visit never hides a raid or a promotion.
-                    if let visitor = game.rivalVisit?.rival, StatusRotation.turn(at: timeline.date, of: 2) == 0 {
+                    // Your gym's own lines take turns with the day's news, so they never hide a raid or a promotion.
+                    let visitor = game.rivalVisit?.rival
+                    let canBuild = GymBuilding.canBuild(r.build)
+                    let turn = StatusRotation.turn(at: timeline.date, of: 1 + (visitor == nil ? 0 : 1) + (canBuild ? 1 : 0))
+                    if let visitor, turn == 0 {
                         PokeDialogBox(text: "\(visitor.name) came to see you. Click to talk.", hasMore: true, onAdvance: startTalk)
+                    } else if canBuild, turn == (visitor == nil ? 0 : 1) {
+                        PokeDialogBox(text: "You have \(GymBuilding.money(r.build.funds)) for your gym. Click to build something.",
+                                      hasMore: true) { building = true }
                     } else {
                         let status = game.homeStatus(now: timeline.date)
                         PokeDialogBox(text: status.detail.isEmpty ? status.title : "\(status.title) \(status.detail)")
@@ -449,20 +467,19 @@ struct GymWindow: View {
 
     private var shown: [OwnedPokemon] { Array(team.prefix(3)) }
 
-    /// You and the first three of your team — to scale once their heights are known.
+    /// You and the first three of your team, to scale once their heights are known
+    /// (everyone smaller when they don't fit side by side).
     @ViewBuilder
     private var lineup: some View {
         let meters = shown.map { game.heightMeters(pokemonID: $0.pokemonID) }
         if !shown.isEmpty, meters.allSatisfy({ $0 != nil }) {
-            let h = RealSize.heights([RealSize.trainerMeters] + meters.compactMap { $0 }, budget: 88)
-            HStack(alignment: .bottom, spacing: 3) {
-                TrainerSprite(id: trainerSprite, figureHeight: h[0])
-                ForEach(Array(shown.enumerated()), id: \.offset) { i, mon in
-                    HeightSprite(path: mon.spriteLocalPath, height: h[i + 1], maxWidth: 64, flipped: true)
-                        .pokemonIdle(amplitude: 1.2, period: 1.6 + Double(i) * 0.2)
-                }
+            ViewThatFits(in: .horizontal) {
+                scaled(meters.compactMap { $0 }, budget: 88)
+                scaled(meters.compactMap { $0 }, budget: 74)
+                scaled(meters.compactMap { $0 }, budget: 62)
+                scaled(meters.compactMap { $0 }, budget: 50)
+                scaled(meters.compactMap { $0 }, budget: 40)
             }
-            .padding(.bottom, 3)
         } else {
             HStack(alignment: .bottom, spacing: -8) {
                 TrainerSprite(id: trainerSprite, size: 80)
@@ -474,6 +491,18 @@ struct GymWindow: View {
                 }
             }
         }
+    }
+
+    private func scaled(_ meters: [Double], budget: CGFloat) -> some View {
+        let h = RealSize.heights([RealSize.trainerMeters] + meters, budget: budget)
+        return HStack(alignment: .bottom, spacing: 3) {
+            TrainerSprite(id: trainerSprite, figureHeight: h[0])
+            ForEach(Array(shown.enumerated()), id: \.offset) { i, mon in
+                HeightSprite(path: mon.spriteLocalPath, height: h[i + 1], maxWidth: 64, flipped: true)
+                    .pokemonIdle(amplitude: 1.2, period: 1.6 + Double(i) * 0.2)
+            }
+        }
+        .padding(.bottom, 3)
     }
 }
 
