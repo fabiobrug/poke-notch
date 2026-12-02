@@ -1124,7 +1124,7 @@ final class WindowManager: NSObject {
             )
         }
         if hud.current != nil {
-            let bodyW = max(baseWidth, HUDController.drawerMinWidth) + FloatingNotchView.featureCompanionWidth
+            let bodyW = NotchWings.width(HUDController.drawerMinWidth, around: baseWidth) + FloatingNotchView.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight + HUDController.drawerHeight)
         }
         if gameStore.leagueToast != nil {

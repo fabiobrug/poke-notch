@@ -1322,7 +1322,7 @@ struct FloatingNotchView: View {
             return CGSize(width: LeagueToastMetrics.width(base: baseWidth) + extra, height: baseHeight)
         }
         if key == "hud" {
-            let bodyW = max(baseWidth, HUDController.drawerMinWidth) + Self.featureCompanionWidth
+            let bodyW = NotchWings.width(HUDController.drawerMinWidth, around: baseWidth) + Self.featureCompanionWidth
             return CGSize(width: bodyW + extra, height: baseHeight + HUDController.drawerHeight)
         }
         if key == "onboarding-lock" {

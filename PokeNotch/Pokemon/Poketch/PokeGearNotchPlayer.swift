@@ -16,9 +16,11 @@ struct PokeGearNotchPlayer: View {
     @ObservedObject var volume: VolumeService
     @EnvironmentObject private var nowPlaying: NowPlayingService
     @EnvironmentObject private var game: GameStore
+    @EnvironmentObject private var settings: NotchSettings
 
-    /// Text in the middle stays below the camera housing (it hides the top ~32 pt).
-    static let cameraClearance: CGFloat = 38
+    /// Text in the middle stays below the camera housing: 6 pt under the real
+    /// notch (32 pt at "Default" scaling, ~38 with "More Space").
+    static func cameraClearance(notchHeight: CGFloat) -> CGFloat { max(38, notchHeight + 6) }
 
     var body: some View {
         let playing = track.isPlaying
@@ -36,7 +38,7 @@ struct PokeGearNotchPlayer: View {
                 .frame(width: 100)
 
                 center(playing: playing)
-                    .padding(.top, Self.cameraClearance)
+                    .padding(.top, Self.cameraClearance(notchHeight: CGFloat(settings.collapsedHeight)))
 
                 // Right: the partner dancing, and the volume.
                 VStack(spacing: 6) {
