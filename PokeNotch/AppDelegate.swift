@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The PokéDock: PokeNotch's own Dock at the bottom of the screen.
     lazy var pokeDock = PokeDockController(hub: .shared, game: gameStore, calendar: calendar, nowPlaying: nowPlaying)
     private var didStartServices = false
+    private var dailyBackup: AnyCancellable?
     private lazy var windowManager = WindowManager(
         settings: settings,
         appState: appState,
@@ -77,6 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         // A new version saves a copy of the game before anything else runs.
         gameStore.backUpOnUpdate(version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")
+        // And one copy a day: now, and when the day changes or the Mac wakes up.
+        gameStore.backUpDaily()
+        dailyBackup = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { _ = self?.gameStore.backUpDaily() } }
         // The Pokétch state and the PokéDock come up first so the menu bar icon's
         // menu already lists the dock.
         PoketchHub.shared.attach(extras: gameStore.extras, game: gameStore)

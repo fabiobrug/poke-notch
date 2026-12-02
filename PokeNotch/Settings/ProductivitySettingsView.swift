@@ -119,7 +119,7 @@ struct ProductivitySettingsView: View {
     private var saveDataCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Save data").font(.headline)
-            Text("Export your whole game (Pokémon, badges, eggs, progress) to a .pokenotch file, or restore one. Tokens and typed text are never part of a save.")
+            Text("Export your whole game (Pokémon, badges, eggs, progress) to a .pokenotch file, or restore one. PokeNotch also keeps a copy of each of the last 7 days. Tokens and typed text are never part of a save.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Button("Export Save…", action: exportSave)

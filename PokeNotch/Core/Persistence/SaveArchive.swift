@@ -234,6 +234,32 @@ extension GameStore {
         return writeAutomaticBackup(reason: "update-from-\(last ?? "older")")
     }
 
+    static var dailyBackupsKept: Int { 7 }
+
+    /// One copy of the game a day (SaveBackups/daily-<time>.pokenotch), keeping the
+    /// last seven. Only the daily copies are ever deleted, and only after today's is
+    /// written: the ones from updates, imports and new games stay.
+    @discardableResult
+    func backUpDaily(now: Date = Date()) -> URL? {
+        guard !extras.isUserSaveUnderTests, !allOwned().isEmpty else { return nil }
+        let today = "daily-" + Persistence.timestamp(now).prefix(10)
+        guard !dailyBackups().contains(where: { $0.lastPathComponent.hasPrefix(today) }),
+              let url = writeAutomaticBackup(reason: "daily", now: now) else { return nil }
+        for old in dailyBackups().dropFirst(Self.dailyBackupsKept) where old.lastPathComponent != url.lastPathComponent {
+            try? FileManager.default.removeItem(at: old)
+        }
+        return url
+    }
+
+    /// The daily copies, newest first (their names sort by date).
+    private func dailyBackups() -> [URL] {
+        let folder = extras.directory.appendingPathComponent("SaveBackups", isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.wholeMatch(of: /daily-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.pokenotch/) != nil }
+            .sorted(by: >)
+            .map { folder.appendingPathComponent($0) }
+    }
+
     /// A safety copy written automatically before an import replaces everything.
     @discardableResult
     func writeAutomaticBackup(reason: String, now: Date = Date()) -> URL? {

@@ -247,3 +247,70 @@ struct NewGameTests {
         #expect(store.xp.playerProgress().totalXP == 9_999)
     }
 }
+
+/// A copy of the game a day, keeping the last seven.
+@MainActor
+struct DailyBackupTests {
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("pokenotch-daily-\(UUID().uuidString)", isDirectory: true)
+    private let start = Date(timeIntervalSince1970: 1_790_000_000)
+
+    private func makeGame(withPokemon: Bool = true) throws -> GameStore {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        context.insert(GameSettings())
+        context.insert(PlayerProgress())
+        let store = GameStore(context: context, extras: GameExtrasStore(url: folder.appendingPathComponent("extras.json")),
+                              defaults: makeTestDefaults())
+        if withPokemon { addMon(context, level: 30, speciesID: 123) }
+        return store
+    }
+
+    private func files() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("SaveBackups").path)) ?? []).sorted()
+    }
+
+    private func day(_ n: Int) -> Date { Calendar.current.date(byAdding: .day, value: n, to: start)! }
+
+    @Test func onceADayAndItOpens() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try makeGame()
+        let url = try #require(store.backUpDaily(now: day(0)))
+        #expect(store.backUpDaily(now: day(0)) == nil && files().count == 1)
+        #expect(try SaveArchive.decode(Data(contentsOf: url)).pokemon.first?.speciesID == 123)
+        // A relaunch on the same day doesn't make another one; the next day does.
+        #expect(try makeGame().backUpDaily(now: day(0)) == nil)
+        #expect(store.backUpDaily(now: day(1)) != nil && files().count == 2)
+    }
+
+    @Test func keepsSevenAndTouchesNothingElse() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try makeGame()
+        let others = ["before-new-game-2026-12-02.pokenotch", "update-from-1.3.1-2026-01-01_00-00-00.pokenotch",
+                      "before-import-2020-01-01_00-00-00.pokenotch", "daily-mine.pokenotch", "daily-2020-01-01_00-00-00.txt"]
+        let backups = folder.appendingPathComponent("SaveBackups")
+        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        for name in others { try Data("x".utf8).write(to: backups.appendingPathComponent(name)) }
+
+        var made: [String] = []
+        for n in 0..<12 { made.append(try #require(store.backUpDaily(now: day(n))).lastPathComponent) }
+        #expect(files() == (others + made.suffix(7)).sorted())
+    }
+
+    @Test func nothingIsDeletedWhenTheCopyFails() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try makeGame()
+        for n in 0..<7 { store.backUpDaily(now: day(n)) }
+        let before = files()
+        let backups = folder.appendingPathComponent("SaveBackups")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: backups.path)
+        #expect(store.backUpDaily(now: day(8)) == nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups.path)
+        #expect(files() == before)
+    }
+
+    @Test func aGameWithoutPokemonIsNotCopied() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(try makeGame(withPokemon: false).backUpDaily(now: day(0)) == nil && files().isEmpty)
+    }
+}
