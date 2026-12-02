@@ -129,6 +129,17 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         dayLogs[key] = entry
     }
 
+    /// The side-state of a new game: everything from zero, except what isn't progress
+    /// (the Pokétch and PokéDock) and what GitHub already paid for.
+    func newGame() -> GameExtrasState {
+        var fresh = GameExtrasState()
+        fresh.poketch = poketch
+        fresh.poketch.walkerID = nil
+        fresh.gitHub.processed = gitHub.processed
+        fresh.gitHub.repoLanguages = gitHub.repoLanguages
+        return fresh
+    }
+
     /// Resets the daily counters when the day changes.
     mutating func rollDay(now: Date, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: now)
@@ -182,12 +193,7 @@ final class GameExtrasStore {
         update(now: now) { _ in }
     }
 
-    func reset() {
-        state = GameExtrasState()
-        persist()
-    }
-
-    /// Replaces the whole side-state (save import).
+    /// Replaces the whole side-state (save import, new game).
     func replace(with newState: GameExtrasState) {
         state = newState
         persist()

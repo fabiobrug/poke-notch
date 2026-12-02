@@ -873,19 +873,24 @@ final class GameStore: ObservableObject {
 
     // MARK: - Internals
 
-    /// Wipes all player data (Pokémon, progress, encounters, commit history) so the
-    /// user starts over from the starter selection. Keeps GameSettings (keyboard/
-    /// GitHub prefs). The caller flips `hasCompletedOnboarding` to replay onboarding.
-    func resetAccount() {
+    /// Starts a new game: wipes the Pokémon and all progress, so you choose a starter
+    /// again. The game you had is backed up first; without that copy nothing is wiped
+    /// and this returns false. Keeps what isn't game progress: GameSettings, the
+    /// Pokétch and PokéDock, and which commits already paid (so they don't pay again).
+    /// The caller flips `hasCompletedOnboarding` to replay onboarding.
+    @discardableResult
+    func resetAccount(now: Date = Date()) -> Bool {
+        if !allOwned().isEmpty {
+            guard writeAutomaticBackup(reason: "before-new-game", now: now) != nil else { return false }
+        }
         for mon in allOwned() { context.delete(mon) }
         for encounter in pendingEncounters() { context.delete(encounter) }
         for progress in (try? context.fetch(FetchDescriptor<PlayerProgress>())) ?? [] { context.delete(progress) }
         for day in (try? context.fetch(FetchDescriptor<DailyActivity>())) ?? [] { context.delete(day) }
-        for commit in (try? context.fetch(FetchDescriptor<ProcessedCommit>())) ?? [] { context.delete(commit) }
         for expedition in (try? context.fetch(FetchDescriptor<Expedition>())) ?? [] { context.delete(expedition) }
         save()
 
-        extras.reset()
+        extras.replace(with: extras.state.newGame())
         fightLog.remove()
         battle = nil
         raidHit = nil
@@ -898,7 +903,9 @@ final class GameStore: ObservableObject {
         deferredEvolution = nil
         refresh()
         refreshEncounter()
+        objectWillChange.send()
         Log.pokemon.info("account reset")
+        return true
     }
 
     private func activate(_ mon: OwnedPokemon) {

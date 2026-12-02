@@ -166,3 +166,84 @@ struct UpdateBackupTests {
         #expect(store.defaults.string(forKey: "lastLaunchedVersion") == "1.3.1")
     }
 }
+
+/// Starting a new game: the old one is always kept first, and what isn't game
+/// progress stays.
+@MainActor
+struct NewGameTests {
+    private func makeGame(in folder: URL) throws -> GameStore {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let context = ModelContext(try Persistence.makeContainer(inMemory: true))
+        context.insert(GameSettings())
+        context.insert(PlayerProgress())
+        context.insert(ProcessedCommit(sha: "abc", repository: "me/app", author: "me", committedAt: Date()))
+        let store = GameStore(context: context, extras: GameExtrasStore(url: folder.appendingPathComponent("extras.json")),
+                              defaults: makeTestDefaults())
+        let mon = addMon(context, level: 42, speciesID: 254)
+        store.xp.playerProgress().totalXP = 9_999
+        store.extras.update {
+            $0.candy = 50
+            $0.badges = ["kanto-brock"]
+            $0.poketch.memo = "Buy milk"
+            $0.poketch.walkerID = mon.uuid
+            $0.gitHub.processed = ["pr:1"]
+            $0.gitHub.prsMerged = 3
+        }
+        store.save()
+        return store
+    }
+
+    private func tempFolder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("pokenotch-new-game-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    @Test func theOldGameIsBackedUpAndComesBack() throws {
+        let folder = tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try makeGame(in: folder)
+        #expect(store.resetAccount())
+
+        let backups = folder.appendingPathComponent("SaveBackups")
+        let files = try FileManager.default.contentsOfDirectory(at: backups, includingPropertiesForKeys: nil)
+        #expect(files.count == 1)
+        let file = try #require(files.first)
+        #expect(file.lastPathComponent.hasPrefix("before-new-game-"))
+
+        store.importSave(try SaveArchive.decode(Data(contentsOf: file)))
+        #expect(store.allOwned().first?.level == 42)
+        #expect(store.xp.playerProgress().totalXP == 9_999)
+        #expect(store.extras.state.badges == ["kanto-brock"] && store.extras.state.candy == 50)
+    }
+
+    @Test func onlyTheProgressStartsOver() throws {
+        let folder = tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try makeGame(in: folder)
+        #expect(store.resetAccount())
+
+        #expect(store.needsStarter && store.allOwned().isEmpty)
+        #expect(store.xp.playerProgress().totalXP == 0)
+        let extras = store.extras.state
+        #expect(extras.badges.isEmpty && extras.candy == 0 && extras.gitHub.prsMerged == 0)
+        // Your notes and Dock stay; the Pokémon that was walking doesn't exist anymore.
+        #expect(extras.poketch.memo == "Buy milk" && extras.poketch.walkerID == nil)
+        // Commits and pull requests that already paid don't pay again.
+        #expect(extras.gitHub.processed == ["pr:1"])
+        #expect(try store.context.fetch(FetchDescriptor<ProcessedCommit>()).map(\.sha) == ["abc"])
+        // It's on disk too.
+        let saved = GameExtrasStore(url: folder.appendingPathComponent("extras.json")).state
+        #expect(saved.badges.isEmpty && saved.poketch.memo == "Buy milk")
+    }
+
+    @Test func withoutABackupNothingIsWiped() throws {
+        let folder = tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try makeGame(in: folder)
+        // A file where the backup folder should be: the copy can't be written.
+        try Data().write(to: folder.appendingPathComponent("SaveBackups"))
+
+        #expect(store.resetAccount() == false)
+        #expect(store.allOwned().count == 1 && store.extras.state.badges == ["kanto-brock"])
+        #expect(store.xp.playerProgress().totalXP == 9_999)
+    }
+}
