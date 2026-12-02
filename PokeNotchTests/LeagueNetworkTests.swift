@@ -15,15 +15,11 @@ import Testing
 struct LeagueNetworkRulesTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test func pdlAndGymLevelFollowTheBalanceTable() {
+    @Test func pdlFollowsTheBalanceTable() {
         #expect(LeagueBalance.pdlDelta(kind: .regular, won: true) == 15)
         #expect(LeagueBalance.pdlDelta(kind: .tough, won: true) == 30)
         #expect(LeagueBalance.pdlDelta(kind: .regular, won: false) == -20)
         #expect(LeagueBalance.pdlDelta(kind: .rival, won: false) == -40)
-        #expect(LeagueBalance.gymLevel(wins: 0) == 1)
-        #expect(LeagueBalance.gymLevel(wins: 5) == 2)
-        #expect(LeagueBalance.gymLevel(wins: 159) == 9)
-        #expect(LeagueBalance.gymLevel(wins: 5_000) == 10)
     }
 
     @Test func everyRegionHasEightLeadersFourEliteAndAChampion() {

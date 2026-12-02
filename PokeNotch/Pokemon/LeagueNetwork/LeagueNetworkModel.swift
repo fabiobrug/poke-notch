@@ -283,6 +283,8 @@ nonisolated struct RegionLeagueState: Codable, Sendable, Equatable {
     var lastTitleChallengeAt: Date?
     /// One-time rewards already announced ("reign-7").
     var milestones: Set<String> = []
+    /// What you've built in this gym, and its prize money.
+    var build = GymBuild()
 
     init() {}
 
@@ -308,13 +310,14 @@ nonisolated struct RegionLeagueState: Codable, Sendable, Equatable {
         displacedNPC = c.value(.displacedNPC, or: nil)
         lastTitleChallengeAt = c.value(.lastTitleChallengeAt, or: nil)
         milestones = c.value(.milestones, or: [])
+        build = c.value(.build, or: GymBuild())
     }
 
     var isFounded: Bool { gym != nil }
-    var gymLevel: Int { LeagueBalance.gymLevel(wins: wins) }
+    var gymLevel: Int { build.gymLevel }
 
     /// What's left of a region after you leave it: the world (news, the members'
-    /// ranking drift) carries on; your seat, team and record don't.
+    /// ranking drift) carries on; your seat, record and everything you built don't.
     func retired() -> RegionLeagueState {
         var r = RegionLeagueState()
         r.news = news
@@ -417,6 +420,15 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     /// A rival standing in your gym right now.
     var visit: RivalVisit?
     var lastVisitAt: Date?
+    /// The gyms you left, newest first.
+    var pastGyms: [PastGym] = []
+    /// The most stars each region's gym had when you left it: yours for good.
+    var heritage: [String: Int] = [:]
+    /// Regions where you raised the golden statue.
+    var statues: Set<String> = []
+
+    /// Every star you've brought with you.
+    var heritageStars: Int { heritage.values.reduce(0) { $0 + min(5, max(0, $1)) } }
 
     init() {}
 
@@ -439,6 +451,9 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
         career = c.value(.career, or: CareerRecord())
         visit = c.value(.visit, or: nil)
         lastVisitAt = c.value(.lastVisitAt, or: nil)
+        pastGyms = c.value(.pastGyms, or: [])
+        heritage = c.value(.heritage, or: [:])
+        statues = c.value(.statues, or: [])
     }
 
     func region(_ region: GymRegion) -> RegionLeagueState { regions[region.rawValue] ?? RegionLeagueState() }

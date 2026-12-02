@@ -82,12 +82,6 @@ nonisolated enum LeagueBalance {
     static let hardLevelBonus = 2
     static let hardTraining = 0.08
 
-    /// Gym level 1–10 from defenses won.
-    static let gymLevelThresholds = [0, 5, 12, 22, 35, 50, 70, 95, 125, 160]
-    static func gymLevel(wins: Int) -> Int {
-        gymLevelThresholds.lastIndex(where: { wins >= $0 }).map { $0 + 1 } ?? 1
-    }
-
     static func pdlDelta(kind: LeagueChallengeKind, won: Bool) -> Int {
         if won { return kind.isHard ? hardWinPDL : winPDL }
         return -(kind.isHard ? hardLossPDL : lossPDL)
@@ -441,50 +435,54 @@ nonisolated struct StrengthMon: Sendable, Equatable {
 }
 
 /// Your gym's type bonus in League battles: Pokémon of that type get stronger
-/// stats, and moves of that type hit harder — whoever uses them.
+/// stats, and moves of that type hit harder — whoever uses them. A better battle
+/// floor (`floor`, 0…3) makes both a little stronger.
 nonisolated enum LeagueTypeBonus {
+    static func statBonus(floor: Int) -> Double { LeagueBalance.typeStatBonus + GymBuilding.floorStats[min(3, max(0, floor))] }
+    static func movePower(floor: Int) -> Double { LeagueBalance.typeMovePower + GymBuilding.floorMoves[min(3, max(0, floor))] }
+
     static func applies(to types: [String], gymType: String?) -> Bool {
         guard let gymType else { return false }
         return types.contains(gymType)
     }
 
     /// +10% to every stat for a Pokémon of your type.
-    static func stats(_ s: BattleStats, types: [String], gymType: String?) -> BattleStats {
+    static func stats(_ s: BattleStats, types: [String], gymType: String?, floor: Int = 0) -> BattleStats {
         guard applies(to: types, gymType: gymType) else { return s }
-        let k = 1 + LeagueBalance.typeStatBonus
+        let k = 1 + statBonus(floor: floor)
         func up(_ v: Int) -> Int { Int((Double(v) * k).rounded()) }
         return BattleStats(maxHP: up(s.maxHP), attack: up(s.attack), defense: up(s.defense),
                            spAttack: up(s.spAttack), spDefense: up(s.spDefense), speed: up(s.speed))
     }
 
     /// Moves of your type at ×1.2 power.
-    static func moves(_ moves: [BattleMove], gymType: String?) -> [BattleMove] {
+    static func moves(_ moves: [BattleMove], gymType: String?, floor: Int = 0) -> [BattleMove] {
         guard let gymType else { return moves }
         return moves.map { m in
             m.type == gymType
-                ? BattleMove(id: m.id, type: m.type, power: Int((Double(m.power) * LeagueBalance.typeMovePower).rounded()),
+                ? BattleMove(id: m.id, type: m.type, power: Int((Double(m.power) * movePower(floor: floor)).rounded()),
                              physical: m.physical)
                 : m
         }
     }
 
     /// A fighter with the bonus applied (unchanged when nothing applies).
-    static func boosted(_ c: Combatant, gymType: String?) -> Combatant {
+    static func boosted(_ c: Combatant, gymType: String?, floor: Int = 0) -> Combatant {
         let fits = applies(to: c.types, gymType: gymType)
-        let boostedMoves = moves(c.moves, gymType: gymType)
+        let boostedMoves = moves(c.moves, gymType: gymType, floor: floor)
         guard fits || boostedMoves != c.moves else { return c }
         return Combatant(id: c.id, name: c.name, types: c.types, level: c.level,
-                         stats: stats(c.stats, types: c.types, gymType: gymType),
+                         stats: stats(c.stats, types: c.types, gymType: gymType, floor: floor),
                          spritePath: c.spritePath, moves: boostedMoves, mega: c.mega)
     }
 
     /// For the automatic defense estimate: a Pokémon of your type mostly attacks
     /// with your type (its same-type moves), so its hits count ×1.2.
-    static func strength(_ m: StrengthMon, gymType: String?) -> StrengthMon {
+    static func strength(_ m: StrengthMon, gymType: String?, floor: Int = 0) -> StrengthMon {
         guard applies(to: m.types, gymType: gymType) else { return m }
         var out = StrengthMon(name: m.name, level: m.level, types: m.types,
-                              stats: stats(m.stats, types: m.types, gymType: gymType))
-        out.offenceBoost = LeagueBalance.typeMovePower
+                              stats: stats(m.stats, types: m.types, gymType: gymType, floor: floor))
+        out.offenceBoost = movePower(floor: floor)
         return out
     }
 }
@@ -492,6 +490,8 @@ nonisolated enum LeagueTypeBonus {
 nonisolated enum AutoBattle {
     enum Reason: Sendable, Equatable {
         case typeEdge, typeTrouble, levelEdge, levelGap, outnumbered, numbers, close
+        /// Your gym trainers turned a fight your team was losing.
+        case crew
 
         /// For the fight record.
         var short: String {
@@ -503,6 +503,7 @@ nonisolated enum AutoBattle {
             case .outnumbered: "outnumbered"
             case .numbers: "by numbers"
             case .close: "down to the last"
+            case .crew: "saved by your gym trainers"
             }
         }
     }
@@ -545,9 +546,12 @@ nonisolated enum AutoBattle {
         return 1 / (1 + pow(ratio, -4))
     }
 
-    static func resolve(player: [StrengthMon], foe: [StrengthMon], roll: Double) -> Outcome {
-        let chance = winChance(player: player, foe: foe)
+    /// `help` (0…1): the share of losing fights your gym trainers turn around.
+    static func resolve(player: [StrengthMon], foe: [StrengthMon], roll: Double, help: Double = 0) -> Outcome {
+        let alone = winChance(player: player, foe: foe)
+        let chance = player.isEmpty ? 0 : alone + (1 - alone) * help
         let won = roll < chance
+        if won, roll >= alone { return Outcome(won: true, chance: chance, reason: .crew) }
         let edge = matchup(player, foe)
         let levelDiff = (player.map(\.level).max() ?? 0) - (foe.map(\.level).max() ?? 0)
         let reason: Reason
@@ -572,6 +576,7 @@ nonisolated enum AutoBattle {
         case .levelGap: "their Pokémon were stronger"
         case .outnumbered: "they brought more Pokémon"
         case .close: "it came down to the last Pokémon"
+        case .crew: "your gym trainers wore them down"
         }
         let pdl = delta >= 0 ? "+\(delta)" : "\(delta)"
         return outcome.won
