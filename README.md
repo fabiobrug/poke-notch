@@ -53,6 +53,9 @@
 - **A fighter's career.** Every League fight goes on your record, like a UFC fighter's. Win to get famous, from Rookie to World Star to Legend, and climb a world ranking with every Gym Leader, Elite Four member and Champion from all eight regions.
 - **Rivals who remember you.** Eight people keep crossing your path. Each one has their own team, their own story and their own lines, over 200 in all. They visit your gym, talk about your last fight and grow up with you.
 - **A gym you build yourself.** Wins pay prize money. Spend it on a battle court, stands, a training hall, gym trainers, a healing room and a candy garden, and watch your gym fill up on screen. Move to a new region and you start from zero, but your stars come with you.
+- **A World Championship every month.** The 16 best trainers in the world, one knockout bracket, and your rivals are invited. Reach the top 16 of the world ranking and you're in. Win the final and the trophy goes on display in your gym.
+- **Battle your friends with a message.** Copy your code, send it by any chat, and your whole team walks into your friend's gym. No accounts, no servers.
+- **A picture of your gym to show off.** You, your team and everything you built, in one click.
 - **A Trainer Card like the DS one.** It changes colour as you earn stars and saves as an image you can share.
 - **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
 - **The PokéDock.** A full dock replacement with magnification, launch bounce, drag-to-reorder and resizing. It has 14 looks, from Liquid Glass and frosted to Poké Ball and Master Ball, and it hides the macOS Dock if you want.
@@ -225,6 +228,44 @@ Six parts, three levels each. Each one shows up in your gym (hide any of it in D
 - **They have careers too.** They win and lose while you're away, and they're in the world ranking with you.
 - **You don't meet them all at once.** Some come for your wins, some for your fame, and one only after your first loss or your 12th win.
 
+#### The World Championship
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-worlds.png" alt="The World Championship bracket, with your semifinal in the middle"></td>
+    <td width="50%"><img src="docs/screenshots/notch-worlds-champion.png" alt="You won the World Championship"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>The bracket:</b> sixteen trainers, four rounds. Your battle is always in the middle.</td>
+    <td align="center"><b>The title:</b> beat all four opponents and the trophy stands in your gym for good.</td>
+  </tr>
+</table>
+
+Every month, from the 21st to the 28th, the 16 best trainers of the world ranking meet in a knockout. Cynthia, Leon, Blue, Iris: they all want it too.
+
+- **You have to earn your place.** Only the top 16 of the world ranking play. If you aren't there yet, you can watch the bracket and see who you need to pass.
+- **Your rivals are invited.** Up to two of the rivals you know best get a place, so the final could be against someone who remembers every fight you've had.
+- **Neutral ground.** Your gym gives you no bonus here. Each round lasts two days, the opponents get stronger, and if you can't make it your team fights on its own.
+- **The biggest prize there is.** A world title goes on your record forever, with prize money, candy and a lot of fame.
+
+#### Battle your friends
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-friends.png" alt="Your friends, ready to battle"></td>
+    <td width="50%"><img src="docs/screenshots/gym-photo.png" alt="A picture of your gym"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Friends:</b> everyone whose code you pasted, the score between you, and their team.</td>
+    <td align="center"><b>Gym photo:</b> click the camera in your gym, then copy it, save it or drag it into a chat.</td>
+  </tr>
+</table>
+
+- **Your team fits in a message.** Click **Copy my code** and send it on WhatsApp, Discord or anywhere else. Your friend pastes it and battles your team with your moves, your lines and your Mega.
+- **Teams change, the score stays.** When a friend trains a new team, they send a new code. Paste it and only their team changes.
+- **An even match if you want it.** Battle the teams exactly as they are, or make everyone level 50 like in the link battles of the games.
+- **No server in the middle.** The whole team travels inside the text. Nothing is uploaded, your Mac opens no ports, and these battles never cost you PDL.
+
 ---
 
 ## The PokéDock
@@ -329,6 +370,7 @@ PokeNotch is **local first**. There's no account, no analytics and no server of 
 - **Your save stays on your Mac** in `~/Library/Application Support/PokeNotch`: a versioned SwiftData store, with automatic backups and a `.pokenotch` export/import.
 - **The GitHub token lives in the Keychain** and is only sent to `api.github.com`.
 - **Claude PP reads Claude Code's local logs** (`~/.claude/projects`). It reads token counts, model and folder name only, never your prompts, and from `~/.claude.json` only your plan tier.
+- **Friend battles need no connection.** A friend code is plain text that you copy and send yourself. PokeNotch runs no server and opens no ports.
 - **Network calls:** [PokéAPI](https://pokeapi.co) for species data and sprites (cached on disk), [Open-Meteo](https://open-meteo.com) for weather, and GitHub if you connect it.
 
 ---
