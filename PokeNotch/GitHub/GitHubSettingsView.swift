@@ -116,12 +116,35 @@ struct GitHubSettingsView: View {
                     .font(.caption).foregroundStyle(.red)
             }
 
+            if github.isConnected {
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await github.checkLastCommit() }
+                    } label: {
+                        Label(github.isCheckingCommit ? "Checking…" : "Check my last commit", systemImage: "stethoscope")
+                    }
+                    .disabled(github.isCheckingCommit)
+                    Text("Looks at your latest push on GitHub and says why it does or doesn't count.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                if let check = github.commitCheck {
+                    Label {
+                        Text(.init(check.message)).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: check.isOK ? "checkmark.seal.fill" : "exclamationmark.bubble.fill")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(check.isOK ? Color.green : Color.orange)
+                }
+            }
+
             DisclosureGroup("A commit didn't count?") {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("• It has to be **pushed** to GitHub: commits only on your Mac don't count.")
                     Text("• It has to be on the repository's **default branch** (usually main). GitHub only searches there, so a branch counts once it's merged.")
                     Text("• Your git email (`git config user.email`) has to be one of the emails on your GitHub account, or GitHub can't tell the commit is yours.")
-                    Text("• In a **private** repository, the token needs the **repo** scope.")
+                    Text("• In a **private** repository, the token needs the **repo** scope. Use a **classic** token: a fine-grained one only sees one owner's repositories.")
+                    Text("• In an **organization** that uses SSO, authorize the token for it: GitHub ▸ Settings ▸ Developer settings ▸ Tokens (classic) ▸ **Configure SSO**.")
                     Text("• GitHub's search can take a few minutes to see a new commit. PokeNotch checks every 10 minutes; **Sync Now** checks right away.")
                 }
                 .font(.caption2).foregroundStyle(.secondary)

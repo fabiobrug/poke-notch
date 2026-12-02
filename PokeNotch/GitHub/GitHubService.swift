@@ -27,6 +27,9 @@ final class GitHubService: ObservableObject {
     @Published private(set) var isSyncing = false
     @Published private(set) var lastSyncAt: Date?
     @Published private(set) var lastError: String?
+    /// The answer to "why didn't my last commit count?" (nil until asked).
+    @Published private(set) var commitCheck: GitHubCommitCheck?
+    @Published private(set) var isCheckingCommit = false
 
     init(game: GameStore) {
         self.game = game
@@ -141,6 +144,34 @@ final class GitHubService: ObservableObject {
         } catch {
             lastError = message(for: error)
             Log.github.error("sync failed: \(self.lastError ?? "", privacy: .public)")
+        }
+    }
+
+    /// Looks at the latest push on GitHub and says why it does or doesn't count:
+    /// pushed? default branch? email on the account? repository visible to the token?
+    /// indexed by search yet? Read-only; awards nothing.
+    func checkLastCommit() async {
+        guard isConnected, !username.isEmpty else { return }
+        isCheckingCommit = true
+        defer { isCheckingCommit = false }
+        do {
+            let pushes = try await client.recentPushes(username: username)
+            guard let push = pushes.first, let repoName = push.repo?.name else {
+                commitCheck = .noRecentPush
+                return
+            }
+            let repo = try? await client.repoInfo(fullName: repoName)
+            var commit: GitHubCommitDetail?
+            var inSearch = false
+            if repo != nil, let sha = push.payload?.head {
+                commit = try? await client.commitDetail(repo: repoName, sha: sha)
+                inSearch = (try? await client.searchHasCommit(author: username, sha: sha)) ?? false
+            }
+            commitCheck = GitHubCommitCheck.diagnose(push: push, repo: repo, commit: commit,
+                                                     inSearch: inSearch, username: username)
+            Log.github.info("commit check: \(String(describing: self.commitCheck), privacy: .public)")
+        } catch {
+            commitCheck = .failed(message(for: error))
         }
     }
 

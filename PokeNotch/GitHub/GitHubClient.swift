@@ -82,6 +82,30 @@ actor GitHubClient {
                              as: GitHubIssueSearch.self)
     }
 
+    /// The user's recent events (newest first): the commit check reads the last push.
+    func recentPushes(username: String) async throws -> [GitHubPushProbe] {
+        try await get("/users/\(username)/events?per_page=30", as: [GitHubPushProbe].self)
+            .filter { $0.type == "PushEvent" }
+    }
+
+    /// A repository's default branch (nil-safe decode of just what the check needs).
+    func repoInfo(fullName: String) async throws -> GitHubRepoInfo {
+        try await get("/repos/\(fullName)", as: GitHubRepoInfo.self)
+    }
+
+    /// One commit with the GitHub account its email maps to.
+    func commitDetail(repo: String, sha: String) async throws -> GitHubCommitDetail {
+        try await get("/repos/\(repo)/commits/\(sha)", as: GitHubCommitDetail.self)
+    }
+
+    /// Whether GitHub's commit search (what XP is counted from) lists this commit for `author`.
+    func searchHasCommit(author: String, sha: String) async throws -> Bool {
+        let q = "author:\(author) hash:\(sha)"
+        let encodedQ = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        let result = try await get("/search/commits?q=\(encodedQ)&per_page=5", as: GitHubCommitSearch.self)
+        return result.items.contains { $0.sha == sha }
+    }
+
     /// A repository's metadata (its primary language drives encounter habitats).
     func repository(fullName: String) async throws -> GitHubRepository {
         try await get("/repos/\(fullName)", as: GitHubRepository.self)

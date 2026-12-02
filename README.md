@@ -299,8 +299,11 @@ If a commit doesn't count, check these:
 - It has to be **pushed** to GitHub. Commits that only exist on your Mac don't count.
 - It has to be on the repository's **default branch** (usually `main`). GitHub's commit search only looks there, so a branch counts once it's merged.
 - Your git email (`git config user.email`) has to be one of the emails on your GitHub account (**GitHub ▸ Settings ▸ Emails**), or GitHub can't tell the commit is yours.
-- In a **private** repository, the token needs the **repo** scope.
+- In a **private** repository, the token needs the **repo** scope. Use a **classic** token: a fine-grained one only sees one owner's repositories.
+- In an **organization** that uses SSO, authorize the token for it: **GitHub ▸ Settings ▸ Developer settings ▸ Tokens (classic) ▸ Configure SSO**.
 - GitHub's search can take a few minutes to see a new commit. PokeNotch checks every 10 minutes, and **Sync Now** checks right away.
+
+**Settings ▸ GitHub ▸ Check my last commit** looks at your latest push on GitHub and tells you which of these it is.
 
 ### Updating (your save is kept)
 
