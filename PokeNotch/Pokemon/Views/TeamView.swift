@@ -109,7 +109,7 @@ private struct BoostsDisclosure: View {
                     TeamBonusCard(bonus: bonus,
                                   synergies: synergies,
                                   count: game.teamCount,
-                                  slots: game.unlockedTeamSlots(),
+                                  slots: TeamBonusCalculator.maxTeamSize,
                                   power: game.teamPower(),
                                   streak: game.productivityStreak())
                     PerkChips()
@@ -281,10 +281,10 @@ private struct SynergyChip: View {
 
 // MARK: - Roster + add from box
 
-/// A grid cell: a team member, an open slot, or a level-locked slot. Stable ids so
+/// A grid cell: a team member or an open slot. Stable ids so
 /// SwiftUI diffs cleanly when the counts change (avoids `ForEach(0..<n)` glitches).
 struct TeamSlotItem: Identifiable {
-    enum Kind { case member(OwnedPokemon); case open; case locked(requiredLevel: Int) }
+    enum Kind { case member(OwnedPokemon); case open }
     let id: String
     let kind: Kind
 }
@@ -321,10 +321,9 @@ private struct BenchPicker: View {
 
     var body: some View {
         let team = game.teamMembers()
-        let slots = game.unlockedTeamSlots()
         // Computed ONCE per render — per-cell calls used to refetch the whole store
         // for every benched Pokémon, which is what made this tab stutter.
-        let teamFull = team.count >= slots
+        let teamFull = team.count >= TeamBonusCalculator.maxTeamSize
         let hasLegendary = team.contains { game.isLegendary($0) }
         let benched = game.ownedInDexOrder().filter { !$0.inTeam }
         let filtered = TeamRosterFilter.apply(benched, query: query)
@@ -353,7 +352,7 @@ private struct BenchPicker: View {
                 ForEach(visible, id: \.uuid) { mon in
                     let legendary = game.isLegendary(mon)
                     let blocked: String? = teamFull
-                        ? "\(slots) slots (level up for more)"
+                        ? "Team full: take one out first"
                         : (legendary && hasLegendary ? "Only one legendary allowed" : nil)
                     BenchCell(mon: mon, isLegendary: legendary, blockReason: blocked) {
                         game.setInTeam(mon, true)

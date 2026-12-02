@@ -58,33 +58,23 @@ struct GameStoreTeamTests {
         #expect(active.inTeam)
     }
 
-    @Test func teamRespectsUnlockedSlots() throws {
+    @Test func sixFromTheStartWhateverTheirLevel() throws {
         let (store, ctx) = try makeStore()
-        let active = addMon(ctx, level: 5) // highest level 5 -> 4 slots
-        store.setActive(active)
-        #expect(store.unlockedTeamSlots() == 4)
-
+        store.setActive(addMon(ctx, level: 1))
         var added = 0
-        for i in 0..<5 where store.setInTeam(addMon(ctx, speciesID: 10 + i), true) { added += 1 }
-        #expect(store.teamCount == 4)   // active + 3
-        #expect(added == 3)
+        for i in 0..<7 {
+            let mon = addMon(ctx, level: 1, speciesID: 10 + i)
+            #expect(store.teamAddBlockReason(mon) == (added < 5 ? nil : "Team full: take one out first"))
+            if store.setInTeam(mon, true) { added += 1 }
+        }
+        #expect(store.teamCount == 6)   // active + 5
+        #expect(added == 5)
         #expect(store.isTeamFull)
-    }
-
-    @Test func slotsUnlockWithLevel() throws {
-        let (store, ctx) = try makeStore()
-        let active = addMon(ctx, level: 1)
-        store.setActive(active)
-        #expect(store.unlockedTeamSlots() == 4)
-        addMon(ctx, level: 15, speciesID: 30)
-        #expect(store.unlockedTeamSlots() == 5)
-        addMon(ctx, level: 30, speciesID: 31)
-        #expect(store.unlockedTeamSlots() == 6)
     }
 
     @Test func onlyOneLegendaryAllowed() throws {
         let (store, ctx) = try makeStore()
-        store.setActive(addMon(ctx, level: 40)) // 6 slots
+        store.setActive(addMon(ctx, level: 40))
         let leg1 = addMon(ctx, speciesID: 150)  // Mewtwo
         let leg2 = addMon(ctx, speciesID: 151)  // Mew
         #expect(store.isLegendary(leg1) && store.isLegendary(leg2))

@@ -624,35 +624,11 @@ final class GameStore: ObservableObject {
     }
 
     var teamCount: Int { xp.teamMembers().count }
-    var isTeamFull: Bool { teamCount >= unlockedTeamSlots() }
+    var isTeamFull: Bool { teamCount >= TeamBonusCalculator.maxTeamSize }
     func currentTeamBonus() -> TeamBonus { xp.teamBonus() }
 
     /// Combined level of the whole team — a visible "power" score.
     func teamPower() -> Int { teamMembers().reduce(0) { $0 + $1.level } }
-
-    /// Team slots unlocked by leveling: start at 4, +1 at your best Pokémon Lv.15,
-    /// +1 again at Lv.30 — up to the hard max of 6.
-    static let baseTeamSlots = 4
-    static let slotUnlockStep = 15
-    func unlockedTeamSlots() -> Int {
-        min(TeamBonusCalculator.maxTeamSize, Self.baseTeamSlots + highestOwnedLevel() / Self.slotUnlockStep)
-    }
-
-    /// Highest level among all owned Pokémon (drives slot unlocks).
-    func highestOwnedLevel() -> Int { allOwned().map(\.level).max() ?? 1 }
-
-    /// The level a Pokémon must reach to unlock the NEXT slot (nil if all 6 unlocked).
-    func nextSlotUnlockLevel() -> Int? {
-        let slots = unlockedTeamSlots()
-        guard slots < TeamBonusCalculator.maxTeamSize else { return nil }
-        return (slots - Self.baseTeamSlots + 1) * Self.slotUnlockStep
-    }
-
-    /// The level required to unlock the slot at 0-based position `slot` (only meaningful
-    /// for positions beyond the base slots).
-    static func levelForSlot(_ slot: Int) -> Int {
-        max(0, (slot - baseTeamSlots + 1)) * slotUnlockStep
-    }
 
     /// Whether a Pokémon is legendary/mythical (only one may be on the team at a time).
     func isLegendary(_ mon: OwnedPokemon) -> Bool {
@@ -673,7 +649,7 @@ final class GameStore: ObservableObject {
     /// Why a Pokémon can't currently be added to the team (nil if it can). Drives UI hints.
     func teamAddBlockReason(_ mon: OwnedPokemon) -> String? {
         if mon.inTeam { return nil }
-        if isTeamFull { return "\(unlockedTeamSlots()) slots (level up for more)" }
+        if isTeamFull { return "Team full: take one out first" }
         if isLegendary(mon), teamHasLegendary { return "Only one legendary allowed" }
         return nil
     }
@@ -706,7 +682,7 @@ final class GameStore: ObservableObject {
     @discardableResult
     func setInTeam(_ mon: OwnedPokemon, _ inTeam: Bool) -> Bool {
         if inTeam {
-            guard !mon.inTeam, teamCount < unlockedTeamSlots() else { return false }
+            guard !mon.inTeam, !isTeamFull else { return false }
             // Enforce the single-legendary rule.
             if isLegendary(mon), teamHasLegendary { return false }
             mon.inTeam = true

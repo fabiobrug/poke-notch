@@ -164,8 +164,7 @@ struct PartyScreen: View {
 
     var body: some View {
         let team = game.teamMembers()
-        let slots = game.unlockedTeamSlots()
-        let cells = Self.cells(team: team, slots: slots)
+        let cells = Self.cells(team: team)
         let picked = team.first { $0.uuid == selected }
 
         VStack(spacing: 5) {
@@ -243,12 +242,9 @@ struct PartyScreen: View {
                     .accessibilityAddTraits(.isButton)
             }
         case .open:
-            Button { editing = true } label: { PartyEmptyCard(requiredLevel: nil) }
+            Button { editing = true } label: { PartyEmptyCard() }
                 .buttonStyle(.plain)
                 .help("Add a Pokémon from the PC")
-        case .locked(let level):
-            PartyEmptyCard(requiredLevel: level)
-                .help("This slot opens when one of your Pokémon reaches Lv. \(level)")
         }
     }
 
@@ -322,15 +318,10 @@ struct PartyScreen: View {
 
     // MARK: Layout
 
-    private static func cells(team: [OwnedPokemon], slots: Int) -> [TeamSlotItem] {
-        var items = team.map { TeamSlotItem(id: "m-\($0.uuid.uuidString)", kind: .member($0)) }
-        let open = max(0, slots - team.count)
-        items += (0..<open).map { TeamSlotItem(id: "open-\($0)", kind: .open) }
-        for position in max(slots, team.count)..<TeamBonusCalculator.maxTeamSize {
-            items.append(TeamSlotItem(id: "locked-\(position)",
-                                      kind: .locked(requiredLevel: GameStore.levelForSlot(position))))
-        }
-        return items
+    private static func cells(team: [OwnedPokemon]) -> [TeamSlotItem] {
+        let open = max(0, TeamBonusCalculator.maxTeamSize - team.count)
+        return team.map { TeamSlotItem(id: "m-\($0.uuid.uuidString)", kind: .member($0)) }
+            + (0..<open).map { TeamSlotItem(id: "open-\($0)", kind: .open) }
     }
 }
 
@@ -540,10 +531,8 @@ struct PartyHPBar: View {
     }
 }
 
-/// A slot with no Pokémon: open ("+" adds one) or still locked.
+/// A slot with no Pokémon: "+" adds one.
 private struct PartyEmptyCard: View {
-    var requiredLevel: Int?
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         ZStack {
@@ -551,11 +540,7 @@ private struct PartyEmptyCard: View {
             shape.strokeBorder(PartyColors.cardOutline.opacity(0.9), lineWidth: 1.5)
             HStack(spacing: 6) {
                 PokeballView(size: 16, locked: 1).opacity(0.45)
-                if let requiredLevel {
-                    Text("Opens at Lv. \(requiredLevel)").font(.poke(10)).foregroundStyle(PokeUI.dim)
-                } else {
-                    Text("+ Add a Pokémon").font(.poke(10.5)).foregroundStyle(PokeUI.text.opacity(0.75))
-                }
+                Text("+ Add a Pokémon").font(.poke(10.5)).foregroundStyle(PokeUI.text.opacity(0.75))
             }
         }
         .contentShape(shape)
