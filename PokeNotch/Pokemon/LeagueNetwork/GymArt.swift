@@ -301,6 +301,36 @@ nonisolated enum GymArt {
         "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
     ])
 
+    /// The World Championship's trophy, on its stand.
+    static let trophy = PixelArt(id: "trophy", rows: [
+        "...kkkkkkkkkkk...",
+        "...kyyyyyyyyYk...",
+        ".kkkwyyyyyyYYkkk.",
+        "kyykwyyyyyyYYkYYk",
+        "kykkwyyyyyyYYkkYk",
+        "kyk.kwyyyyYYk.kYk",
+        "kyykkwyyyyYYkkYYk",
+        ".kyykkwyyYYkkYYk.",
+        "..kkk.kwyYk.kkk..",
+        ".......kyk.......",
+        ".......kyk.......",
+        "......kyYYk......",
+        ".....kyyyYYk.....",
+        "....kkkkkkkkk....",
+        "....kNnnnnNNk....",
+        "....kNttttTNk....",
+        "....kNnnnnNNk....",
+        "..kkkkkkkkkkkkk..",
+        "..kwgggggggGGGk..",
+        "..kkkkkkkkkkkkk..",
+        "...kwgggggGGdk...",
+        "...kwgggggGGdk...",
+        "...kwgggggGGdk...",
+        "..kkkkkkkkkkkkk..",
+        "..kgggggggGGGdk..",
+        "..kkkkkkkkkkkkk..",
+    ])
+
     // Icons that aren't equipment
     static let courtIcon = PixelArt(id: "courtIcon", rows: [
         "....................",

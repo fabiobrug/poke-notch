@@ -28,6 +28,8 @@ struct GymBackProps: View {
     let type: String
     let region: GymRegion
     let reputation: Int
+    /// You've won the World Championship (and didn't hide its trophy).
+    var trophy = false
     /// How tall a person is in this scene.
     let personHeight: CGFloat
     let size: CGSize
@@ -71,6 +73,10 @@ struct GymBackProps: View {
                 .frame(width: 60, height: 60, alignment: .bottom)
                 .position(x: size.width * 0.47, y: size.height - GymBack.line + 2 - 30)
                 .help("The \(GymStatue.name(region))")
+            }
+            if trophy {
+                standing(GymArt.trophy, x: size.width * 0.56, tint: tint)
+                    .help("The World Championship trophy")
             }
             let trainers = GymArt.crew(type: type)
             ForEach(crew.sorted(), id: \.self) { level in
