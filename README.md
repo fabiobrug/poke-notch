@@ -133,13 +133,23 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
     <td align="center"><b>Gyms → Elite Four → Champion:</b> the real leaders and their teams, region by region, with every badge in the case.</td>
     <td align="center"><b>Battle Tower:</b> flat level 50, 3v3, with streak prizes and Palmer, the Tycoon, who uses Mega Evolution.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-leader-moves.png" alt="Teaching a Pokémon the moves Gym Leaders gave you"></td>
+    <td width="50%"><img src="docs/screenshots/notch-starter-egg.png" alt="Picking a starter Egg after eight badges"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Every badge brings a move:</b> beat Brock and Rock Tomb is yours to teach, whenever you want.</td>
+    <td align="center"><b>Eight badges bring an Egg:</b> the Professor lets you pick one of the region's three starters.</td>
+  </tr>
 </table>
 
+- **Moves from Gym Leaders:** all 64 leaders teach a different move. Use it as many times as you like, on any Pokémon that can learn it in the games. Badges you already have count too.
+- **Starter Eggs:** earn a region's eight badges and choose your Egg in Gyms. There's one for every region.
 - **Raids:** shields that only commits break, enrage at 25% HP and a 72h timer. Catch the boss when it falls.
 - **Gyms and the League:** set who leads with **Order**. In the League, your HP carries over from battle to battle.
 - **Trainers on the road:** while you type, a trainer may challenge you. Win for EXP, items such as X Attack, X Speed and Lucky Egg, and Eggs.
 - **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
-- **Moves:** pick the four moves each Pokémon battles with from the Party. They're used in every battle.
+- **Moves:** pick the four moves each Pokémon battles with from the Party: the ones it learned and the ones Gym Leaders gave you. They're used in every battle.
 
 ### The League Network: from Gym Leader to World Star
 
