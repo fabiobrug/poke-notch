@@ -788,3 +788,93 @@ struct NowPlayingGapTests {
         #expect(NowPlayingService.stoppedGrace > 0.5 && NowPlayingService.stoppedGrace < 5)
     }
 }
+
+/// Reading Claude's logs: only what's new, and always the same answer as reading it all.
+struct ClaudeUsageReaderTests {
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("pokenotch-claude-\(UUID().uuidString)", isDirectory: true)
+    private let longAgo = Date(timeIntervalSince1970: 0)
+
+    private func line(_ n: Int, padding: Int = 0) -> String {
+        #"{"timestamp":"2026-11-24T10:00:00Z","cwd":"/x/app","pad":"\#(String(repeating: "é", count: padding))","requestId":"r\#(n)","message":{"id":"m\#(n)","model":"claude-opus-5-5","usage":{"input_tokens":\#(n),"output_tokens":1}}}"#
+    }
+
+    private func write(_ text: String, to name: String = "a.jsonl", at seconds: Double) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: Data(text.utf8))
+            try handle.close()
+        } else {
+            try Data(text.utf8).write(to: url)
+        }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: url.path)
+    }
+
+    private func keys(_ reader: ClaudeUsageReader) -> [String]? {
+        reader.entries(since: longAgo)?.map(\.key)
+    }
+
+    @Test func readsOnlyWhatIsNew() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = ClaudeUsageReader(roots: [folder])
+        var text = (1...50).map { line($0) }.joined(separator: "\n") + "\n"
+        try write(text, at: 1000)
+        #expect(keys(reader)?.count == 50)
+        let first = reader.bytesRead
+        #expect(first == UInt64(text.utf8.count))
+
+        // Nothing changed: nothing is read.
+        #expect(keys(reader)?.count == 50 && reader.bytesRead == first)
+
+        let added = line(51) + "\n"
+        text += added
+        try write(text, at: 1001)
+        #expect(keys(reader)?.last == "m51:r51" && keys(reader)?.count == 51)
+        #expect(reader.bytesRead - first == UInt64(added.utf8.count))
+    }
+
+    @Test func aLineWrittenInTwoPartsCountsOnce() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = ClaudeUsageReader(roots: [folder])
+        let second = line(2)
+        try write(line(1) + "\n" + second.prefix(40), at: 1000)
+        #expect(keys(reader) == ["m1:r1"])
+        // Whole, but with no line break yet: counts already, and not twice later.
+        try write(line(1) + "\n" + second, at: 1001)
+        #expect(keys(reader) == ["m1:r1", "m2:r2"])
+        try write(line(1) + "\n" + second + "\n" + line(3) + "\n", at: 1002)
+        #expect(keys(reader) == ["m1:r1", "m2:r2", "m3:r3"])
+    }
+
+    @Test func aRewrittenLogIsReadAgain() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = ClaudeUsageReader(roots: [folder])
+        try write((1...5).map { line($0) }.joined(separator: "\n") + "\n", at: 1000)
+        #expect(keys(reader)?.count == 5)
+        // Shorter.
+        try write(line(7) + "\n", at: 1001)
+        #expect(keys(reader) == ["m7:r7"])
+        // Longer, but not the same start.
+        try write((11...20).map { line($0) }.joined(separator: "\n") + "\n", at: 1002)
+        #expect(keys(reader)?.count == 10 && keys(reader)?.first == "m11:r11")
+        // Same size, other lines.
+        try write((21...30).map { line($0) }.joined(separator: "\n") + "\n", at: 1003)
+        #expect(keys(reader)?.count == 10 && keys(reader)?.first == "m21:r21")
+    }
+
+    @Test func longLinesAndBadLinesDontStopIt() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = ClaudeUsageReader(roots: [folder])
+        // A line of several pieces, an empty one, one that isn't JSON, and Windows line breaks.
+        let text = line(1) + "\n\n" + line(2, padding: 1_500_000) + "\nnot json \"usage\"\n" + line(3) + "\r\n" + line(4)
+        try write(text, at: 1000)
+        #expect(keys(reader) == ["m1:r1", "m2:r2", "m3:r3", "m4:r4"])
+        // A deleted log stops counting; no folder at all = nil.
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("a.jsonl"))
+        #expect(keys(reader) == [])
+        try FileManager.default.removeItem(at: folder)
+        #expect(keys(reader) == nil)
+    }
+}

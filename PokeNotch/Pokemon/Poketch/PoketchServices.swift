@@ -51,10 +51,31 @@ nonisolated enum PoketchWeatherService {
 nonisolated final class ClaudeUsageReader: @unchecked Sendable {
     static let shared = ClaudeUsageReader()
 
-    /// Parsed entries per log file, reused while the file is unchanged (logs can
-    /// be tens of MB; only files that grew are read again).
-    private var cache: [String: (modified: Date, size: Int, entries: [ClaudeUsageEntry])] = [:]
+    /// What was already read of each log. Logs only grow at the end and reach hundreds
+    /// of MB, so a log that grew is read from where the last reading stopped.
+    private var cache: [String: Log] = [:]
     private let lock = NSLock()
+    private let roots: [URL]
+    /// Bytes read from disk so far (for tests).
+    private(set) var bytesRead: UInt64 = 0
+
+    init(roots: [URL] = ClaudeUsageReader.logRoots) {
+        self.roots = roots
+    }
+
+    private struct Log {
+        var modified: Date
+        var size: Int
+        /// Where the next reading starts: right after the last whole line.
+        var offset: UInt64 = 0
+        /// The bytes right before `offset`: if they changed, the log was rewritten.
+        var mark = Data()
+        /// From the whole lines, and from a last line that has no line break yet.
+        var entries: [ClaudeUsageEntry] = []
+        var lastLine: ClaudeUsageEntry?
+
+        var all: [ClaudeUsageEntry] { lastLine.map { entries + [$0] } ?? entries }
+    }
 
     /// Where Claude Code keeps its session logs.
     static var logRoots: [URL] {
@@ -69,12 +90,21 @@ nonisolated final class ClaudeUsageReader: @unchecked Sendable {
                  weeklyBudget: Int? = nil) -> ClaudeUsageSummary? {
         lock.lock()
         defer { lock.unlock() }
-        let fm = FileManager.default
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        guard let entries = entries(since: cutoff) else { return nil }
+        var summary = ClaudeUsageRules.summarize(entries.filter { $0.date >= cutoff }, now: now, budget: budget,
+                                                 weeklyReset: weeklyReset, weeklyBudget: weeklyBudget)
+        summary.plan = Self.plan()
+        return summary
+    }
+
+    /// Every entry of the logs touched since `cutoff` (nil = no logs folder).
+    func entries(since cutoff: Date) -> [ClaudeUsageEntry]? {
+        let fm = FileManager.default
         var entries: [ClaudeUsageEntry] = []
         var foundRoot = false
         var touched = Set<String>()
-        for root in Self.logRoots where fm.fileExists(atPath: root.path) {
+        for root in roots where fm.fileExists(atPath: root.path) {
             foundRoot = true
             let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
             guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: keys,
@@ -84,24 +114,90 @@ nonisolated final class ClaudeUsageReader: @unchecked Sendable {
                 guard let modified = values?.contentModificationDate, modified >= cutoff else { continue }
                 let size = values?.fileSize ?? 0
                 touched.insert(url.path)
-                if let hit = cache[url.path], hit.modified == modified, hit.size == size {
-                    entries += hit.entries
+                let known = cache[url.path]
+                if let known, known.modified == modified, known.size == size {
+                    entries += known.all
                     continue
                 }
-                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-                      let text = String(data: data, encoding: .utf8) else { continue }
-                let parsed = text.split(separator: "\n", omittingEmptySubsequences: true)
-                    .compactMap { ClaudeUsageRules.entry(fromLine: $0) }
-                cache[url.path] = (modified, size, parsed)
-                entries += parsed
+                guard let log = read(url, modified: modified, size: size, known: known) else { continue }
+                cache[url.path] = log
+                entries += log.all
             }
         }
         cache = cache.filter { touched.contains($0.key) }
-        guard foundRoot else { return nil }
-        var summary = ClaudeUsageRules.summarize(entries.filter { $0.date >= cutoff }, now: now, budget: budget,
-                                                 weeklyReset: weeklyReset, weeklyBudget: weeklyBudget)
-        summary.plan = Self.plan()
-        return summary
+        return foundRoot ? entries : nil
+    }
+
+    private static let chunkSize = 1 << 20
+    private static let markSize: UInt64 = 64
+    private static let usageKey = Array("\"usage\"".utf8)
+
+    /// Reads what's new in a log, a piece at a time (never the whole file in memory).
+    /// Starts over when the log isn't the one we knew with more lines at the end.
+    private func read(_ url: URL, modified: Date, size: Int, known: Log?) -> Log? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        do {
+            var log = Log(modified: modified, size: size)
+            if let known, size > known.size, try Self.mark(handle, before: known.offset) == known.mark {
+                log.offset = known.offset
+                log.entries = known.entries
+            }
+            try handle.seek(toOffset: log.offset)
+            // The line whose end isn't in the pieces read so far.
+            var open = Data()
+            var atEnd = false
+            while !atEnd {
+                try autoreleasepool {
+                    guard let chunk = try handle.read(upToCount: Self.chunkSize), !chunk.isEmpty else {
+                        atEnd = true
+                        return
+                    }
+                    bytesRead += UInt64(chunk.count)
+                    chunk.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                        guard let base = bytes.baseAddress else { return }
+                        var start = 0
+                        while start < bytes.count, let lineBreak = memchr(base + start, 0x0A, bytes.count - start) {
+                            let end = base.distance(to: UnsafeRawPointer(lineBreak))
+                            var length = end - start
+                            var entry: ClaudeUsageEntry?
+                            if open.isEmpty {
+                                entry = Self.entry(UnsafeRawBufferPointer(rebasing: bytes[start..<end]))
+                            } else {
+                                open.append(contentsOf: bytes[start..<end])
+                                length = open.count
+                                entry = open.withUnsafeBytes(Self.entry)
+                                open = Data()
+                            }
+                            if let entry { log.entries.append(entry) }
+                            log.offset += UInt64(length) + 1
+                            start = end + 1
+                        }
+                        if start < bytes.count { open.append(contentsOf: bytes[start...]) }
+                    }
+                }
+            }
+            log.lastLine = open.withUnsafeBytes(Self.entry)
+            log.mark = try Self.mark(handle, before: log.offset)
+            return log
+        } catch {
+            return nil
+        }
+    }
+
+    /// The last bytes before `offset`.
+    private static func mark(_ handle: FileHandle, before offset: UInt64) throws -> Data {
+        let length = min(markSize, offset)
+        guard length > 0 else { return Data() }
+        try handle.seek(toOffset: offset - length)
+        return try handle.read(upToCount: Int(length)) ?? Data()
+    }
+
+    private static func entry(_ line: UnsafeRawBufferPointer) -> ClaudeUsageEntry? {
+        guard let base = line.baseAddress,
+              memmem(base, line.count, usageKey, usageKey.count) != nil,
+              let text = String(bytes: line, encoding: .utf8) else { return nil }
+        return ClaudeUsageRules.entry(fromLine: text[...])
     }
 
     /// The plan from Claude Code's account info in ~/.claude.json: only the
