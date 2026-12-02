@@ -56,6 +56,7 @@
 - **A World Championship every month.** The 16 best trainers in the world, one knockout bracket, and your rivals are invited. Reach the top 16 of the world ranking and you're in. Win the final and the trophy goes on display in your gym.
 - **Battle your friends with a message.** Copy your code, send it by any chat, and your whole team walks into your friend's gym. No accounts, no servers.
 - **A picture of your gym to show off.** You, your team and everything you built, in one click.
+- **Your game is backed up every day.** PokeNotch keeps a copy of each of the last 7 days on your Mac, and one click brings any of them back.
 - **One-click updates.** When a new version is out, the notch tells you. Click, and you're on it with your save untouched.
 - **A Trainer Card like the DS one.** It changes colour as you earn stars and saves as an image you can share.
 - **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
@@ -457,7 +458,7 @@ On 1.3.7 or older, update by hand one last time:
 3. Download the new **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)**, open it, drag **PokeNotch** into **Applications** and click **Replace**.
 4. Open PokeNotch. If macOS says it can't verify it, allow it again under **Privacy & Security ▸ Open Anyway**. Each build you download by hand needs this once.
 
-From 1.3.1 on, the first launch of a new version also writes a backup of your game on its own. You can see the backups under **Settings ▸ Productivity ▸ Show Backups**. **Import Save…** restores any backup or exported file.
+From 1.3.1 on, the first launch of a new version also writes a backup of your game on its own. After 1.4.0, PokeNotch also keeps a copy of each of the last 7 days. You can see the backups under **Settings ▸ Productivity ▸ Show Backups**. **Import Save…** restores any backup or exported file.
 
 **Want to start from zero?** **Settings ▸ Productivity ▸ Start a new game…** saves your current game to the backups, then lets you choose a new starter. Your settings, notes and PokéDock stay. On 1.4.0 or older the button is called **Reset account…** and makes no copy, so use **Export Save…** first.
 

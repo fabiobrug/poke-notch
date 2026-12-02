@@ -156,7 +156,7 @@ Se você está na 1.3.7 ou mais antiga, atualize à mão uma última vez:
 3. Baixe o **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)** novo, abra, arraste o PokeNotch pra **Aplicativos** e clique em **Substituir** (*Replace*).
 4. Abra. Se o macOS reclamar, libere de novo (seção 2).
 
-Desde a 1.3.1, a primeira abertura de cada versão nova grava sozinha um **backup** do jogo. Os backups ficam em **Settings ▸ Productivity ▸ Show Backups**, e o **Import Save…** restaura qualquer um.
+Desde a 1.3.1, a primeira abertura de cada versão nova grava sozinha um **backup** do jogo. Depois da 1.4.0, o PokeNotch também guarda uma cópia de cada um dos últimos 7 dias. Os backups ficam em **Settings ▸ Productivity ▸ Show Backups**, e o **Import Save…** restaura qualquer um.
 
 **Quer começar do zero?** **Settings ▸ Productivity ▸ Start a new game…** guarda o jogo atual nos backups e deixa você escolher um inicial novo. As configurações, as notas e o PokéDock continuam. Na 1.4.0 ou mais antiga, o botão se chama **Reset account…** e não guarda cópia: use o **Export Save…** antes.
 
