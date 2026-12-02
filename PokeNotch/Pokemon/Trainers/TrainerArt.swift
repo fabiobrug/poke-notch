@@ -96,10 +96,11 @@ struct TrainerSprite: View {
     /// instead of their sprite canvas at `size`.
     var figureHeight: CGFloat?
 
-    @State private var loaded: String?
+    /// The trainer it's for too: lists reuse a view for another trainer.
+    @State private var loaded: (id: String, path: String?)?
 
     var body: some View {
-        let path = loaded ?? TrainerArt.cachedPath(id)
+        let path = (loaded?.id == id ? loaded?.path : nil) ?? TrainerArt.cachedPath(id)
         Group {
             if let figureHeight {
                 HeightSprite(path: path, height: figureHeight, maxWidth: figureHeight, flipped: flipped)
@@ -111,7 +112,9 @@ struct TrainerSprite: View {
         }
         .task(id: id) {
             guard TrainerArt.cachedPath(id) == nil else { return }
-            loaded = await TrainerArt.ensure(id)
+            let path = await TrainerArt.ensure(id)
+            guard !Task.isCancelled else { return }
+            loaded = (id, path)
         }
         .accessibilityHidden(true)
     }
