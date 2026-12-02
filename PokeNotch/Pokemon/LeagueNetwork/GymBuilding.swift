@@ -47,6 +47,28 @@ nonisolated enum GymPart: String, Codable, Sendable, CaseIterable, Identifiable 
         return names[min(names.count, max(1, level)) - 1]
     }
 
+    /// The thing each level adds to your room, on the Decor page.
+    func piece(_ level: Int) -> String {
+        let names: [String] = switch self {
+        case .floor: ["Court lines", "Court color", "Stage lights"]
+        case .stands: ["Benches", "Full stands", "Grandstand"]
+        case .training: ["Punching bag", "Weights", "Machine"]
+        case .crew: ["Trainer 1", "Trainer 2", "Trainer 3"]
+        case .healing: ["First aid", "Healer", "Clinic"]
+        case .garden: ["Pot", "Bushes", "Hedge"]
+        }
+        return names[min(names.count, max(1, level)) - 1]
+    }
+
+    /// Each level adds something beside the last one (a bag, then weights). The
+    /// others replace it (benches become full stands).
+    var stacks: Bool {
+        switch self {
+        case .floor, .training, .crew: true
+        case .stands, .healing, .garden: false
+        }
+    }
+
     /// What `level` does, in a few words.
     func effect(_ level: Int) -> String {
         let l = min(Self.maxLevel, max(1, level))
@@ -80,6 +102,9 @@ nonisolated struct GymBuild: Codable, Sendable, Equatable {
     var pickedAt: Date?
     /// Paid for the fights from before gyms had prize money.
     var settled = false
+    /// Things you own but don't want to see in your room ("training.1", "statue").
+    /// Only their looks: hidden things keep working.
+    var hidden: Set<String> = []
 
     init() {}
 
@@ -91,6 +116,7 @@ nonisolated struct GymBuild: Codable, Sendable, Equatable {
         statue = c.value(.statue, or: false)
         pickedAt = c.value(.pickedAt, or: nil)
         settled = c.value(.settled, or: false)
+        hidden = c.value(.hidden, or: [])
     }
 
     func level(_ part: GymPart) -> Int { min(GymPart.maxLevel, max(0, levels[part.rawValue] ?? 0)) }
@@ -101,6 +127,43 @@ nonisolated struct GymBuild: Codable, Sendable, Equatable {
     var gymLevel: Int { 1 + upgrades }
     var stars: Int { GymBuilding.stars(level: gymLevel, statue: statue) }
     var builtParts: [GymPart] { GymPart.allCases.filter { level($0) > 0 } }
+}
+
+// MARK: - What shows in your room
+
+nonisolated extension GymBuild {
+    private static let statueKey = "statue"
+    private static func key(_ part: GymPart, _ level: Int) -> String { "\(part.rawValue).\(level)" }
+
+    /// The levels you see: every one you didn't hide, or just the best of them for
+    /// parts where each level replaces the last.
+    func shown(_ part: GymPart) -> Set<Int> {
+        let levels = (0..<level(part)).map { $0 + 1 }.filter { !hidden.contains(Self.key(part, $0)) }
+        return part.stacks ? Set(levels) : Set(levels.suffix(1))
+    }
+
+    var showsStatue: Bool { statue && !hidden.contains(Self.statueKey) }
+
+    /// Shows or hides one thing you own. For parts where levels replace each other,
+    /// this picks which one you see; picking the one you see hides the part.
+    mutating func toggle(_ part: GymPart, _ level: Int) {
+        let owned = self.level(part)
+        guard (1...GymPart.maxLevel).contains(level), level <= owned else { return }
+        let key = Self.key(part, level)
+        if part.stacks {
+            if hidden.remove(key) == nil { hidden.insert(key) }
+        } else {
+            let hide = shown(part).contains(level)
+            for l in 1...owned {
+                if hide || l > level { hidden.insert(Self.key(part, l)) } else { hidden.remove(Self.key(part, l)) }
+            }
+        }
+    }
+
+    mutating func toggleStatue() {
+        guard statue else { return }
+        if hidden.remove(Self.statueKey) == nil { hidden.insert(Self.statueKey) }
+    }
 }
 
 /// A gym you left behind.

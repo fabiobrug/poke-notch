@@ -82,6 +82,19 @@ extension GameStore {
         return true
     }
 
+    // MARK: Decor
+
+    /// Shows or hides something you own in your room.
+    func toggleGymPiece(_ part: GymPart, _ level: Int) {
+        guard let region = leagueCareer else { return }
+        updateRegion(region) { $0.build.toggle(part, level) }
+    }
+
+    func toggleStatueShown() {
+        guard let region = leagueCareer else { return }
+        updateRegion(region) { $0.build.toggleStatue() }
+    }
+
     private func announceUpgrade(_ region: GymRegion, gym: PlayerGym, text: String, before: GymBuild, now: Date) {
         addNews(region, text, personal: true, now: now)
         let after = regionLeague(region).build
