@@ -36,6 +36,12 @@ Menu bar icon ▸ **Settings ▸ Productivity**, turn on **Keyboard XP**. Then t
 
 Your game lives in `~/Library/Application Support/PokeNotch`, not inside the app, so updating never touches it.
 
+**Already on a version newer than 1.3.7?** Click the line in the notch that says a new version is out, then **Install Update**. That's all.
+
+🇧🇷 **Já está numa versão depois da 1.3.7?** Clique no aviso de versão nova no notch e depois em **Install Update**. É só isso.
+
+On 1.3.7 or older, do it by hand one last time:
+
 1. *(Optional)* **Settings ▸ Productivity ▸ Export Save…** saves a copy of your game.
 2. Quit PokeNotch (menu bar icon ▸ **Quit PokeNotch**).
 3. Drag the new **PokeNotch** into **Applications** and click **Replace**.

@@ -147,12 +147,18 @@ Se o notch do PokeNotch parecer deslocado ou com ícones "escondidos" embaixo do
 
 Seu jogo **não fica dentro do app**. Ele fica em `~/Library/Application Support/PokeNotch`, então trocar o app não mexe nos seus Pokémon, insígnias e progresso.
 
+**A partir da versão depois da 1.3.7, o PokeNotch se atualiza sozinho.** Uma vez por dia ele vê se tem versão nova. Quando tem, a caixa de texto do notch avisa: clique nela (ou em **barra de menus ▸ Update to PokeNotch…**) e depois em **Install Update** (*Instalar Atualização*). Nada é instalado sem o seu clique, e o macOS não pede pra liberar o app de novo. Pra desligar: **Settings ▸ About**.
+
+Se você está na 1.3.7 ou mais antiga, atualize à mão uma última vez:
+
 1. *(Opcional, pra ficar tranquilo)* **Settings ▸ Productivity ▸ Export Save…** salva todo o jogo num arquivo `.pokenotch`.
 2. Saia do PokeNotch: barra de menus ▸ **Quit PokeNotch**.
 3. Baixe o **[PokeNotch.dmg](https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg)** novo, abra, arraste o PokeNotch pra **Aplicativos** e clique em **Substituir** (*Replace*).
 4. Abra. Se o macOS reclamar, libere de novo (seção 2).
 
 Desde a 1.3.1, a primeira abertura de cada versão nova grava sozinha um **backup** do jogo. Os backups ficam em **Settings ▸ Productivity ▸ Show Backups**, e o **Import Save…** restaura qualquer um.
+
+Se a digitação parar de dar EXP depois de atualizar, desligue e ligue o PokeNotch em **Privacidade e Segurança ▸ Monitoramento de Entrada**.
 
 > **Não use apps de "desinstalação"** (AppCleaner e parecidos) pra tirar a versão antiga: eles apagam também a pasta do save. Arrastar o app novo por cima do antigo é tudo que precisa.
 

@@ -1,12 +1,13 @@
 # Releasing PokeNotch
 
-Releases are built by GitHub Actions ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) and published on the [Releases page](https://github.com/kizzcross/poke-notch/releases) with three files:
+Releases are built by GitHub Actions ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) and published on the [Releases page](https://github.com/kizzcross/poke-notch/releases) with four files:
 
 | File | What it is |
 | --- | --- |
 | `PokeNotch.dmg` | Disk image: open it, drag PokeNotch into Applications. This is what the README links to. |
 | `PokeNotch.zip` | The same app, zipped. |
 | `SHA256SUMS.txt` | Checksums of both. |
+| `appcast.xml` | Tells installed copies there's a new version (see [Automatic updates](#automatic-updates)). |
 
 The names never carry the version, so this link always downloads the newest release:
 
@@ -57,6 +58,30 @@ To drop both warnings later:
 2. Store it (as a base64 `.p12`) and an app-specific password in repository secrets, import it into a temporary keychain in the workflow, and pass its name as `POKENOTCH_SIGN_IDENTITY`.
 3. Sign with `--options runtime --timestamp` (hardened runtime), then run `xcrun notarytool submit --wait` and `xcrun stapler staple` on the `.dmg`.
 
-## Auto-updates
+## Automatic updates
 
-Sparkle is in the app but stays off: `Info.plist` has no feed or key, so it can never offer the old NotchLand updates. To turn it on, generate a new EdDSA key pair, publish an `appcast.xml` (for example as a release asset), and add `SUFeedURL` and `SUPublicEDKey` to `Info.plist`.
+Every release also carries `appcast.xml`. Installed copies read it once a day from:
+
+```
+https://github.com/kizzcross/poke-notch/releases/latest/download/appcast.xml
+```
+
+There's no server of ours: it's one public file on GitHub Releases, read by [Sparkle](https://sparkle-project.org). A newer version shows as a line in the notch and in the menu bar, and installs only when the user clicks.
+
+- **Only release builds update.** The workflow sets `POKENOTCH_UPDATES=1`, and `scripts/make-dmg.sh` then adds the feed and the public key to that build. A build from source (`scripts/dev-run.sh`) has neither, so it never replaces itself.
+- **Every update is signed.** `scripts/make-appcast.sh` signs `PokeNotch.zip` with the `SPARKLE_PRIVATE_KEY` repository secret and checks the signature against `scripts/update-public-key.txt`. If they don't match, the release stops.
+- **Pre-releases** aren't offered: "latest" skips them.
+
+### The key
+
+`scripts/setup-updates.sh` creates it and stores it, with nothing to copy or paste. It has already been run; running it again changes nothing.
+
+| Where | What |
+| --- | --- |
+| This Mac's Keychain, account `pokenotch` | The private key. Bring it along when you change Macs. |
+| GitHub secret `SPARKLE_PRIVATE_KEY` | A copy that only the release workflow can use. |
+| `scripts/update-public-key.txt` | The public key. Not a secret. |
+
+If every copy of the private key is lost, everyone has to install the next version by hand once. Don't replace it otherwise: installed copies only trust the key they came with.
+
+A fork needs its own: delete `scripts/update-public-key.txt`, then run `POKENOTCH_REPO=you/your-fork scripts/setup-updates.sh`.

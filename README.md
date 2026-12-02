@@ -56,6 +56,7 @@
 - **A World Championship every month.** The 16 best trainers in the world, one knockout bracket, and your rivals are invited. Reach the top 16 of the world ranking and you're in. Win the final and the trophy goes on display in your gym.
 - **Battle your friends with a message.** Copy your code, send it by any chat, and your whole team walks into your friend's gym. No accounts, no servers.
 - **A picture of your gym to show off.** You, your team and everything you built, in one click.
+- **One-click updates.** When a new version is out, the notch tells you. Click, and you're on it with your save untouched.
 - **A Trainer Card like the DS one.** It changes colour as you earn stars and saves as an image you can share.
 - **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
 - **The PokéDock.** A full dock replacement with magnification, launch bounce, drag-to-reorder and resizing. It has 14 looks, from Liquid Glass and frosted to Poké Ball and Master Ball, and it hides the macOS Dock if you want.
@@ -371,6 +372,7 @@ PokeNotch is **local first**. There's no account, no analytics and no server of 
 - **The GitHub token lives in the Keychain** and is only sent to `api.github.com`.
 - **Claude PP reads Claude Code's local logs** (`~/.claude/projects`). It reads token counts, model and folder name only, never your prompts, and from `~/.claude.json` only your plan tier.
 - **Friend battles need no connection.** A friend code is plain text that you copy and send yourself. PokeNotch runs no server and opens no ports.
+- **Updates are checked against a file on GitHub Releases**, once a day. Nothing about you or your Mac is sent, every update is signed, and you can turn the check off in **Settings ▸ About**.
 - **Network calls:** [PokéAPI](https://pokeapi.co) for species data and sprites (cached on disk), [Open-Meteo](https://open-meteo.com) for weather, and GitHub if you connect it.
 
 ---
@@ -445,6 +447,10 @@ If a commit doesn't count, check these:
 ### Updating (your save is kept)
 
 Your game doesn't live inside the app. It's in `~/Library/Application Support/PokeNotch`, so replacing the app never touches your Pokémon, badges or progress.
+
+**From the version after 1.3.7, PokeNotch updates itself.** Once a day it checks for a newer version. When there is one, the text box in the notch says so: click it (or **menu bar icon ▸ Update to PokeNotch…**), then **Install Update**. Nothing is installed without your click, and macOS doesn't ask you to allow the app again. To turn the check off: **Settings ▸ About**.
+
+On 1.3.7 or older, update by hand one last time:
 
 1. *(Optional, for peace of mind)* **Settings ▸ Productivity ▸ Export Save…** saves your whole game to a `.pokenotch` file.
 2. Quit PokeNotch: menu bar icon ▸ **Quit PokeNotch**. Quitting also puts the macOS Dock back.
