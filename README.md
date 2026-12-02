@@ -52,6 +52,7 @@
 - **Your own gym after the League.** Beat a region's League and found a gym there. Challengers arrive while you work, and you climb from Gym Leader to the Elite Four and Champion.
 - **A fighter's career.** Every League fight goes on your record, like a UFC fighter's. Win to get famous, from Rookie to World Star to Legend, and climb a world ranking with every Gym Leader, Elite Four member and Champion from all eight regions.
 - **Rivals who remember you.** Eight people keep crossing your path. Each one has their own team, their own story and their own lines, over 200 in all. They visit your gym, talk about your last fight and grow up with you.
+- **A gym you build yourself.** Wins pay prize money. Spend it on a battle court, stands, a training hall, gym trainers, a healing room and a candy garden, and watch your gym fill up on screen. Move to a new region and you start from zero, but your stars come with you.
 - **A Trainer Card like the DS one.** It changes colour as you earn stars and saves as an image you can share.
 - **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
 - **The PokéDock.** A full dock replacement with magnification, launch bounce, drag-to-reorder and resizing. It has 14 looks, from Liquid Glass and frosted to Poké Ball and Master Ball, and it hides the macOS Dock if you want.
@@ -133,7 +134,7 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
 
 ### The League Network: from Gym Leader to World Star
 
-Beating the League is where the second game starts. Found your own gym, pick its type, room and badge, and let your party defend it while you work. Challengers come every few hours. Your gym handles most of them, and the big fights wait for you. Win to earn PDL, take a seat in the Elite Four, and then go for the title. Want a new challenge? Move to another region and climb again: your record goes with you.
+Beating the League is where the second game starts. Found your own gym, pick its type, room and badge, and let your party defend it while you work. Challengers come every few hours. Your gym handles most of them, and the big fights wait for you. Win to earn PDL, take a seat in the Elite Four, and then go for the title. Want a new challenge? Move to another region and climb again: your record, your rivals and your gym stars go with you.
 
 #### Your record, like a real fighter
 
@@ -151,6 +152,42 @@ Beating the League is where the second game starts. Found your own gym, pick its
 - **Get famous by winning.** Rookie, Prospect, Sensation, Star, World Star, Legend. Strong opponents give more fame, and losing costs some.
 - **Fame alone isn't enough.** To be a Star you must reach the Elite Four. A World Star has won a title. A Legend has won three.
 - **Pull off an upset.** Beat someone you were expected to lose to and it's marked on your record forever.
+
+#### Build your gym, from an empty room to a legend
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-gym-start.png" alt="A new gym with nothing built"></td>
+    <td width="50%"><img src="docs/screenshots/notch-gym-full.png" alt="The same gym with everything built"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Day one:</b> a Small Gym. Four walls and your team.</td>
+    <td align="center"><b>Later:</b> a Legendary Gym. A full crowd, trainers who match your type and a golden Ho-Oh in the middle.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-build.png" alt="The Build screen"></td>
+    <td width="50%"><img src="docs/screenshots/notch-past-gyms.png" alt="Past gyms and golden statues"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Build:</b> every fight pays. Fights you play yourself pay double, and a promotion pays a lot more.</td>
+    <td align="center"><b>Past gyms:</b> every gym you ever ran, and the golden statues you've raised.</td>
+  </tr>
+</table>
+
+Six parts, three levels each. Each one shows up in your gym and does something for you:
+
+| Part | What it does | At the top level |
+| --- | --- | --- |
+| **Battle Floor** | Your gym's type gets better stats and hits harder | Stage lights over the court |
+| **Stands** | Bigger prizes from every fight | A packed grandstand, +80% prize money |
+| **Training Hall** | Your team gets Exp. when the gym wins on its own | Triple Exp. |
+| **Gym Trainers** | Your gym loses fewer fights while you're away | Three trainers, 30% fewer losses |
+| **Healing Room** | A loss costs less PDL | A full clinic, half the PDL |
+| **Candy Garden** | Candy for you to pick every day | Three candy a day |
+
+- **Five stars to earn.** Small, Town, City, Grand, Master and Legendary Gym. The fifth star is the region's golden statue.
+- **Eight statues to collect.** Mewtwo, Ho-Oh, Rayquaza, Dialga, Reshiram, Xerneas, Zacian and Koraidon, one per region.
+- **A new region is a fresh start.** Your new gym starts empty, but you pack one part to bring along. Every star you earned makes prizes bigger for good and gives you money to start with.
 
 #### Rivals who remember you
 
