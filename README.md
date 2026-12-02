@@ -22,7 +22,7 @@
 
   <a href="https://github.com/kizzcross/poke-notch/releases/latest/download/PokeNotch.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-PokeNotch.dmg-E3350D?style=for-the-badge&logo=apple&logoColor=white" alt="Download PokeNotch for macOS" height="40"></a>
 
-  <sub>macOS 26.3+ · Apple Silicon and Intel · <a href="#install">install steps</a> · <a href="#if-macos-says-it-cant-verify-pokenotch">"can't verify"?</a> · <a href="#let-typing-earn-exp-input-monitoring">typing EXP</a> · <a href="https://github.com/kizzcross/poke-notch/releases">all releases</a></sub>
+  <sub>macOS 26.3+ · Apple Silicon and Intel · <a href="#install">install steps</a> · <a href="#if-macos-says-it-cant-verify-pokenotch">"can't verify"?</a> · <a href="#let-typing-earn-exp-input-monitoring">typing EXP</a> · <a href="#troubleshooting">troubleshooting</a> · <a href="https://github.com/kizzcross/poke-notch/releases">all releases</a><br>🇧🇷 <a href="docs/INSTALL-pt-BR.md"><b>Guia completo de instalação em português</b></a></sub>
 
   <br>
 
@@ -30,7 +30,7 @@
   ⚠️ <b>On first launch, macOS says it "could not verify PokeNotch is free of malware."</b><br>
   It isn't malware. PokeNotch just isn't notarized by Apple, which needs a paid developer account. Click <b>Done</b>, then go to <b>System Settings ▸ Privacy & Security ▸ Open Anyway</b>. <a href="#if-macos-says-it-cant-verify-pokenotch">Step by step</a>.<br>
   Either way, the code is open: every line is right here, and the <code>.dmg</code> is built by GitHub Actions from it. Read it and draw your own conclusions.<br><br>
-  🇧🇷 <b>O macOS vai dizer que não conseguiu verificar se o PokeNotch está livre de malware.</b> Não é vírus: o app só não é notarizado pela Apple. Clique em <b>OK</b> e vá em <b>Ajustes do Sistema ▸ Privacidade e Segurança ▸ Abrir Mesmo Assim</b>. De qualquer forma, o código é aberto: tá tudo aqui no GitHub, e o <code>.dmg</code> é montado pelo próprio GitHub a partir dele. Dá uma olhada e tire suas próprias conclusões.
+  🇧🇷 <b>O macOS vai dizer que não conseguiu verificar se o PokeNotch está livre de malware.</b> Não é vírus: o app só não é notarizado pela Apple. Clique em <b>OK</b> e vá em <b>Ajustes do Sistema ▸ Privacidade e Segurança ▸ Abrir Mesmo Assim</b>. De qualquer forma, o código é aberto: tá tudo aqui no GitHub, e o <code>.dmg</code> é montado pelo próprio GitHub a partir dele. Dá uma olhada e tire suas próprias conclusões. <a href="docs/INSTALL-pt-BR.md">Passo a passo em português</a>.
   </td></tr></table>
 
   <br><br>
@@ -242,6 +242,8 @@ PokeNotch is **local first**. There's no account, no analytics and no server of 
 
 ## Install
 
+> 🇧🇷 **Em português:** o [guia completo de instalação](docs/INSTALL-pt-BR.md) cobre tudo isto passo a passo, com os nomes dos menus do macOS em português.
+
 ### Requirements
 
 - A Mac with a notch, running **macOS 26.3 or later**. Macs without a notch get a notch-shaped bar.
@@ -318,6 +320,39 @@ From 1.3.1 on, the first launch of a new version also writes a backup of your ga
 
 - If typing stops earning EXP after an update, turn PokeNotch off and on again in **Privacy & Security ▸ Input Monitoring**.
 - Don't remove the old version with an "uninstaller" app (AppCleaner and the like). Those also delete `~/Library/Application Support/PokeNotch`, and your save with it. Dragging the new app over the old one is all it takes.
+
+### Troubleshooting
+
+**I opened PokeNotch and nothing shows up.**
+It has no Dock icon. It lives in the notch (hover over it) and in a **Poké Ball icon in the menu bar**, top right. That icon opens **Settings** (⌘,) and **Quit PokeNotch**. To open it when your Mac starts: **Settings ▸ General ▸ Launch at Login**.
+
+**macOS says it "could not verify PokeNotch is free of malware", or that it's "damaged".**
+Expected for an app that isn't notarized. See [If macOS says it can't verify PokeNotch](#if-macos-says-it-cant-verify-pokenotch).
+
+**The macOS Dock is gone.**
+The PokéDock offers to hide it. To get it back: menu bar icon ▸ **Restore macOS Dock**, or just quit PokeNotch, which puts it back as it was. To turn the PokéDock off: menu bar icon ▸ uncheck **Show PokéDock**.
+If PokeNotch crashed or was deleted while the Dock was hidden, toggling "Automatically hide and show the Dock" in System Settings won't bring it back, because PokeNotch also sets a very long show delay. Run this in Terminal:
+
+```bash
+defaults delete com.apple.dock autohide-delay; defaults write com.apple.dock autohide -bool false; killall Dock
+```
+
+**Typing doesn't earn EXP.**
+See [Let typing earn EXP](#let-typing-earn-exp-input-monitoring). After an update, turn PokeNotch off and on again in **Input Monitoring**.
+
+**My commits don't earn EXP.**
+**Settings ▸ GitHub ▸ Check my last commit** says why. The usual causes are in [Connect GitHub](#connect-github-commit-exp).
+
+**The notch looks off, or icons hide under the real notch.**
+Since 1.3.4, PokeNotch measures your Mac's real notch, so it fits any scale in **System Settings ▸ Displays** (Default, More Space, Larger Text or a custom resolution), even if you change it while the app is open. If it still looks off, check you're on the newest version (**Settings ▸ About**).
+
+**Uninstalling.**
+1. If you connected GitHub, click **Disconnect** in **Settings ▸ GitHub** (it removes the token from your Keychain).
+2. Quit PokeNotch (this restores the macOS Dock) and delete it from Applications.
+3. *(Optional)* To delete your save too, remove `~/Library/Application Support/PokeNotch` (Finder ▸ **Go ▸ Go to Folder…**).
+4. *(Optional)* Remove PokeNotch from **Privacy & Security ▸ Input Monitoring** and **Accessibility** with **−**.
+
+**Still stuck?** [Open an issue](https://github.com/kizzcross/poke-notch/issues) with what happened, your macOS version and your PokeNotch version (**Settings ▸ About**). A screenshot or a photo of the screen helps a lot.
 
 ### Build from source
 

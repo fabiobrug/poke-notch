@@ -3,6 +3,8 @@
 >
 > 🇧🇷 **O macOS vai dizer que não conseguiu verificar se o PokeNotch está livre de malware.** Não é vírus: o app só não é notarizado pela Apple (isso exige uma conta paga de desenvolvedor). Clique em **OK** e depois vá em **Ajustes do Sistema ▸ Privacidade e Segurança ▸ Abrir Mesmo Assim**.
 > De qualquer forma, o código é aberto: [tá tudo aqui no GitHub](https://github.com/kizzcross/poke-notch), e este `.dmg` foi montado pelo próprio GitHub a partir dele. Dá uma olhada e tire suas próprias conclusões.
+>
+> 🇧🇷 **[Guia completo de instalação em português](https://github.com/kizzcross/poke-notch/blob/main/docs/INSTALL-pt-BR.md)**: liberar o app, digitação, GitHub, Dock do macOS, atualizar sem perder o save.
 
 ## Install
 
@@ -42,3 +44,14 @@ Your game lives in `~/Library/Application Support/PokeNotch`, not inside the app
 From 1.3.1 on, the first launch of a new version also backs up your game on its own (**Settings ▸ Productivity ▸ Show Backups**; **Import Save…** restores it).
 
 If typing stops earning EXP after an update, turn PokeNotch off and on again in **System Settings ▸ Privacy & Security ▸ Input Monitoring**. Don't remove the old version with an "uninstaller" app: those delete your save too.
+
+### Something not working?
+
+- **Nothing shows up after opening it:** PokeNotch has no Dock icon. Look for the Poké Ball in the menu bar, top right.
+- **The macOS Dock is gone:** menu bar icon ▸ **Restore macOS Dock**, or quit PokeNotch. If PokeNotch crashed or was deleted while it hid the Dock, run this in Terminal:
+
+  ```bash
+  defaults delete com.apple.dock autohide-delay; defaults write com.apple.dock autohide -bool false; killall Dock
+  ```
+- **Commits don't earn EXP:** **Settings ▸ GitHub ▸ Check my last commit** tells you why.
+- Everything else: [Troubleshooting](https://github.com/kizzcross/poke-notch#troubleshooting) · [guia em português](https://github.com/kizzcross/poke-notch/blob/main/docs/INSTALL-pt-BR.md) · [open an issue](https://github.com/kizzcross/poke-notch/issues)
