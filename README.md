@@ -162,7 +162,7 @@ Beating the League is where the second game starts. Found your own gym, pick its
   </tr>
   <tr>
     <td align="center"><b>Day one:</b> a Small Gym. Four walls and your team.</td>
-    <td align="center"><b>Later:</b> a Legendary Gym. A full crowd, trainers who match your type and a golden Ho-Oh in the middle.</td>
+    <td align="center"><b>Later:</b> a Legendary Gym. You and your team up front, a full crowd and a golden Ho-Oh behind you.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/notch-build.png" alt="The Build screen"></td>
@@ -172,9 +172,15 @@ Beating the League is where the second game starts. Found your own gym, pick its
     <td align="center"><b>Build:</b> every fight pays. Fights you play yourself pay double, and a promotion pays a lot more.</td>
     <td align="center"><b>Past gyms:</b> every gym you ever ran, and the golden statues you've raised.</td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/notch-decor.png" alt="The Decor screen" width="50%"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Decor:</b> choose what shows in your gym, one thing at a time, and see it right away. Hidden things keep working.</td>
+  </tr>
 </table>
 
-Six parts, three levels each. Each one shows up in your gym and does something for you:
+Six parts, three levels each. Each one shows up in your gym (hide any of it in Decor) and does something for you:
 
 | Part | What it does | At the top level |
 | --- | --- | --- |
