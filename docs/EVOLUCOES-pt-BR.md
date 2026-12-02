@@ -14,7 +14,8 @@ O PokeNotch não tem pedras de evolução nem trocas, então alguns Pokémon evo
 | Um lugar, um golpe ou uma tarefa especial | **Nível 40** |
 | Amizade | **Amizade 160** (de 255), em qualquer nível |
 
-- **Quem evolui é o seu parceiro.** Para evoluir outro Pokémon, coloque ele como parceiro.
+- **Qualquer Pokémon do time pode evoluir, não só o parceiro.** Um Pokémon da Box também pode, quando sobe de nível.
+- **"Later" vale até aquele Pokémon subir de nível.** Se você colocar ele como parceiro, a pergunta também volta.
 - **O PokeNotch sempre pergunta antes.** Nada evolui sozinho.
 - **Se houver mais de uma opção, você escolhe.**
 - **Se outra opção vier depois, a tela de evolução avisa.** Veja [Vale esperar](#vale-esperar).

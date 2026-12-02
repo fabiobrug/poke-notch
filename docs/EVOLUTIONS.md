@@ -14,7 +14,8 @@ PokeNotch has no evolution stones and no trading, so some Pokémon evolve in a d
 | A place, a move or a special task | **Level 40** |
 | Friendship | **Friendship 160** (out of 255), at any level |
 
-- **Your partner is the one that evolves.** To evolve another Pokémon, make it your partner.
+- **Anyone on your team can evolve, not only your partner.** A Pokémon in the Box can too, when it gains a level.
+- **"Later" lasts until that Pokémon gains a level.** Making it your partner also brings the question back.
 - **PokeNotch always asks first.** Nothing evolves on its own.
 - **If there's more than one choice, you pick.**
 - **If another choice comes later, the evolution screen tells you.** See [Worth waiting for](#worth-waiting-for).
