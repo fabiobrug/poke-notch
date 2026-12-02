@@ -221,6 +221,9 @@ struct PokeDialogBox: View {
                 .shadow(color: light ? DSBattleColors.textShadow : PokeUI.ink.opacity(0.95), radius: 0, x: 1, y: 1)
                 .lineSpacing(1)
                 .lineLimit(2)
+                // Short boxes (the League's home has room for one line) shrink a
+                // long line a little instead of cutting it off with "…".
+                .minimumScaleFactor(0.78)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.horizontal, 12).padding(.vertical, 8)
             if !typing && hasMore {

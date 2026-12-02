@@ -35,7 +35,7 @@
 
   <br><br>
 
-  <img src="docs/screenshots/hero.png" alt="PokeNotch: the partner in the notch, the Claude PP app and the PokéDock in Liquid Glass" width="100%">
+  <img src="docs/screenshots/hero.png" alt="PokeNotch: your gym in the League with your partner and team in the notch, the Claude PP app and the PokéDock in Liquid Glass" width="100%">
 
 </div>
 
