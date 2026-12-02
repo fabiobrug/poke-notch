@@ -17,7 +17,7 @@ struct LeagueNetworkView: View {
     @State private var screen: Screen
     @State private var page: CareerPage
 
-    enum CareerPage: Hashable { case gym, ranking, challenges, record }
+    enum CareerPage: Hashable { case gym, ranking, challenges, worlds, record }
     enum Screen: Equatable {
         /// Your career (or, before it starts, the region list).
         case home
@@ -177,6 +177,7 @@ private struct CareerScreen: View {
             PokeSegmentBar(items: [.init(id: LeagueNetworkView.CareerPage.gym, title: "Gym"),
                                    .init(id: .challenges, title: "Challengers", short: "Fights", badge: r.pending.count),
                                    .init(id: .ranking, title: "Ranking", short: "Rank"),
+                                   .init(id: .worlds, title: "Worlds", badge: game.worldsMatch() == nil ? 0 : 1),
                                    .init(id: .record, title: "Record")],
                            selection: $page) {
                 RegionPlate(region: region, action: onRegions)
@@ -187,6 +188,7 @@ private struct CareerScreen: View {
                 case .gym: GymScreen(region: region)
                 case .ranking: RankingScreen(region: region)
                 case .challenges: ChallengesScreen(region: region)
+                case .worlds: WorldsScreen(region: region)
                 case .record: RecordScreen(region: region)
                 }
             }
