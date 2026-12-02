@@ -74,7 +74,8 @@ extension GameStore {
     func notchCard(eventDetail: Bool, music: Bool) -> NotchCard {
         NotchCard.showing(fighting: challenge?.phase == .fighting,
                           challenge: challenge != nil,
-                          evolution: pendingEvolution != nil,
+                          // Like in the games, it waits for the battle to end.
+                          evolution: pendingEvolution != nil && battle == nil,
                           hatch: pendingHatch != nil,
                           encounter: currentEncounter != nil,
                           eventDetail: eventDetail,
