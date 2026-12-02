@@ -28,7 +28,7 @@ struct GymDecorPreview: View {
         ZStack(alignment: .bottom) {
             LeagueRoomBackdrop(rank: rank, room: gym.room(for: rank), color: TypeArt.color(gym.type))
             GymBackProps(build: build, type: gym.type, region: region, reputation: reputation,
-                         personHeight: Self.person, size: CGSize(width: Self.scene.width, height: 80), tick: 0)
+                         trophy: game.showsTrophy, personHeight: Self.person, size: CGSize(width: Self.scene.width, height: 80), tick: 0)
                 .padding(.bottom, Self.floor)
             HStack(alignment: .bottom, spacing: 4) {
                 TrainerSprite(id: game.trainerSpriteID, flipped: true, figureHeight: Self.person)
@@ -74,10 +74,13 @@ struct GymDecorPage: View {
                 .frame(maxHeight: .infinity)
             }
             HStack(spacing: 3) {
-                Text("Statue").font(.poke(9)).foregroundStyle(PokeUI.text).pokeTextShadow()
+                Text("Awards").font(.poke(9)).foregroundStyle(PokeUI.text).pokeTextShadow()
                     .frame(width: 78, alignment: .leading)
                 DecorChip(name: GymStatue.name(region), owned: build.statue, shown: build.showsStatue) {
                     game.toggleStatueShown()
+                }
+                DecorChip(name: "World trophy", owned: game.career.worldTitles > 0, shown: game.showsTrophy) {
+                    game.toggleTrophyShown()
                 }
             }
             .frame(maxHeight: .infinity)
