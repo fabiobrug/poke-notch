@@ -136,6 +136,17 @@ nonisolated struct PokemonBattleDTO: Codable, Sendable {
         return levelUp.filter { $0.group == group && seen.insert($0.move).inserted }
             .map { ($0.move, max(1, $0.level)) }
     }
+
+    /// Ways to learn a move in the main games (the rest are side games' or one-off gifts).
+    static let teachingMethods: Set<String> = ["level-up", "machine", "tutor", "egg"]
+
+    /// Every move it can learn in some main game, by level, TM, tutor or as an egg.
+    var teachableMoves: [String] {
+        moves.filter { slot in
+            slot.versionGroupDetails.contains { Self.teachingMethods.contains($0.moveLearnMethod.name) }
+        }
+        .map(\.move.name)
+    }
 }
 
 /// Slug + cry URLs of `/pokemon/{id}/` (own cache key).

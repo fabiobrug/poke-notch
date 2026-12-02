@@ -97,6 +97,12 @@ actor PokemonRepository {
             .map { LearnEntry(move: $0.name, level: $0.level) }
     }
 
+    /// Gym Leaders' moves this Pokémon can learn in the games. Nil offline.
+    func teachableLeaderMoves(pokemonID: Int) async -> [String]? {
+        guard let dto = try? await api.pokemonBattle(id: pokemonID) else { return nil }
+        return dto.teachableMoves.filter(LeaderMoves.all.contains).sorted()
+    }
+
     /// Resolves the full evolution graph for a species (used by EvolutionService).
     func evolutionGraph(forSpecies idOrName: String) async throws -> EvolutionGraph {
         let chain = try await api.evolutionChain(forSpecies: idOrName)

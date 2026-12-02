@@ -45,8 +45,7 @@ extension GameStore {
         var players: [Combatant] = []
         for mon in towerLineup() {
             let base = await baseStats(pokemonID: mon.pokemonID)
-            let moves = await moveset(pokemonID: mon.pokemonID, level: max(level, mon.level), types: mon.types,
-                                      chosen: chosenMoves(for: mon))
+            let moves = await battleMoves(for: mon, level: max(level, mon.level))
             let mega = await battleMegaTransform(for: mon, level: level)
             players.append(Combatant(id: mon.uuid.uuidString, name: mon.displayName, types: mon.types, level: level,
                                      stats: BattleStats.compute(base: base, level: level, prestige: mon.prestige),

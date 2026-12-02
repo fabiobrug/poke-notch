@@ -124,7 +124,7 @@ extension GameStore {
     private func combatant(for mon: OwnedPokemon, atLevel level: Int?) async -> Combatant {
         guard let level else { return await combatant(for: mon) }
         let base = await baseStats(pokemonID: mon.pokemonID)
-        let moves = await moveset(pokemonID: mon.pokemonID, level: max(level, mon.level), types: mon.types, chosen: chosenMoves(for: mon))
+        let moves = await battleMoves(for: mon, level: max(level, mon.level))
         return Combatant(id: mon.uuid.uuidString, name: mon.displayName, types: mon.types, level: level,
                          stats: BattleStats.compute(base: base, level: level), spritePath: mon.spriteLocalPath,
                          moves: moves, mega: await battleMegaTransform(for: mon, level: level))

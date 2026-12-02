@@ -74,6 +74,9 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var moveChoices: [String: [String]] = [:]
     /// Real heights (PokéAPI pokemon id → decimeters), for drawing Pokémon to scale.
     var heights: [Int: Int] = [:]
+    /// Gym Leaders' moves each Pokémon can learn (PokéAPI pokemon id → slugs, offline).
+    /// Rename it if LeaderMoves changes, so it's looked up again.
+    var leaderMoveCache: [Int: [String]] = [:]
 
     init() {}
 
@@ -119,6 +122,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         leagueNetwork = c.value(.leagueNetwork, or: LeagueNetworkState())
         moveChoices = c.value(.moveChoices, or: [:])
         heights = c.value(.heights, or: [:])
+        leaderMoveCache = c.value(.leaderMoveCache, or: [:])
     }
 
     /// Adds to today's activity log.

@@ -175,9 +175,13 @@ nonisolated enum MoveCatalog {
 
     /// The moves you picked (those it still knows, at most four, in your order);
     /// any slot left open is filled with the automatic pick. Nothing picked = automatic.
-    static func moveset(learnset: [LearnEntry], level: Int, types: [String], chosen: [String]) -> [BattleMove] {
+    /// `taught`: moves it knows besides its level-up ones (Gym Leaders' moves); they're
+    /// only ever used when picked.
+    static func moveset(learnset: [LearnEntry], level: Int, types: [String], chosen: [String],
+                        taught: [BattleMove] = []) -> [BattleMove] {
         let auto = moveset(learnset: learnset, level: level, types: types)
-        let known = Dictionary(learnable(learnset: learnset, level: level).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let known = Dictionary((learnable(learnset: learnset, level: level) + taught).map { ($0.id, $0) },
+                               uniquingKeysWith: { a, _ in a })
         var picked: [BattleMove] = []
         for id in chosen where picked.count < 4 {
             if let move = known[id], !picked.contains(move) { picked.append(move) }

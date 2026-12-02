@@ -108,10 +108,31 @@ extension GameStore {
         return fetched
     }
 
+    /// Gym Leaders' moves it can learn in the games (cached; looked up once). Empty offline.
+    func teachableLeaderMoves(pokemonID: Int) async -> [String] {
+        if let cached = extras.state.leaderMoveCache[pokemonID] { return cached }
+        guard let fetched = await repository.teachableLeaderMoves(pokemonID: pokemonID) else { return [] }
+        extras.update { $0.leaderMoveCache[pokemonID] = fetched }
+        return fetched
+    }
+
     /// The Pokémon's real moveset at `level`: its four strongest learned moves, or
-    /// the ones you picked (`chosen`).
-    func moveset(pokemonID: Int, level: Int, types: [String], chosen: [String] = []) async -> [BattleMove] {
-        MoveCatalog.moveset(learnset: await learnset(pokemonID: pokemonID), level: level, types: types, chosen: chosen)
+    /// the ones you picked (`chosen`). A Gym Leader's move works when it's picked and
+    /// the Pokémon can learn it; `badges` says whose moves you've earned (nil = don't
+    /// check, for a friend's team).
+    func moveset(pokemonID: Int, level: Int, types: [String], chosen: [String] = [],
+                 badges: Set<String>? = nil) async -> [BattleMove] {
+        let learnset = await learnset(pokemonID: pokemonID)
+        let learned = Set(MoveCatalog.learnable(learnset: learnset, level: level).map(\.id))
+        // Only looked up when a leader's move was picked: most Pokémon never need it.
+        var lessons = chosen.filter { LeaderMoves.all.contains($0) && !learned.contains($0) }
+        if let badges { lessons = lessons.filter { LeaderMoves.isEarned($0, badges: badges) } }
+        if !lessons.isEmpty {
+            let can = await teachableLeaderMoves(pokemonID: pokemonID)
+            lessons = lessons.filter(can.contains)
+        }
+        return MoveCatalog.moveset(learnset: learnset, level: level, types: types, chosen: chosen,
+                                   taught: lessons.compactMap(MoveCatalog.move))
     }
 
     // MARK: - Picking moves
@@ -132,9 +153,20 @@ extension GameStore {
         MoveCatalog.learnable(learnset: await learnset(pokemonID: mon.pokemonID), level: mon.level)
     }
 
-    /// The four moves `mon` battles with.
-    func battleMoves(for mon: OwnedPokemon) async -> [BattleMove] {
-        await moveset(pokemonID: mon.pokemonID, level: mon.level, types: mon.types, chosen: chosenMoves(for: mon))
+    /// Gym Leaders' moves you can teach `mon`: your badges', if it can learn them.
+    func leaderLessons(for mon: OwnedPokemon) async -> [BattleMove] {
+        guard !LeaderMoves.earned(badges: badges).isEmpty else { return [] }
+        let learned = await learnableMoves(for: mon)
+        // Not loaded yet (offline): nothing can be picked until it is.
+        guard extras.state.learnsetCache[mon.pokemonID] != nil else { return [] }
+        return LeaderMoves.lessons(badges: badges, teachable: await teachableLeaderMoves(pokemonID: mon.pokemonID),
+                                   learned: learned)
+    }
+
+    /// The four moves `mon` battles with (`level`: battles at a set level).
+    func battleMoves(for mon: OwnedPokemon, level: Int? = nil) async -> [BattleMove] {
+        await moveset(pokemonID: mon.pokemonID, level: level ?? mon.level, types: mon.types,
+                      chosen: chosenMoves(for: mon), badges: badges)
     }
 
     func combatant(for mon: OwnedPokemon) async -> Combatant {
