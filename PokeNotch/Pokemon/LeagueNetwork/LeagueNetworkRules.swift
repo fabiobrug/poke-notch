@@ -40,7 +40,7 @@ nonisolated enum LeagueBalance {
     /// Share of arrivals that you fight by hand (the rest your gym handles).
     static let manualShare = 0.34
     /// Of the manual ones, how many are a rival (when you have one).
-    static let rivalShare = 0.35
+    static let rivalShare = 0.5
     static let titleDefenseInterval: TimeInterval = 2 * 24 * 60 * 60
     /// Hand-fought challengers wait this long, then leave (no penalty).
     static let manualWait: TimeInterval = 48 * 60 * 60
@@ -324,22 +324,10 @@ nonisolated enum LeaguePool {
 // MARK: - Challengers
 
 nonisolated enum LeagueChallengers {
-    static let names = ["Ren", "Kaito", "Mira", "Sol", "Yuna", "Dante", "Lívia", "Bruno", "Aiko", "Teo", "Nadia", "Hugo",
-                        "Ines", "Ravi", "Selma", "Luca", "Noor", "Elena", "Davi", "Kenji", "Paula", "Omar", "Rhea",
-                        "Tomás", "Zara", "Igor", "Maya", "Caio", "Vera", "Akira"]
-
-    /// Rivals you meet early on (fixed per save; they keep coming back).
-    static let rivalTemplates: [(name: String, sprite: String, archetype: ChallengerArchetype, type: String)] = [
-        ("Ren", "acetrainer-gen4dp", .counter, "dark"),
-        ("Mira", "acetrainerf-gen4dp", .speed, "electric"),
-        ("Kaito", "veteran-gen4", .defensive, "steel"),
-        ("Yuna", "psychicf-gen4", .status, "psychic"),
-    ]
-
-    static func rival(index: Int) -> LeagueRival {
-        let t = rivalTemplates[index % rivalTemplates.count]
-        return LeagueRival(id: "rival-\(t.name.lowercased())", name: t.name, sprite: t.sprite, archetype: t.archetype, favoredType: t.type)
-    }
+    /// Never a rival's name: those belong to one person (RivalCast).
+    static let names = ["Sol", "Dante", "Bruno", "Aiko", "Teo", "Nadia", "Hugo", "Ines", "Ravi", "Selma", "Luca", "Noor",
+                        "Elena", "Davi", "Kenji", "Paula", "Omar", "Rhea", "Tomás", "Igor", "Maya", "Caio", "Vera", "Akira",
+                        "Rosa", "Nico", "Bia", "Otto", "Lena", "Ivo"]
 
     /// Picks `count` distinct species for an archetype from the pool.
     static func pickTeam(archetype: ChallengerArchetype, gymType: String, favoredType: String?, count: Int,
@@ -402,26 +390,20 @@ nonisolated enum LeagueChallengers {
             levelBonus += min(6, rival.meetings)
             training += min(0.15, 0.03 * Double(rival.meetings))
         }
-        let ids = pickTeam(archetype: archetype, gymType: gymType, favoredType: rival?.favoredType,
-                           count: size, lastSpeciesID: lastSpeciesID, rng: &rng)
+        // A rival always brings their own team, with their partner last.
+        let own = RivalCast.character(rival?.id).map { RivalRules.team($0, size: size, lastSpeciesID: lastSpeciesID) } ?? []
+        let ids = !own.isEmpty ? own : pickTeam(archetype: archetype, gymType: gymType, favoredType: rival?.favoredType,
+                                                count: size, lastSpeciesID: lastSpeciesID, rng: &rng)
         let team = ids.map { id -> FoeMon in
-            let jitter = -Int(rng.next() % 3)   // −2…0
+            let jitter = id == own.last ? 0 : -Int(rng.next() % 3)   // −2…0
             return FoeMon(species: id, level: min(100, max(5, teamLevel + levelBonus + jitter)))
         }
         let level = team.map(\.level).max() ?? teamLevel
         let stars = stars(levelEdge: level - teamLevel, training: training, kind: kind)
 
         if let rival {
-            let line: String
-            if rival.meetings == 0 {
-                line = "\(rival.name) heard about your gym and wants to see how strong you really are."
-            } else if let last = rival.lastMet, now.timeIntervalSince(last) > 7 * 24 * 60 * 60 {
-                line = "\(rival.name) returned after weeks of training. They seem to have a plan for your gym."
-            } else {
-                line = "\(rival.name) is back for a rematch — \(rival.playerWins)–\(rival.rivalWins) so far."
-            }
-            return LeagueFoe(name: rival.name, title: "Rival", sprite: rival.sprite, archetype: archetype, team: team,
-                             training: training, stars: stars, line: line, rivalID: rival.id)
+            return LeagueFoe(name: rival.name, title: "Rival", sprite: rival.look, archetype: archetype, team: team,
+                             training: training, stars: stars, line: "\(rival.name) wants to battle you.", rivalID: rival.id)
         }
         let trainerClass = TrainerCatalog.classes[Int(rng.next() % UInt64(TrainerCatalog.classes.count))]
         let name = names[Int(rng.next() % UInt64(names.count))]
@@ -617,10 +599,13 @@ nonisolated struct WorldNews: Sendable, Equatable {
     var ratingChange: (id: String, delta: Int)?
     /// A rival starts training to come back (they're next).
     var rivalReturning: String?
+    /// A rival had a fight of their own (their record shows it).
+    var rivalResult: (id: String, won: Bool)?
 
     static func == (a: WorldNews, b: WorldNews) -> Bool {
         a.text == b.text && a.ratingChange?.id == b.ratingChange?.id && a.ratingChange?.delta == b.ratingChange?.delta
-            && a.rivalReturning == b.rivalReturning
+            && a.rivalReturning == b.rivalReturning && a.rivalResult?.id == b.rivalResult?.id
+            && a.rivalResult?.won == b.rivalResult?.won
     }
 
     /// One piece of news for a region. Only claims what it also changes.
@@ -655,6 +640,13 @@ nonisolated struct WorldNews: Sendable, Equatable {
                              : "Word about your gym is starting to spread around \(town).")
         case 5 where !rivals.isEmpty:
             let rival = pick(rivals)
+            if rival.meetings > 0, rng.next() % 2 == 0 {
+                let won = Double(rng.next() % 1_000) / 1_000 < RivalRules.winChance(rival)
+                let place = pick(GymRegion.allCases).name
+                let record = won ? "\(rival.careerWins + 1)–\(rival.careerLosses)" : "\(rival.careerWins)–\(rival.careerLosses + 1)"
+                return WorldNews(text: "Your rival \(rival.name) \(won ? "won" : "lost") a battle in \(place). Record: \(record).",
+                                 rivalResult: (rival.id, won))
+            }
             if rival.meetings > 0 && !rival.returning {
                 return WorldNews(text: "\(rival.name) is training hard to challenge you again.", rivalReturning: rival.id)
             }

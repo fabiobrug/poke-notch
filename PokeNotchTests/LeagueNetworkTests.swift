@@ -139,7 +139,7 @@ struct LeagueNetworkRulesTests {
     }
 
     @Test func rivalsComeBackStronger() {
-        var rival = LeagueChallengers.rival(index: 0)
+        var rival = LeagueRival(RivalCast.ren)
         let first = LeagueChallengers.make(kind: .rival, rank: .gymLeader, gymType: "ghost", teamLevel: 40,
                                            rival: rival, lastSpeciesID: 1025, seed: 7, now: now)
         rival.meetings = 3
@@ -150,7 +150,8 @@ struct LeagueNetworkRulesTests {
         #expect(later.team.count > first.team.count)
         #expect(later.level > first.level)
         #expect(later.training > first.training)
-        #expect(later.line.contains("weeks of training"))
+        #expect(Set(first.team.map(\.species)).isSubset(of: later.team.map(\.species)))   // their own team
+        #expect(first.team.last?.species == RivalCast.ren.team[0] && later.team.last?.species == RivalCast.ren.team[0])
         #expect(first.stars <= 3)
     }
 
@@ -210,7 +211,7 @@ struct LeagueNetworkRulesTests {
 
     @Test func worldNewsOnlyClaimsWhatItChanges() {
         let s = founded(.johto, type: "ghost")
-        var met = LeagueChallengers.rival(index: 0)
+        var met = LeagueRival(RivalCast.ren)
         met.meetings = 2
         let seats = Set(LeagueHierarchy.seats(region: .johto, state: s).map(\.id))
         for seed in UInt64(1)...300 {
@@ -218,6 +219,7 @@ struct LeagueNetworkRulesTests {
             #expect(!news.text.isEmpty)
             if let change = news.ratingChange { #expect(seats.contains(change.id)) }
             if let id = news.rivalReturning { #expect(id == met.id) }
+            if let result = news.rivalResult { #expect(result.id == met.id && news.text.contains("Ren")) }
             #expect(news == WorldNews.make(region: .johto, state: s, rivals: [met], seed: seed))
         }
     }

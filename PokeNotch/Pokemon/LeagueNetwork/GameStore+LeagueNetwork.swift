@@ -242,6 +242,8 @@ extension GameStore {
             for _ in 0..<newsDue { makeWorldNews(now: now) }
         }
 
+        rivalVisitTick(now: now)
+
         // Challengers for active gyms.
         let active = activeLeagueRegions
         guard !active.isEmpty else {
@@ -285,11 +287,15 @@ extension GameStore {
             kind = Double(rng.next() % 1000) / 1000 < LeagueBalance.rivalShare ? .rival : .tough
         }
         var rival: LeagueRival?
-        if kind == .rival { rival = nextRival(rng: &rng) }
+        if kind == .rival {
+            rival = nextRival(rng: &rng)
+            if rival == nil { kind = .tough }
+        }
 
         let lastSpecies = PokemonPool(maxGeneration: xp.gameSettings().maxGeneration).lastSpeciesID
-        let foe = LeagueChallengers.make(kind: kind, rank: r.rank, gymType: gym.type, teamLevel: leagueTeamLevel(),
+        var foe = LeagueChallengers.make(kind: kind, rank: r.rank, gymType: gym.type, teamLevel: leagueTeamLevel(),
                                          rival: rival, lastSpeciesID: lastSpecies, seed: rng.next(), now: now)
+        if let rival, let line = RivalVoice.intro(rival, rivalContext(region, now: now)).pages.first { foe.line = line }
         if kind == .regular {
             await autoDefend(region: region, foe: foe, roll: Double(rng.next() % 10_000) / 10_000, now: now)
             return
@@ -308,25 +314,12 @@ extension GameStore {
         case .title: "Title challenger!"
         default: "A strong challenger!"
         }
-        addNews(region, "\(foe.fullName) arrived at \(gym.name). \(foe.line)", personal: true, now: now)
+        addNews(region, "\(foe.fullName) arrived at \(gym.name). \(rival == nil ? foe.line : "“\(foe.line)”")", personal: true, now: now)
         postLeagueToast(LeagueToast(region: region, text: text, sprite: foe.sprite, tone: kind == .title ? .alert : .info))
     }
 
     private func manualPendingCount(_ region: GymRegion) -> Int {
         regionLeague(region).pending.filter { $0.kind != .promotion && $0.kind != .permanence }.count
-    }
-
-    /// A returning rival first, then a known one, sometimes a new face (up to four).
-    private func nextRival(rng: inout SeededGenerator) -> LeagueRival {
-        let rivals = network.rivals
-        if let back = rivals.first(where: \.returning) { return back }
-        let cap = min(LeagueChallengers.rivalTemplates.count, 1 + network.gymsFounded)
-        if rivals.count < cap, rivals.isEmpty || rng.next() % 3 == 0 {
-            let fresh = LeagueChallengers.rival(index: rivals.count)
-            extras.update { $0.leagueNetwork.rivals.append(fresh) }
-            return fresh
-        }
-        return rivals[Int(rng.next() % UInt64(max(1, rivals.count)))]
     }
 
     // MARK: - Automatic defenses
@@ -570,6 +563,12 @@ extension GameStore {
                 if let i = s.leagueNetwork.rivals.firstIndex(where: { $0.id == id }) { s.leagueNetwork.rivals[i].returning = true }
             }
         }
+        if let result = news.rivalResult {
+            extras.update { s in
+                guard let i = s.leagueNetwork.rivals.firstIndex(where: { $0.id == result.id }) else { return }
+                if result.won { s.leagueNetwork.rivals[i].careerWins += 1 } else { s.leagueNetwork.rivals[i].careerLosses += 1 }
+            }
+        }
         addNews(region, news.text, personal: false, now: now)
     }
 
@@ -618,7 +617,7 @@ extension GameStore {
         case .promotion: ["This is it — a promotion battle in the \(region.name) League!", "\(foe.name): \(foe.line)", you, bonusLine]
         case .permanence: ["Your place in the \(region.name) League is on the line!", "\(foe.name): \(foe.line)", you, bonusLine]
         case .title: ["A challenger has come for the \(region.name) title!", "\(foe.name): \(foe.line)", you, bonusLine]
-        case .rival: [foe.line, you, bonusLine]
+        case .rival: rivalIntro(foe, region: region) + [you, bonusLine]
         default: ["\(foe.fullName) came to challenge \(gym.name)!", you, bonusLine]
         }
         let session = BattleSession(gym: arena, player: players, opponent: opponents,
@@ -652,17 +651,10 @@ extension GameStore {
             xp.grant(xp: xpEach, to: mon)
             if won { addAffection(BondRules.battleWinGain, to: mon) }
         }
-        if let rivalID = foe.rivalID {
-            extras.update { s in
-                guard let i = s.leagueNetwork.rivals.firstIndex(where: { $0.id == rivalID }) else { return }
-                s.leagueNetwork.rivals[i].meetings += 1
-                s.leagueNetwork.rivals[i].lastMet = now
-                s.leagueNetwork.rivals[i].returning = false
-                if won { s.leagueNetwork.rivals[i].playerWins += 1 } else { s.leagueNetwork.rivals[i].rivalWins += 1 }
-            }
-        }
+        let rival = foe.rivalID.map { recordRivalFight($0, region: region, foe: foe, won: won, detail: detail, now: now) }
 
         var pages: [String] = [won ? "You defeated \(foe.fullName)!" : "You're out of usable Pokémon!"]
+        pages += rival?.closing ?? []
         if let gym = regionLeague(region).gym { pages.append("\(leagueSpeaker(gym)): \(won ? gym.onWin : gym.onLose)") }
         pages.append("Your team gained \(xpEach) Exp. Points each\(won ? "!" : ".")")
         switch challenge.kind {
@@ -700,9 +692,16 @@ extension GameStore {
             pages.append("\(delta >= 0 ? "+" : "")\(delta) PDL in \(region.name).")
             addNews(region, "\(summary) \(delta >= 0 ? "+" : "")\(delta) PDL.", personal: true, now: now)
         }
+        pages += rival?.after ?? []
         objectWillChange.send()
         Task { await checkEvolution() }
         return GymBattleOutcome(pages: pages, badgePage: nil)
+    }
+
+    /// What a rival says as they walk in (live: your career may have moved on since they arrived).
+    private func rivalIntro(_ foe: LeagueFoe, region: GymRegion) -> [String] {
+        guard let rival = rival(foe.rivalID) else { return [foe.line] }
+        return RivalVoice.intro(rival, rivalContext(region)).pages.map { "\(rival.name): \($0)" }
     }
 
     /// "Kizz, the Ice Queen" — how you're named when you speak in battle.

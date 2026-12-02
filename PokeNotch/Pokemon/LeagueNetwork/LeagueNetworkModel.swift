@@ -336,9 +336,33 @@ nonisolated struct LeagueRival: Codable, Sendable, Equatable, Identifiable {
     var lastMet: Date?
     /// World news said they're training to come back: they're next.
     var returning = false
+    /// Who won the last time (true = you).
+    var lastWon: Bool?
+    /// Your Pokémon that beat most of their team last time.
+    var lastMVP: String?
+    /// Moments of your career they already talked about (RivalMoment).
+    var heard: Set<String> = []
+    /// Parts of their story you've heard.
+    var scenes = 0
+    /// Their own record, everywhere.
+    var careerWins = 0
+    var careerLosses = 0
+    /// The Pokémon of theirs you've faced.
+    var seenTeam: [Int] = []
 
-    init(id: String, name: String, sprite: String, archetype: ChallengerArchetype, favoredType: String) {
-        self.id = id; self.name = name; self.sprite = sprite; self.archetype = archetype; self.favoredType = favoredType
+    /// Fights plus talks: what brings you two closer.
+    var points: Int { meetings + scenes }
+    var bond: RivalBond { RivalBond.at(points) }
+    var epithet: String? { RivalCast.character(id)?.epithet }
+    /// How they look now (some grow up along the way).
+    var look: String {
+        guard let c = RivalCast.character(id) else { return sprite }
+        return bond >= .worthy ? (c.grownSprite ?? c.sprite) : c.sprite
+    }
+
+    init(_ c: RivalCharacter) {
+        id = c.id; name = c.name; sprite = c.sprite; archetype = c.archetype; favoredType = c.type
+        careerWins = c.start.wins; careerLosses = c.start.losses
     }
 
     init(from decoder: Decoder) throws {
@@ -353,6 +377,14 @@ nonisolated struct LeagueRival: Codable, Sendable, Equatable, Identifiable {
         rivalWins = c.value(.rivalWins, or: 0)
         lastMet = c.value(.lastMet, or: nil)
         returning = c.value(.returning, or: false)
+        lastWon = c.value(.lastWon, or: nil)
+        lastMVP = c.value(.lastMVP, or: nil)
+        heard = c.value(.heard, or: [])
+        scenes = c.value(.scenes, or: 0)
+        let start = RivalCast.character(id)?.start
+        careerWins = c.value(.careerWins, or: start?.wins ?? 0)
+        careerLosses = c.value(.careerLosses, or: start?.losses ?? 0)
+        seenTeam = c.value(.seenTeam, or: [])
     }
 }
 
@@ -382,6 +414,9 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     var lostTitles: Set<String> = []
     /// Your record as a fighter, across every region (the fights are in FightLog).
     var career = CareerRecord()
+    /// A rival standing in your gym right now.
+    var visit: RivalVisit?
+    var lastVisitAt: Date?
 
     init() {}
 
@@ -402,6 +437,8 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
         longestReignDays = c.value(.longestReignDays, or: 0)
         lostTitles = c.value(.lostTitles, or: [])
         career = c.value(.career, or: CareerRecord())
+        visit = c.value(.visit, or: nil)
+        lastVisitAt = c.value(.lastVisitAt, or: nil)
     }
 
     func region(_ region: GymRegion) -> RegionLeagueState { regions[region.rawValue] ?? RegionLeagueState() }
