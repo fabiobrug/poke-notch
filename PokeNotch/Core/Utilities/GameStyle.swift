@@ -605,13 +605,11 @@ struct LoopingPhase<Content: View>: View {
     var period: Double
     var curve: Curve = .pulse
     var active = true
-    /// Steps per second. Slow, small movements look the same with fewer.
-    var fps: Double = 30
     @ViewBuilder var content: (Double) -> Content
 
     var body: some View {
         if active {
-            TimelineView(.animation(minimumInterval: 1.0 / fps)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                 content(phase(at: context.date))
             }
         } else {

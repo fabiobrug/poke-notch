@@ -22,9 +22,7 @@ private struct IdleBreath: ViewModifier {
         let active = enabled && !reduceMotion
         // `amplitude` used to be points of bob; map it to a few % of stretch.
         let k = min(max(amplitude, 0), 4) * 0.012
-        // The whole breath is a few pixels in over a second: 15 steps look the same as
-        // 30, and this one runs all day.
-        LoopingPhase(period: period, active: active, fps: 15) { p in
+        LoopingPhase(period: period, active: active) { p in
             content.scaleEffect(x: 1 - k * 0.5 * p, y: 1 + k * p, anchor: .bottom)
         }
     }
