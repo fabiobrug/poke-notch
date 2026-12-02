@@ -616,11 +616,16 @@ private struct RankingScreen: View {
 private struct ChallengesScreen: View {
     @EnvironmentObject var game: GameStore
     let region: GymRegion
+    @State private var showsFriends = false
 
     var body: some View {
+        if showsFriends { FriendsScreen(region: region) { showsFriends = false } } else { waiting }
+    }
+
+    private var waiting: some View {
         let r = game.regionLeague(region)
         let pending = r.pending.sorted { order($0.kind) < order($1.kind) }
-        VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 4) {
             if pending.isEmpty {
                 Text("No one is waiting right now. Challengers arrive every few hours — your gym handles most of them on its own, and the big ones wait here for you.")
                     .font(.poke(9.5)).foregroundStyle(PokeUI.dim)
@@ -638,8 +643,12 @@ private struct ChallengesScreen: View {
             }
             HStack(spacing: 4) {
                 SectionLabel(text: "Around \(region.name)")
+                Spacer(minLength: 4)
+                Button(game.friends.isEmpty ? "Battle a friend" : "Friends · \(game.friends.count)") { showsFriends = true }
+                    .buttonStyle(PokeMiniButtonStyle())
+                    .help("Battle your friends' teams with a code")
             }
-            .frame(height: 14)
+            .frame(height: 16)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(r.news.prefix(pending.isEmpty ? 5 : 3).enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
