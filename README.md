@@ -6,7 +6,8 @@
   ### A Pokémon partner that lives in your MacBook's notch.
 
   Your partner sits next to the camera while you work. Typing and commits earn it EXP,
-  wild Pokémon show up as you go, and your team dances when music plays. Below the notch
+  wild Pokémon show up as you go, and your team dances when music plays. Run your own gym,
+  make rivals, and fight your way up to **World Star**. Below the notch
   sits the **PokéDock**, a dock that replaces the macOS Dock and holds **31 Pokétch apps**:
   a watch, a pomodoro, your weekly Claude usage shown as PP, and more.
 
@@ -49,6 +50,8 @@
 - **A real game underneath.** Raids, Gyms, the Elite Four and Champion, a Battle Tower, trainers who challenge you on the road, Mega Evolution, eggs, a PC Box, and a regional Pokédex with rewards.
 - **Battles that look like the DS games.** Real battle backgrounds, your Pokémon seen from behind, the light HP boxes, the white text box and the HGSS party screen.
 - **Your own gym after the League.** Beat a region's League and found a gym there. Challengers arrive while you work, and you climb from Gym Leader to the Elite Four and Champion.
+- **A fighter's career.** Every League fight goes on your record, like a UFC fighter's. Win to get famous, from Rookie to World Star to Legend, and climb a world ranking with every Gym Leader, Elite Four member and Champion from all eight regions.
+- **Rivals who remember you.** Eight people keep crossing your path. Each one has their own team, their own story and their own lines, over 200 in all. They visit your gym, talk about your last fight and grow up with you.
 - **A Trainer Card like the DS one.** It changes colour as you earn stars and saves as an image you can share.
 - **The PokéGear.** A music player for whatever is playing (Music, Spotify, browsers) with a tuning dial, an equalizer, and your party dancing along the bottom.
 - **The PokéDock.** A full dock replacement with magnification, launch bounce, drag-to-reorder and resizing. It has 14 looks, from Liquid Glass and frosted to Poké Ball and Master Ball, and it hides the macOS Dock if you want.
@@ -82,7 +85,7 @@ Hover the notch to open it. The menu under the camera has **League** (once you'v
     <td width="50%"><img src="docs/screenshots/notch-music.png" alt="PokéGear music player in the notch"></td>
   </tr>
   <tr>
-    <td align="center"><b>League:</b> your own gym, with your team walking around. You see your rank, your PDL and your record.</td>
+    <td align="center"><b>League:</b> your own gym, with your team walking around. Today a rival came to visit.</td>
     <td align="center"><b>PokéGear:</b> the music player, with the party dancing.</td>
   </tr>
 </table>
@@ -128,11 +131,56 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
 - **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
 - **Moves:** pick the four moves each Pokémon battles with from the Party. They're used in every battle.
 
-### The League Network
+### The League Network: from Gym Leader to World Star
 
-Once you've beaten a region's League, the League becomes your home screen. You found a gym there, pick its type, room and badge, and your party defends it while you work. Challengers come every few hours. Your gym handles most of them, and the tough ones wait for you. You win and lose PDL, climb to the Elite Four and then to Champion, and the region's news keeps track of what happens.
+Beating the League is where the second game starts. Found your own gym, pick its type, room and badge, and let your party defend it while you work. Challengers come every few hours. Your gym handles most of them, and the big fights wait for you. Win to earn PDL, take a seat in the Elite Four, and then go for the title. Want a new challenge? Move to another region and climb again: your record goes with you.
 
-**Record** is your career as a fighter. Every fight is kept, in every region you move to. Winning makes you famous, from Rookie up to World Star and Legend, and you're ranked against every Gym Leader, Elite Four member and Champion in the world.
+#### Your record, like a real fighter
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-record.png" alt="Your League record, with every fight"></td>
+    <td width="50%"><img src="docs/screenshots/notch-world.png" alt="The world ranking"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Record:</b> every fight you've had, in every region. Who you faced, how many of your team were left standing, and who got the knockouts.</td>
+    <td align="center"><b>World ranking:</b> you against more than 100 Gym Leaders, Elite Four members and Champions. Can you pass Leon?</td>
+  </tr>
+</table>
+
+- **Get famous by winning.** Rookie, Prospect, Sensation, Star, World Star, Legend. Strong opponents give more fame, and losing costs some.
+- **Fame alone isn't enough.** To be a Star you must reach the Elite Four. A World Star has won a title. A Legend has won three.
+- **Pull off an upset.** Beat someone you were expected to lose to and it's marked on your record forever.
+
+#### Rivals who remember you
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-talk.png" alt="A rival talking to you in your gym"></td>
+    <td width="50%"><img src="docs/screenshots/notch-rivals.png" alt="Your rivals"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>They come to see you.</b> Not every visit is a fight. Hear their story, one part at a time, and they'll leave you something.</td>
+    <td align="center"><b>From "just met" to lifelong rival.</b> The score between you, their own record, and the team you've seen so far.</td>
+  </tr>
+</table>
+
+<img src="docs/screenshots/notch-challengers.png" alt="Two rivals waiting for a battle" width="100%">
+
+| Rival | Who they are |
+| --- | --- |
+| **Ren** | The strategist. Has a notebook about you, and it keeps growing. |
+| **Lívia** | Your biggest fan. A kid who started training because of you. |
+| **Marco** | The loudest mouth in the League. Every fight is a show. |
+| **Mira** | The courier. Always eleven minutes late. |
+| **Kaito** | Lost a title fight by one Pokémon, twenty years ago. |
+| **Yuna** | Dreams your fights before they happen. Dreams lie half the time. |
+| **Fabio** | No house, no town. Walked three regions to fight you. |
+| **Zara** | Has never lost. She's waiting for you in the Elite Four. |
+
+- **They know your career.** Unbeaten, Champion, new region: they noticed, and they'll say so.
+- **They have careers too.** They win and lose while you're away, and they're in the world ranking with you.
+- **You don't meet them all at once.** Some come for your wins, some for your fame, and one only after your first loss or your 12th win.
 
 ---
 
