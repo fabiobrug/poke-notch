@@ -118,7 +118,8 @@ struct FameTests {
 }
 
 private extension LeagueChallengeKind {
-    nonisolated static let allFightKinds: [LeagueChallengeKind] = [.regular, .tough, .rival, .title, .promotion, .permanence]
+    nonisolated static let allFightKinds: [LeagueChallengeKind] = [.regular, .tough, .rival, .title, .promotion, .permanence,
+                                                                     .worlds, .worldsFinal]
 }
 
 @MainActor

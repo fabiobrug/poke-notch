@@ -153,6 +153,9 @@ private struct FighterCard: View {
                 .help(worldCount > 0 ? "Out of \(worldCount): every Gym Leader, Elite Four and Champion, and you" : "")
             if career.streak > 1 { fact("\(career.streak) wins in a row", color: PokeUI.green) }
             if career.upsets > 0 { fact("\(career.upsets) upset\(career.upsets == 1 ? "" : "s")", color: PokeUI.text) }
+            if career.worldTitles > 0 {
+                fact(career.worldTitles == 1 ? "World Champion" : "World Champion ×\(career.worldTitles)", color: PokeUI.gold)
+            }
             if !career.belts.isEmpty {
                 let names = GymRegion.allCases.filter { career.belts[$0.rawValue] != nil }.map(\.name)
                 fact(names.count == 1 ? "\(names[0]) title" : "\(names.count) region titles", color: PokeUI.gold)
@@ -291,9 +294,10 @@ private struct RecordStats: View {
                     Text("\(n.titlesWon)").monospacedDigit()
                     if n.titlesReclaimed > 0 { Text("(\(n.titlesReclaimed) won back)").foregroundStyle(PokeUI.dim) }
                 }
-                InfoLine(label: "Defenses", index: 9) { Text("\(c.defenses)").monospacedDigit() }
-                InfoLine(label: "Best reign", index: 10) { Text("\(max(n.longestReignDays, currentReignDays())) days").monospacedDigit() }
-                InfoLine(label: "Rivals", index: 11) {
+                InfoLine(label: "World titles", index: 9) { Text("\(c.worldTitles)").monospacedDigit() }
+                InfoLine(label: "Defenses", index: 10) { Text("\(c.defenses)").monospacedDigit() }
+                InfoLine(label: "Best reign", index: 11) { Text("\(max(n.longestReignDays, currentReignDays())) days").monospacedDigit() }
+                InfoLine(label: "Rivals", index: 12) {
                     Text(n.rivals.isEmpty ? "none yet" : n.rivals.map { "\($0.name) \($0.playerWins)–\($0.rivalWins)" }.joined(separator: "  "))
                         .minimumScaleFactor(0.7)
                 }

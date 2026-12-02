@@ -251,6 +251,7 @@ extension GameStore {
         }
 
         rivalVisitTick(now: now)
+        worldsTick(now: now)
 
         // Challengers for active gyms.
         let active = activeLeagueRegions
@@ -333,7 +334,7 @@ extension GameStore {
     // MARK: - Automatic defenses
 
     /// Your team's strength, with your gym's type bonus.
-    private func strength(of team: [OwnedPokemon], gymType: String?, floor: Int) async -> [StrengthMon] {
+    func strength(of team: [OwnedPokemon], gymType: String?, floor: Int) async -> [StrengthMon] {
         var out: [StrengthMon] = []
         for mon in team {
             let base = await baseStats(pokemonID: mon.pokemonID)
@@ -344,7 +345,7 @@ extension GameStore {
         return out
     }
 
-    private func strength(of foe: LeagueFoe) async -> [StrengthMon] {
+    func strength(of foe: LeagueFoe) async -> [StrengthMon] {
         var out: [StrengthMon] = []
         for m in foe.team {
             let base = await baseStats(pokemonID: m.species)
@@ -770,7 +771,7 @@ extension GameStore {
     }
 
     /// The Partner screen's footer, when the League needs you.
-    func leagueStatusLine() -> CompanionStatus? {
+    func leagueStatusLine(now: Date = Date()) -> CompanionStatus? {
         for region in unlockedNetworkRegions {
             let r = regionLeague(region)
             if r.pending.contains(where: { $0.kind == .promotion }) {
@@ -780,6 +781,10 @@ extension GameStore {
                 return CompanionStatus(icon: "exclamationmark.triangle.fill",
                                        title: "\(region.name): your \(r.rank == .champion ? "title" : "seat") is on the line! Open the League.")
             }
+        }
+        if let match = worldsMatch(now: now), let foe = match.foe {
+            return CompanionStatus(icon: "trophy.fill",
+                                   title: "World Championship: your \(match.round.match) against \(foe.name) is on! Open the League.")
         }
         let waiting = unlockedNetworkRegions.reduce(0) { $0 + regionLeague($1).pending.count }
         guard waiting > 0 else { return nil }

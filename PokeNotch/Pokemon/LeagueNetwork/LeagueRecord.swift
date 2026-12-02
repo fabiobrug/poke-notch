@@ -199,6 +199,8 @@ nonisolated struct CareerRecord: Codable, Sendable, Equatable {
     var highestRank: LeagueRank = .gymLeader
     /// Titles won, per region (they're yours for good).
     var belts: [String: Int] = [:]
+    /// World Championships won.
+    var worldTitles = 0
     var bestWin: BestWin?
     /// Fights from before the record was kept are in.
     var imported = false
@@ -219,6 +221,7 @@ nonisolated struct CareerRecord: Codable, Sendable, Equatable {
         bestTier = c.value(.bestTier, or: 0)
         highestRank = c.value(.highestRank, or: .gymLeader)
         belts = c.value(.belts, or: [:])
+        worldTitles = c.value(.worldTitles, or: 0)
         bestWin = c.value(.bestWin, or: nil)
         imported = c.value(.imported, or: false)
     }
@@ -237,6 +240,7 @@ nonisolated struct CareerRecord: Codable, Sendable, Equatable {
                 highestRank = max(highestRank, next)
                 if next == .champion { belts[fight.region, default: 0] += 1 }
             }
+            if fight.kind == .worldsFinal { worldTitles += 1 }
             let score = Fame.bigness(fight)
             if score >= bestWin?.score ?? 0 {
                 bestWin = BestWin(foe: fight.foe, sprite: fight.sprite, level: fight.foeLevel, date: fight.date, score: score)
@@ -323,6 +327,7 @@ nonisolated enum Fame {
             case .promotion: return -5
             case .title: return -15
             case .permanence: return -25
+            case .worlds, .worldsFinal: return -5
             }
         }
         let base: Int = switch f.kind {
@@ -332,6 +337,8 @@ nonisolated enum Fame {
         case .title: 40
         case .permanence: 15
         case .promotion: f.rank == .eliteFour ? 150 : 60
+        case .worlds: 30 + stars
+        case .worldsFinal: 200
         }
         return base + (f.isUpset ? 10 : 0)
     }
@@ -339,7 +346,9 @@ nonisolated enum Fame {
     /// How big a win is, to pick your best one.
     static func bigness(_ f: LeagueFight) -> Int {
         let kind: Int = switch f.kind {
+        case .worldsFinal: 2_000
         case .promotion: f.rank == .eliteFour ? 1_000 : 600
+        case .worlds: 450
         case .title: 400
         case .permanence: 250
         case .rival: 150

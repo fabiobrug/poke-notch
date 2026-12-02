@@ -55,6 +55,8 @@ nonisolated enum LeagueChallengeKind: String, Codable, Sendable {
     case tough, rival, title
     /// Rank changes: a real battle against the seat's holder / to keep your seat.
     case promotion, permanence
+    /// The World Championship, and its final.
+    case worlds, worldsFinal
 
     var isManual: Bool { self != .regular }
     /// Big stakes: ±30 / −40 PDL.
@@ -68,6 +70,8 @@ nonisolated enum LeagueChallengeKind: String, Codable, Sendable {
         case .title: "Title challenger"
         case .promotion: "Promotion battle"
         case .permanence: "Seat on the line"
+        case .worlds: "World Championship"
+        case .worldsFinal: "World final"
         }
     }
 }
@@ -428,6 +432,8 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
     var statues: Set<String> = []
     /// Friends whose codes you pasted.
     var friends = FriendsState()
+    /// The monthly World Championship.
+    var worlds = WorldsState()
 
     /// Every star you've brought with you.
     var heritageStars: Int { heritage.values.reduce(0) { $0 + min(5, max(0, $1)) } }
@@ -457,6 +463,7 @@ nonisolated struct LeagueNetworkState: Codable, Sendable, Equatable {
         heritage = c.value(.heritage, or: [:])
         statues = c.value(.statues, or: [])
         friends = c.value(.friends, or: FriendsState())
+        worlds = c.value(.worlds, or: WorldsState())
     }
 
     func region(_ region: GymRegion) -> RegionLeagueState { regions[region.rawValue] ?? RegionLeagueState() }

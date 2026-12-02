@@ -81,7 +81,7 @@ extension GameStore {
         return (line.map { [$0] } ?? [], announceBond(id, before: before, region: region, now: now))
     }
 
-    private func updateRival(_ id: String, _ change: (inout LeagueRival) -> Void) {
+    func updateRival(_ id: String, _ change: (inout LeagueRival) -> Void) {
         extras.update { s in
             guard let i = s.leagueNetwork.rivals.firstIndex(where: { $0.id == id }) else { return }
             change(&s.leagueNetwork.rivals[i])

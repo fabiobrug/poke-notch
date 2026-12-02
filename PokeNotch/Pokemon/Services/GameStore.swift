@@ -97,6 +97,7 @@ final class GameStore: ObservableObject {
     @Published var leagueToast: LeagueToast?
     var leagueToastQueue: [LeagueToast] = []
     var leagueTickInFlight = false
+    var worldsTickInFlight = false
     /// Pokémon whose real height is being fetched (so views asking at once don't repeat it).
     var heightsInFlight: Set<Int> = []
     /// Calendar events for today (set by the app; empty in tests).
