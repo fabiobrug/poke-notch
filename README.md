@@ -108,6 +108,10 @@ Hover the notch to open it. The menu under the camera has **League** (once you'v
 
 Evolutions use real PokéAPI rules: level, friendship, time of day and branches (Eevee → Espeon by day, Umbreon by night). Your partner never evolves without asking you first.
 
+**No stones, no trading, and every evolution is still yours to get.** Pokémon that need a stone or a trade in the games evolve by level here. For example, Pikachu becomes Raichu at level 30, with no Thunder Stone needed. See [every evolution that works differently](docs/EVOLUTIONS.md).
+
+> 🇧🇷 **Em português:** veja [todas as evoluções que mudaram](docs/EVOLUCOES-pt-BR.md).
+
 ### Battles
 
 Battles look like the DS games: a real battle background, your Pokémon seen from behind, the light HP boxes and the white text box. The battle plays itself. You can switch Pokémon, skip ahead or run.
