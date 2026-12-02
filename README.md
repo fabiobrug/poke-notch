@@ -106,7 +106,7 @@ Hover the notch to open it. The menu under the camera has **League** (once you'v
 | Hit EXP milestones | A wild Pokémon appears in the notch |
 | Spend time together and pet it | Friendship, which unlocks friendship evolutions |
 
-Evolutions use real PokéAPI rules: level, friendship, time of day and branches (Eevee → Espeon by day, Umbreon by night). Your partner never evolves without asking you first. When a different evolution is still to come, the screen says so: Scyther is offered Kleavor at level 30, and you're told that Scizor comes at level 36.
+Evolutions use real PokéAPI rules: level, friendship, time of day and branches (Eevee → Espeon by day, Umbreon by night). Your whole team can evolve, not only your partner, and nobody evolves without asking you first. When a different evolution is still to come, the screen says so: Scyther is offered Kleavor at level 30, and you're told that Scizor comes at level 36.
 
 **No stones, no trading, and every evolution is still yours to get.** Pokémon that need a stone or a trade in the games evolve by level here. For example, Pikachu becomes Raichu at level 30, with no Thunder Stone needed. See [every evolution that works differently](docs/EVOLUTIONS.md).
 
