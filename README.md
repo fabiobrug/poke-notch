@@ -149,6 +149,7 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
 - **Gyms and the League:** set who leads with **Order**. In the League, your HP carries over from battle to battle.
 - **Trainers on the road:** while you type, a trainer may challenge you. Win for EXP, items such as X Attack, X Speed and Lucky Egg, and Eggs.
 - **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
+- **Your team:** carry six Pokémon from day one. No slots to unlock.
 - **Moves:** pick the four moves each Pokémon battles with from the Party: the ones it learned and the ones Gym Leaders gave you. They're used in every battle.
 
 ### The League Network: from Gym Leader to World Star
