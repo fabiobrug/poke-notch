@@ -158,6 +158,8 @@ Se você está na 1.3.7 ou mais antiga, atualize à mão uma última vez:
 
 Desde a 1.3.1, a primeira abertura de cada versão nova grava sozinha um **backup** do jogo. Os backups ficam em **Settings ▸ Productivity ▸ Show Backups**, e o **Import Save…** restaura qualquer um.
 
+**Quer começar do zero?** **Settings ▸ Productivity ▸ Start a new game…** guarda o jogo atual nos backups e deixa você escolher um inicial novo. As configurações, as notas e o PokéDock continuam. Na 1.4.0 ou mais antiga, o botão se chama **Reset account…** e não guarda cópia: use o **Export Save…** antes.
+
 Se a digitação parar de dar EXP depois de atualizar, desligue e ligue o PokeNotch em **Privacidade e Segurança ▸ Monitoramento de Entrada**.
 
 > **Não use apps de "desinstalação"** (AppCleaner e parecidos) pra tirar a versão antiga: eles apagam também a pasta do save. Arrastar o app novo por cima do antigo é tudo que precisa.

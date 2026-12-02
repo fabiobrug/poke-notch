@@ -459,6 +459,8 @@ On 1.3.7 or older, update by hand one last time:
 
 From 1.3.1 on, the first launch of a new version also writes a backup of your game on its own. You can see the backups under **Settings ▸ Productivity ▸ Show Backups**. **Import Save…** restores any backup or exported file.
 
+**Want to start from zero?** **Settings ▸ Productivity ▸ Start a new game…** saves your current game to the backups, then lets you choose a new starter. Your settings, notes and PokéDock stay. On 1.4.0 or older the button is called **Reset account…** and makes no copy, so use **Export Save…** first.
+
 - If typing stops earning EXP after an update, turn PokeNotch off and on again in **Privacy & Security ▸ Input Monitoring**.
 - Don't remove the old version with an "uninstaller" app (AppCleaner and the like). Those also delete `~/Library/Application Support/PokeNotch`, and your save with it. Dragging the new app over the old one is all it takes.
 
