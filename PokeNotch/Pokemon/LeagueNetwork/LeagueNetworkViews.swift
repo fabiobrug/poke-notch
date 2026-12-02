@@ -695,11 +695,16 @@ private struct ChallengeCard: View {
         }
     }
 
+    /// What losing costs, with your healing room.
+    private var lossPDL: Int {
+        -GymBuilding.pdl(LeagueBalance.pdlDelta(kind: challenge.kind, won: false), build: game.regionLeague(region).build)
+    }
+
     private var stakes: String {
         switch challenge.kind {
         case .promotion: "win: move up"
         case .permanence: "lose: step down"
-        default: "+\(LeagueBalance.hardWinPDL) / −\(LeagueBalance.hardLossPDL)"
+        default: "+\(LeagueBalance.hardWinPDL) / −\(lossPDL) · \(GymBuilding.money(game.gymPrize(region, kind: challenge.kind, won: true)))"
         }
     }
 }

@@ -108,20 +108,23 @@ extension GameStore {
                                                   look: look, foundedAt: now, replacedLeaderID: ""), now: now)
     }
 
-    /// Starts your League career in `region` (only when you have none yet).
-    func foundGym(region: GymRegion, draft: PlayerGym, now: Date = Date()) {
+    /// Starts your League career in `region` (only when you have none yet). Nothing is
+    /// built yet, except what the gyms you left are worth and the part you packed.
+    func foundGym(region: GymRegion, draft: PlayerGym, packed: GymPart? = nil, now: Date = Date()) {
         guard leagueCareer == nil, networkUnlocked(region), !regionLeague(region).isFounded,
               TypeChart.allTypes.contains(draft.type) else { return }
         let replaced = LeagueHierarchy.replacedLeader(region: region, type: draft.type)
         var gym = sanitizedGym(draft)
         gym.foundedAt = now
         gym.replacedLeaderID = replaced?.id ?? ""
+        let build = GymBuilding.opening(heritage: heritageStars, packed: packed, now: now)
         updateRegion(region) { r in
             r.gym = gym
             r.rank = .gymLeader
             r.rankSince = now
             r.pdl = LeagueBalance.startPDL
             r.bestPDL = max(r.bestPDL, LeagueBalance.startPDL)
+            r.build = build
         }
         extras.update { s in
             s.leagueNetwork.activeRegion = region.rawValue
@@ -173,11 +176,12 @@ extension GameStore {
             let what = r.rank == .champion ? "the \(from.name) title" : "your \(from.name) Elite Four seat"
             seat = "You give up \(what)" + (holder.map { " and \($0.name) returns." } ?? ".")
         }
-        return "\(seat) You start over in \(region.name) as a Gym Leader with \(LeagueBalance.startPDL) PDL. Your team, lines and legacy come with you."
+        return "\(seat) You start over in \(region.name): Gym Leader, \(LeagueBalance.startPDL) PDL and an empty gym. Your team, record, rivals and lines come with you."
     }
 
-    /// Leaves your current region and founds your gym in `region` (Gym Leader, 500 PDL).
-    func moveLeagueCareer(to region: GymRegion, draft: PlayerGym, now: Date = Date()) {
+    /// Leaves your current region and founds your gym in `region` (Gym Leader, 500 PDL),
+    /// taking one part of the old gym with you.
+    func moveLeagueCareer(to region: GymRegion, draft: PlayerGym, packed: GymPart? = nil, now: Date = Date()) {
         guard let from = leagueCareer, from != region, networkUnlocked(region),
               TypeChart.allTypes.contains(draft.type) else { return }
         let old = regionLeague(from)
@@ -200,11 +204,14 @@ extension GameStore {
                 s.leagueNetwork.longestReignDays = max(s.leagueNetwork.longestReignDays, reign)
             }
         }
+        // Only something you've really built can be packed.
+        let packed = packed.flatMap { old.build.level($0) > 0 ? $0 : nil }
+        bankGym(from, now: now)
         updateRegion(from) { $0 = $0.retired() }
         addNews(from, leaving, personal: false, now: now)
         addLegacy(from, leaving, now: now)
         extras.update { $0.leagueNetwork.activeRegion = nil }
-        foundGym(region: region, draft: draft, now: now)
+        foundGym(region: region, draft: draft, packed: packed, now: now)
     }
 
     // MARK: - Defense team
@@ -228,6 +235,7 @@ extension GameStore {
         guard !unlockedNetworkRegions.isEmpty else { return }
         importFightHistoryIfNeeded()
         normalizeLeagueCareer(now: now)
+        settleGymBackPay(now: now)
         expireLeagueChallenges(now: now)
         checkReignMilestones(now: now)
 
@@ -325,13 +333,13 @@ extension GameStore {
     // MARK: - Automatic defenses
 
     /// Your team's strength, with your gym's type bonus.
-    private func strength(of team: [OwnedPokemon], gymType: String?) async -> [StrengthMon] {
+    private func strength(of team: [OwnedPokemon], gymType: String?, floor: Int) async -> [StrengthMon] {
         var out: [StrengthMon] = []
         for mon in team {
             let base = await baseStats(pokemonID: mon.pokemonID)
             let plain = StrengthMon(name: mon.displayName, level: mon.level, types: mon.types,
                                     stats: BattleStats.compute(base: base, level: mon.level, prestige: mon.prestige))
-            out.append(LeagueTypeBonus.strength(plain, gymType: gymType))
+            out.append(LeagueTypeBonus.strength(plain, gymType: gymType, floor: floor))
         }
         return out
     }
@@ -356,13 +364,19 @@ extension GameStore {
     func autoDefend(region: GymRegion, foe: LeagueFoe, roll: Double, now: Date = Date()) async {
         let team = teamMembers()
         guard let gym = regionLeague(region).gym else { return }
-        let outcome = AutoBattle.resolve(player: await strength(of: team, gymType: gym.type), foe: await strength(of: foe),
-                                         roll: roll)
-        let delta = LeagueBalance.pdlDelta(kind: .regular, won: outcome.won)
+        let build = regionLeague(region).build
+        let outcome = AutoBattle.resolve(player: await strength(of: team, gymType: gym.type, floor: build.level(.floor)),
+                                         foe: await strength(of: foe), roll: roll,
+                                         help: GymBuilding.crewHelp[build.level(.crew)])
+        let delta = GymBuilding.pdl(LeagueBalance.pdlDelta(kind: .regular, won: outcome.won), build: build)
+        let prize = gymPrize(region, kind: .regular, won: outcome.won)
         let summary = AutoBattle.summary(outcome, foe: foe, ace: nil, gymName: gym.name, delta: delta)
+            + " +\(GymBuilding.money(prize))."
         let applied = applyLeagueResult(region, foe: foe, kind: .regular, won: outcome.won, manual: false, summary: summary,
                                         detail: FightDetail(chance: Int((outcome.chance * 100).rounded()), reason: outcome.reason.short),
                                         now: now)
+        earnPrize(region, prize)
+        if outcome.won { trainTeam(region, against: foe.level) }
         addNews(region, summary, personal: true, now: now)
         postLeagueToast(LeagueToast(region: region,
                                     text: outcome.won ? "Gym defended! +\(applied)" : "Gym lost \(applied) PDL",
@@ -380,7 +394,8 @@ extension GameStore {
         var applied = 0
         updateRegion(region) { s in
             let before = s.pdl
-            s.pdl = min(LeagueBalance.promotionPDL, max(0, s.pdl + LeagueBalance.pdlDelta(kind: kind, won: won)))
+            let delta = GymBuilding.pdl(LeagueBalance.pdlDelta(kind: kind, won: won), build: s.build)
+            s.pdl = min(LeagueBalance.promotionPDL, max(0, s.pdl + delta))
             applied = s.pdl - before
             s.bestPDL = max(s.bestPDL, s.pdl)
             if won {
@@ -589,8 +604,11 @@ extension GameStore {
         let foe = challenge.foe
 
         // Your gym's type bonus: its Pokémon are stronger, its moves hit harder.
+        let floor = regionLeague(region).build.level(.floor)
         var players: [Combatant] = []
-        for mon in teamMembers() { players.append(LeagueTypeBonus.boosted(await combatant(for: mon), gymType: gym.type)) }
+        for mon in teamMembers() {
+            players.append(LeagueTypeBonus.boosted(await combatant(for: mon), gymType: gym.type, floor: floor))
+        }
         let bonusLine = "\(gym.type.capitalized) mastery: your \(gym.type.capitalized) Pokémon and moves are stronger here!"
         var opponents: [Combatant] = []
         for (i, m) in foe.team.enumerated() {
@@ -642,6 +660,7 @@ extension GameStore {
         }
         let foe = challenge.foe
         let rank = regionLeague(region).rank
+        let prize = gymPrize(region, kind: challenge.kind, won: won)
         importFightHistoryIfNeeded()
         updateRegion(region) { $0.pending.removeAll { $0.id == challengeID } }
 
@@ -657,6 +676,8 @@ extension GameStore {
         pages += rival?.closing ?? []
         if let gym = regionLeague(region).gym { pages.append("\(leagueSpeaker(gym)): \(won ? gym.onWin : gym.onLose)") }
         pages.append("Your team gained \(xpEach) Exp. Points each\(won ? "!" : ".")")
+        earnPrize(region, prize)
+        pages.append("You got \(GymBuilding.money(prize)) \(won ? "for winning!" : "from the tickets sold.")")
         switch challenge.kind {
         case .promotion:
             if won, let npcID = foe.npcID, let npc = LeagueHierarchy.npc(npcID, in: region) {
