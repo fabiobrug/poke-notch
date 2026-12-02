@@ -66,6 +66,10 @@ final class BattleSession: ObservableObject, Identifiable {
     /// Seconds to pick the next Pokémon after a faint before the next in order goes.
     static let replacementWindow: TimeInterval = 8
 
+    /// Knockouts by each of your Pokémon (by team index), for the fight record.
+    private(set) var knockouts: [Int: Int] = [:]
+    private var lastAttacker: Int?
+
     private var runTask: Task<Void, Never>?
     private var replacementChoice: Int?
     private var skipRequested = false
@@ -180,7 +184,7 @@ final class BattleSession: ObservableObject, Identifiable {
 
         while !engine.isOver, !Task.isCancelled {
             if skipRequested {
-                _ = engine.runToEnd()
+                tally(engine.runToEnd())
                 syncAfterSkip()
                 break
             }
@@ -188,10 +192,12 @@ final class BattleSession: ObservableObject, Identifiable {
                 let pick = await chooseReplacement()
                 guard !Task.isCancelled else { return }
                 let events = pick.map { engine.sendReplacement($0) } ?? engine.step()
+                tally(events)
                 for event in events { await animate(event) }
                 continue
             }
             let events = engine.step(playerSwitch: pendingSwitch)
+            tally(events)
             if events.contains(where: { if case .recall(.player, _) = $0 { true } else { false } }) {
                 pendingSwitch = nil
             }
@@ -225,6 +231,19 @@ final class BattleSession: ObservableObject, Identifiable {
         choosingReplacement = false
         replacementDeadline = nil
         return replacementChoice
+    }
+
+    /// A foe's faint counts for whoever of yours hit it last.
+    private func tally(_ events: [BattleEvent]) {
+        for event in events {
+            switch event {
+            case let .attack(side: .player, attacker: index, target: _, move: _, damage: _, effectiveness: _, critical: _, hp: _):
+                lastAttacker = index
+            case .faint(side: .opponent, index: _):
+                if let lastAttacker { knockouts[lastAttacker, default: 0] += 1 }
+            default: break
+            }
+        }
     }
 
     private func syncAfterSkip() {
