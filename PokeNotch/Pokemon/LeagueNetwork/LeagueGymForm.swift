@@ -38,6 +38,8 @@ struct GymForm: View {
     @State private var badgeIndex = 0
     @State private var page: Page = .gym
     @State private var confirming = false
+    /// The part of your old gym you take with you.
+    @State private var packed: GymPart?
     @State private var loaded = false
     /// You picked the scenery yourself (else it follows the type you pick).
     @State private var lookTouched = false
@@ -46,8 +48,10 @@ struct GymForm: View {
     @State private var currentTeam: [OwnedPokemon] = []
 
     /// `aboutYou` opens on the second page (your title and lines).
-    init(mode: Mode, aboutYou: Bool = false, onCancel: @escaping () -> Void, onDone: (() -> Void)? = nil) {
+    init(mode: Mode, aboutYou: Bool = false, confirming: Bool = false, onCancel: @escaping () -> Void,
+         onDone: (() -> Void)? = nil) {
         self.mode = mode
+        _confirming = State(initialValue: confirming)
         self.onCancel = onCancel
         self.onDone = onDone
         _page = State(initialValue: aboutYou ? .you : .gym)
@@ -63,7 +67,7 @@ struct GymForm: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             GymWindow(gym: preview, rank: rank, trainerName: game.trainerName, trainerSprite: game.trainerSpriteID,
-                      team: previewTeam, gymLevel: 1)
+                      team: previewTeam, gymLevel: isEdit ? game.regionLeague(region).gymLevel : 1)
                 .frame(width: 200)
             Group {
                 if confirming { confirmation } else { form }
@@ -183,14 +187,47 @@ struct GymForm: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("MOVE TO \(region.name.uppercased())?").font(.poke(11)).foregroundStyle(PokeUI.gold).pokeTextShadow()
             Text(game.leagueMoveWarning(to: region) ?? "")
-                .font(.poke(9.5)).foregroundStyle(PokeUI.text)
+                .font(.poke(9)).foregroundStyle(PokeUI.text)
                 .fixedSize(horizontal: false, vertical: true)
+            if let from = game.leagueCareer { keeps(from) }
             Spacer(minLength: 0)
             HStack {
                 Button("Back") { confirming = false }.buttonStyle(.gameSecondary(PokeGameColors.run, compact: true))
                 Spacer()
                 Button("Move") { submit() }.buttonStyle(.game(PokeGameColors.fight, compact: true))
             }
+        }
+    }
+
+    /// What you get for the gym you're leaving: its stars, and one part to pack.
+    @ViewBuilder
+    private func keeps(_ from: GymRegion) -> some View {
+        let build = game.regionLeague(from).build
+        let gain = game.heritageAfterLeaving(from) - game.heritageStars
+        let after = game.heritageStars + gain
+        HStack(spacing: 5) {
+            Text("YOU KEEP").font(.poke(8.5)).foregroundStyle(PokeUI.gold)
+            GymStars(count: build.stars, size: 8)
+            Text(after == 0 ? "no stars yet" : "prize money +\(Int((GymBuilding.heritagePrize(after) - 1) * 100 + 0.5))% for good, \(GymBuilding.money(GymBuilding.startFunds(after))) to start")
+                .font(.poke(8)).foregroundStyle(PokeUI.text).lineLimit(1).minimumScaleFactor(0.65)
+        }
+        let parts = build.builtParts
+        if !parts.isEmpty {
+            HStack(spacing: 5) {
+                Text("YOU PACK").font(.poke(8.5)).foregroundStyle(PokeUI.gold)
+                stepper { step in
+                    let i = parts.firstIndex(of: packed ?? parts[0]) ?? 0
+                    packed = parts[(i + step + parts.count) % parts.count]
+                } content: {
+                    HStack(spacing: 4) {
+                        PixelArtView(art: GymArt.icon(packed ?? parts[0], level: 1), tint: TypeArt.hex(type), scale: 0.8)
+                        Text((packed ?? parts[0]).name).font(.poke(9)).foregroundStyle(PokeUI.text).lineLimit(1)
+                    }
+                    .frame(width: 118)
+                }
+                Text("(level 1)").font(.poke(8)).foregroundStyle(PokeUI.dim)
+            }
+            .frame(height: 20)
         }
     }
 
@@ -317,7 +354,9 @@ struct GymForm: View {
         gym.badgeName = draft.badgeName
         switch mode {
         case .found(let r): game.foundGym(region: r, draft: gym)
-        case .move(let r): game.moveLeagueCareer(to: r, draft: gym)
+        case .move(let r):
+            let parts = game.gymBuild?.builtParts ?? []
+            game.moveLeagueCareer(to: r, draft: gym, packed: packed ?? parts.first)
         case .edit(let r): game.updateGym(region: r, draft: gym)
         }
         (onDone ?? onCancel)()
