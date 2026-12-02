@@ -175,6 +175,8 @@ struct PokeDockBarRoot: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             .offset(y: state.revealed ? 0 : barHeight + 30)
+            // Hidden, nothing in it moves: the Pokéwalker would walk for nobody.
+            .environment(\.loopsPaused, !state.revealed)
             .preference(key: DockIconKey.self, value: icon)
         }
         .coordinateSpace(name: "dockRoot")

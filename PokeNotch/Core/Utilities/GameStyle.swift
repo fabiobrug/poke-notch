@@ -595,12 +595,19 @@ extension ButtonStyle where Self == GameButtonStyle {
 
 // MARK: - Looping animation (transaction-safe)
 
+extension EnvironmentValues {
+    /// Looping animations hold still (on something that's hidden right now).
+    @Entry var loopsPaused = false
+}
+
 /// A looping 0…1 value driven by the clock instead of `withAnimation(.repeatForever)`.
 /// A repeatForever transaction started in `onAppear` also captures whatever else
 /// changes in that transaction (tab switches, the notch resizing), which then
 /// re-animates forever and starves the main thread. This stays confined to `content`.
 struct LoopingPhase<Content: View>: View {
     enum Curve { case pulse, linear }
+
+    @Environment(\.loopsPaused) private var paused
 
     var period: Double
     var curve: Curve = .pulse
@@ -609,7 +616,7 @@ struct LoopingPhase<Content: View>: View {
 
     var body: some View {
         if active {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { context in
                 content(phase(at: context.date))
             }
         } else {
