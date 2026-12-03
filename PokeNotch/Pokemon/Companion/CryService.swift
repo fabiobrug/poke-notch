@@ -89,12 +89,22 @@ final class CryPlayer {
     private var player: AVAudioPlayer?
     private var lastPlayedAt: Date = .distantPast
     static let minimumGap: TimeInterval = 1.5
+    /// You clicked a Pokémon: it answers right away, cutting off the cry before it.
+    static let clickGap: TimeInterval = 0.25
 
-    func play(_ url: URL, volume: Float) {
-        guard Date().timeIntervalSince(lastPlayedAt) >= Self.minimumGap else { return }
+    /// Every cry asked for, before the Sound setting (tests listen here).
+    var onRequest: ((Int) -> Void)?
+
+    static func mayPlay(sinceLast: TimeInterval, clicked: Bool) -> Bool {
+        sinceLast >= (clicked ? clickGap : minimumGap)
+    }
+
+    func play(_ url: URL, volume: Float, clicked: Bool = false) {
+        guard Self.mayPlay(sinceLast: Date().timeIntervalSince(lastPlayedAt), clicked: clicked) else { return }
         do {
             let player = try AVAudioPlayer(contentsOf: url)
             player.volume = volume
+            self.player?.stop()
             player.play()
             self.player = player
             lastPlayedAt = Date()

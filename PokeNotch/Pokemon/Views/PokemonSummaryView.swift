@@ -122,6 +122,11 @@ struct PokemonSummaryView: View {
                 .padding(.horizontal, 9).padding(.top, 8)
                 Spacer(minLength: 0)
                 PokemonStage(path: mon.spriteLocalPath, types: types, size: 70)
+                    .contentShape(Rectangle())
+                    .onTapGesture { game.playCry(pokemonID: mon.pokemonID, volume: 0.3, clicked: true) }
+                    .help("Hear \(mon.displayName)'s cry")
+                    .accessibilityLabel("\(mon.displayName). Hear its cry")
+                    .accessibilityAddTraits(.isButton)
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
                     FriendshipHearts(affection: game.affection(of: mon))

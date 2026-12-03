@@ -68,7 +68,7 @@ extension GameStore {
     }
 
     /// The player pets the partner. The first few pets each day deepen the bond;
-    /// it always reacts — with a bubble that depends on how close you are.
+    /// it always reacts — with its cry and a bubble that depends on how close you are.
     /// Returns true when the pet counted toward friendship.
     @discardableResult
     func pet(now: Date = Date(), roll: Double = .random(in: 0..<1)) -> Bool {
@@ -87,10 +87,8 @@ extension GameStore {
                 counted = true
             }
         }
-        if counted {
-            addAffection(BondRules.petGain, to: mon)
-            playCry(pokemonID: mon.pokemonID, volume: 0.22)
-        }
+        if counted { addAffection(BondRules.petGain, to: mon) }
+        playCry(pokemonID: activeMegaForm(now: now)?.pokemonID ?? mon.pokemonID, volume: 0.3, clicked: true)
         react(resting ? .sleep : ReactionRules.petEmote(affection: affection(of: mon), roll: roll), now: now)
         return counted
     }
@@ -147,12 +145,14 @@ extension GameStore {
     // MARK: - Cries
 
     /// Plays a Pokémon's cry (respects the Sound setting; silent in tests).
-    func playCry(pokemonID: Int, volume: Float = 0.35) {
+    /// `clicked`: you clicked that Pokémon, so it answers every time.
+    func playCry(pokemonID: Int, volume: Float = 0.35, clicked: Bool = false) {
+        cryPlayer.onRequest?(pokemonID)
         guard !AppRuntime.isRunningTests, xp.gameSettings().soundEnabled else { return }
         let service = cries
         Task { [weak self] in
             guard let url = await service.localCry(pokemonID: pokemonID) else { return }
-            self?.cryPlayer.play(url, volume: volume)
+            self?.cryPlayer.play(url, volume: volume, clicked: clicked)
         }
     }
 

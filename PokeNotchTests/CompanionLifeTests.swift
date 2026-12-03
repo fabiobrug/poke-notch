@@ -173,6 +173,24 @@ struct CompanionStoreTests {
         #expect(store.petsLeftToday == 0)
     }
 
+    @Test func thePartnerCriesOnEveryPet() throws {
+        let (store, ctx) = try makeStore()
+        let mon = addMon(ctx, level: 1)
+        store.setActive(mon)
+        var cries: [Int] = []
+        store.cryPlayer.onRequest = { cries.append($0) }
+        let pets = BondRules.petsCountedPerDay + 3
+        for _ in 0..<pets { store.pet() }
+        #expect(cries == Array(repeating: mon.pokemonID, count: pets))
+    }
+
+    @Test func aClickedCryDoesNotWaitForTheOneBefore() {
+        #expect(!CryPlayer.mayPlay(sinceLast: 0.5, clicked: false))
+        #expect(CryPlayer.mayPlay(sinceLast: 0.5, clicked: true))
+        #expect(!CryPlayer.mayPlay(sinceLast: 0.1, clicked: true))
+        #expect(CryPlayer.mayPlay(sinceLast: 2, clicked: false))
+    }
+
     @Test func meetingDaysKeepTheStreak() throws {
         let (store, _) = try makeStore()
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
