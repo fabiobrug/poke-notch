@@ -52,6 +52,7 @@
 - **Your own gym after the League.** Beat a region's League and found a gym there. Challengers arrive while you work, and you climb from Gym Leader to the Elite Four and Champion.
 - **A fighter's career.** Every League fight goes on your record, like a UFC fighter's. Win to get famous, from Rookie to World Star to Legend, and climb a world ranking with every Gym Leader, Elite Four member and Champion from all eight regions.
 - **Rivals who remember you.** Eight people keep crossing your path. Each one has their own team, their own story and their own lines, over 200 in all. They visit your gym, talk about your last fight and grow up with you.
+- **Kyurem becomes Black or White Kyurem.** The Bag holds the Key Items that fuse Pokémon and change their form: Kyurem, Necrozma, Calyrex, Giratina, Rotom, Arceus and 16 more. Each item has its own place in the game, and the Bag tells you where.
 - **A gym you build yourself.** Wins pay prize money. Spend it on a battle court, stands, a training hall, gym trainers, a healing room and a candy garden, and watch your gym fill up on screen. Move to a new region and you start from zero, but your stars come with you.
 - **A World Championship every month.** The 16 best trainers in the world, one knockout bracket, and your rivals are invited. Reach the top 16 of the world ranking and you're in. Win the final and the trophy goes on display in your gym.
 - **Battle your friends with a message.** Copy your code, send it by any chat, and your whole team walks into your friend's gym. No accounts, no servers.
@@ -67,7 +68,7 @@
 
 ## Your partner, in the notch
 
-Hover the notch to open it. The menu under the camera has **League** (once you've beaten one), **Partner**, **Party**, **Battle**, **PC Box**, **Pokédex** and **Trainer**.
+Hover the notch to open it. The menu under the camera has **League** (once you've beaten one), **Partner**, **Party**, **Battle**, **PC Box**, **Bag**, **Pokédex** and **Trainer**.
 
 <table>
   <tr>
@@ -141,6 +142,14 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
     <td align="center"><b>Every badge brings a move:</b> beat Brock and Rock Tomb is yours to teach, whenever you want.</td>
     <td align="center"><b>Eight badges bring an Egg:</b> the Professor lets you pick one of the region's three starters.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-bag.png" alt="The Bag"></td>
+    <td width="50%"><img src="docs/screenshots/notch-fusion.png" alt="Kyurem and Zekrom become Black Kyurem"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>The Bag:</b> Key Items that fuse Pokémon and change their form, and where to find the ones you're missing.</td>
+    <td align="center"><b>Fusions:</b> Kyurem and Zekrom become Black Kyurem. Separate them whenever you want.</td>
+  </tr>
 </table>
 
 - **Moves from Gym Leaders:** all 64 leaders teach a different move. Use it as many times as you like, on any Pokémon that can learn it in the games. Badges you already have count too.
@@ -148,6 +157,8 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
 - **Raids:** shields that only commits break, enrage at 25% HP and a 72h timer. Catch the boss when it falls.
 - **Gyms and the League:** set who leads with **Order**. In the League, your HP carries over from battle to battle.
 - **Trainers on the road:** while you type, a trainer may challenge you. Win for EXP, items such as X Attack, X Speed and Lucky Egg, and Eggs.
+- **The Bag:** pick a Key Item, pick a Pokémon and click **Use**. Separate them any time, and the one inside comes back exactly as it was. See [every Key Item and where to find it](docs/KEY_ITEMS.md). (🇧🇷 [em português](docs/ITENS-CHAVE-pt-BR.md))
+- **Special raids:** with Zekrom or Reshiram on your side, Kyurem comes for a 5-star raid. Necrozma and Calyrex have theirs too.
 - **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
 - **Your team:** carry six Pokémon from day one. No slots to unlock.
 - **Moves:** pick the four moves each Pokémon battles with from the Party: the ones it learned and the ones Gym Leaders gave you. They're used in every battle.
