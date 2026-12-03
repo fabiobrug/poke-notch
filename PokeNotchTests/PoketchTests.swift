@@ -638,6 +638,53 @@ struct PokeDockTests {
         #expect(DockEntry.widget(.watch).baseWidth(icon: 40, widgets: .narrow) == 60)
     }
 
+    @Test func everyScreenHasTheDockByDefault() throws {
+        #expect(DockPrefs().screens == .all)
+        let old = try JSONDecoder().decode(DockPrefs.self, from: Data(#"{"onboarded":true,"iconSize":48}"#.utf8))
+        #expect(old.screens == .all, "a dock saved before the option shows on every screen too")
+        let broken = try JSONDecoder().decode(DockPrefs.self, from: Data(#"{"screens":"moon"}"#.utf8))
+        #expect(broken.screens == .all)
+        var custom = DockPrefs()
+        custom.screens = .others
+        #expect(try JSONDecoder().decode(DockPrefs.self, from: JSONEncoder().encode(custom)).screens == .others)
+    }
+
+    @Test func theScreenChoicePicksTheBars() {
+        #expect(DockScreens.all.displays(connected: [1, 2, 3], mouse: 2) == [1, 2, 3])
+        #expect(DockScreens.main.displays(connected: [1, 2, 3], mouse: 2) == [1])
+        #expect(DockScreens.others.displays(connected: [1, 2, 3], mouse: nil) == [2, 3])
+        #expect(DockScreens.mouse.displays(connected: [1, 2, 3], mouse: 2) == [2])
+        #expect(DockScreens.mouse.displays(connected: [1, 2], mouse: nil) == [1])
+        #expect(DockScreens.mouse.displays(connected: [1, 2], mouse: 9) == [1], "that screen was unplugged")
+        for choice in DockScreens.allCases {
+            #expect(choice.displays(connected: [7], mouse: 3) == [7], "one screen always has the dock")
+        }
+    }
+
+    @Test func followMouseWaitsAtTheBottom() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        // A laptop with a monitor to its right and one above it.
+        let screens: [(id: UInt32, frame: CGRect)] = [
+            (1, CGRect(x: 0, y: 0, width: 1470, height: 956)),
+            (2, CGRect(x: 1470, y: -100, width: 1920, height: 1080)),
+            (3, CGRect(x: 0, y: 956, width: 1470, height: 900)),
+        ]
+        var follow = DockMouseFollow()
+        func move(_ x: CGFloat, _ y: CGFloat, _ t: TimeInterval, current: UInt32 = 1) -> UInt32? {
+            follow.move(mouse: CGPoint(x: x, y: y), screens: screens, current: current, now: start.addingTimeInterval(t))
+        }
+        #expect(move(2000, 400, 0) == nil, "the middle of a screen doesn't count")
+        #expect(move(2000, -99, 1) == nil, "just arrived")
+        #expect(move(2000, -99, 1.1) == nil)
+        #expect(move(2010, -100, 1.3) == 2, "rested at the bottom")
+        #expect(move(2010, -100, 5, current: 2) == nil, "already there")
+        // Going down from the screen above passes its bottom without stopping.
+        #expect(move(700, 957, 6) == nil)
+        #expect(move(700, 800, 6.1) == nil)
+        #expect(move(700, 957, 9) == nil, "leaving starts the wait over")
+        #expect(move(700, 957, 9.3) == 3)
+    }
+
     @Test func resizingStaysInRange() throws {
         #expect(DockLayout.resized(from: 48, dragUp: 20) == 68)
         #expect(DockLayout.resized(from: 48, dragUp: -100) == DockLayout.minIcon)

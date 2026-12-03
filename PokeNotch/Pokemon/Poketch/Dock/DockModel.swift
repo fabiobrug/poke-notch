@@ -8,6 +8,7 @@
 //  magnification math, reading the macOS Dock's pinned apps and reordering.
 //
 
+import CoreGraphics
 import Foundation
 
 nonisolated enum DockHover: String, Codable, Sendable, CaseIterable {
@@ -45,6 +46,73 @@ nonisolated enum DockWidgetWidth: String, Codable, Sendable, CaseIterable {
     case wide, narrow, square
 
     var title: String { rawValue.uppercased() }
+}
+
+/// Which screens have the PokéDock.
+nonisolated enum DockScreens: String, Codable, Sendable, CaseIterable {
+    case all, main, others, mouse
+
+    var name: String {
+        switch self {
+        case .all: "All screens"
+        case .main: "Main screen"
+        case .others: "Other screens"
+        case .mouse: "Follow the mouse"
+        }
+    }
+
+    var title: String { name.uppercased() }
+
+    var detail: String {
+        switch self {
+        case .all: "Every screen has the PokéDock."
+        case .main: "Only your Mac's main screen has the PokéDock."
+        case .others: "Every screen except the main one has the PokéDock."
+        case .mouse: "Rest the mouse at the bottom of a screen to bring the PokéDock there."
+        }
+    }
+
+    /// The displays that get a bar. `connected` has the main one first. It never ends
+    /// up empty while a screen is connected, so the dock can't get lost.
+    func displays(connected: [UInt32], mouse: UInt32?) -> [UInt32] {
+        switch self {
+        case .all: return connected
+        case .main: return Array(connected.prefix(1))
+        case .others: return connected.count > 1 ? Array(connected.dropFirst()) : connected
+        case .mouse:
+            guard let mouse, connected.contains(mouse) else { return Array(connected.prefix(1)) }
+            return [mouse]
+        }
+    }
+}
+
+/// Follow Mouse: the dock moves once the pointer rests at the bottom of a screen
+/// (passing through on the way to a screen below doesn't count).
+nonisolated struct DockMouseFollow: Sendable {
+    static let edge: CGFloat = 3
+    static let rest: TimeInterval = 0.25
+
+    private var waiting: (display: UInt32, since: Date)?
+
+    /// The display to move to now, or nil to stay on `current`.
+    mutating func move(mouse: CGPoint, screens: [(id: UInt32, frame: CGRect)], current: UInt32?, now: Date) -> UInt32? {
+        guard let id = screens.first(where: { Self.atBottom(mouse, of: $0.frame) })?.id, id != current else {
+            waiting = nil
+            return nil
+        }
+        guard let waiting, waiting.display == id else {
+            waiting = (id, now)
+            return nil
+        }
+        guard now.timeIntervalSince(waiting.since) >= Self.rest else { return nil }
+        self.waiting = nil
+        return id
+    }
+
+    /// Whether the pointer is at the bottom edge of this screen (not of one above or beside it).
+    static func atBottom(_ mouse: CGPoint, of frame: CGRect) -> Bool {
+        mouse.x >= frame.minX && mouse.x < frame.maxX && mouse.y >= frame.minY - 1 && mouse.y <= frame.minY + edge
+    }
 }
 
 /// What happens to the macOS Dock while the PokéDock runs.
@@ -100,6 +168,8 @@ nonisolated struct DockPrefs: Codable, Sendable, Equatable {
     /// Auto-hide was set once to match the macOS Dock's own setting (like PrimoDock).
     var autoHideFollowed = false
     var showRunning = true
+    /// Which screens have it.
+    var screens = DockScreens.all
     /// The look: the theme last picked and the (possibly tuned) knobs.
     var theme = DockTheme.liquidGlass
     var look = DockLook()
@@ -123,6 +193,7 @@ nonisolated struct DockPrefs: Codable, Sendable, Equatable {
         autoHide = c.value(.autoHide, or: false)
         autoHideFollowed = c.value(.autoHideFollowed, or: false)
         showRunning = c.value(.showRunning, or: true)
+        screens = c.value(.screens, or: .all)
         theme = c.value(.theme, or: .liquidGlass)
         look = c.value(.look, or: DockLook())
         macDock = c.value(.macDock, or: .unchanged)

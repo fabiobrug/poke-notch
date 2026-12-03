@@ -48,6 +48,13 @@ struct GeneralSettingsView: View {
                     set: { on in poketch.updateDock { $0.autoHide = on } }
                 ))
                 .disabled(!poketch.state.dock.enabled)
+                Picker("Show the PokéDock on", selection: Binding(
+                    get: { poketch.state.dock.screens },
+                    set: { choice in poketch.updateDock { $0.screens = choice } }
+                )) {
+                    ForEach(DockScreens.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .disabled(!poketch.state.dock.enabled)
                 Button("Look & More Settings…") { PokeDockController.shared?.open(.settings, anchorX: nil) }
                     .disabled(!poketch.state.dock.enabled)
             }

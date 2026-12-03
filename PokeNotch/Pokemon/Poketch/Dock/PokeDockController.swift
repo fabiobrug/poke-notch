@@ -2,18 +2,19 @@
 //  PokeDockController.swift
 //  PokeNotch
 //
-//  Owns the PokéDock's two windows: the bar at the bottom of the screen and the
-//  panel that opens above a widget (its Pokétch app). The bar window is wider
-//  and taller than the bar itself (room for magnified icons and name tags), so a
-//  60 Hz pointer poll decides when it takes clicks; everywhere else clicks fall
-//  through to the apps underneath. The same poll drives magnification and the
-//  dock's own auto-hide.
+//  Owns the PokéDock's windows: a bar at the bottom of each screen that has the
+//  dock (see DockScreens) and the one panel that opens above a widget (its Pokétch
+//  app). A bar window is wider and taller than the bar itself (room for magnified
+//  icons and name tags), so a 60 Hz pointer poll decides when it takes clicks;
+//  everywhere else clicks fall through to the apps underneath. The same poll
+//  drives magnification and the dock's own auto-hide.
 //
 
 import AppKit
 import Combine
 import SwiftUI
 
+/// What every bar shares: the open panel and the size you're dragging to.
 @MainActor
 final class PokeDockState: ObservableObject {
     enum Popover: Equatable {
@@ -24,22 +25,41 @@ final class PokeDockState: ObservableObject {
     }
 
     @Published var popover: Popover?
+    /// The screen whose bar the popover belongs to.
+    @Published var popoverDisplay: CGDirectDisplayID?
+    /// Icon size while you drag a separator or the size slider (saved when you let go).
+    @Published var liveIconSize: Double?
+    /// The x (window points) the popover points at.
+    var anchorX: CGFloat = 0
+}
+
+/// One screen's bar.
+@MainActor
+final class PokeDockBarState: ObservableObject {
+    /// The screen it's on.
+    @Published var displayID: CGDirectDisplayID
     /// Pointer x in the bar window (nil = not over the bar): drives magnification.
     @Published var hoverX: CGFloat?
     /// Auto-hide: whether the bar is up.
     @Published var revealed = true
     /// Where a drag is hovering (entry id), for drop highlights.
     @Published var dropTarget: String?
-    /// Icon size while you drag a separator or the size slider (saved when you let go).
-    @Published var liveIconSize: Double?
     /// The size actually drawn (smaller than the setting when the screen is full).
     @Published var effectiveIcon: Double = 48
     /// A separator drag is in progress: keep taking the pointer even off the bar.
     var isResizing = false
     /// The bar's frame in the window (from SwiftUI), for hit-testing.
     var barFrame: CGRect = .zero
-    /// The x (window points) the popover points at.
-    var anchorX: CGFloat = 0
+
+    init(displayID: CGDirectDisplayID = 0) {
+        self.displayID = displayID
+    }
+}
+
+extension NSScreen {
+    fileprivate var displayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
 }
 
 /// A borderless panel that never activates PokeNotch (the app you're in keeps focus).
@@ -64,14 +84,31 @@ final class PokeDockController: NSObject {
     let running = DockRunningApps()
     let state = PokeDockState()
 
-    private var bar: PokeDockPanel?
+    /// A bar window and what it knows about its screen.
+    private final class Bar {
+        let panel: PokeDockPanel
+        let state: PokeDockBarState
+        var screenFrame: CGRect = .zero
+        var lastNear = Date()
+
+        init(panel: PokeDockPanel, state: PokeDockBarState) {
+            self.panel = panel
+            self.state = state
+        }
+    }
+
+    private var bars: [Bar] = []
+    /// The connected screens, main first (cached: the poll reads them 60 times a second).
+    private var screens: [(id: CGDirectDisplayID, frame: CGRect)] = []
+    /// Follow Mouse: the screen it was last brought to.
+    private var mouseDisplay: CGDirectDisplayID?
+    private var mouseFollow = DockMouseFollow()
     private var popover: PokeDockPanel?
     private var pollTimer: Timer?
     private var refreshTimer: Timer?
     private var globalClicks: Any?
     private var localEvents: Any?
     private var cancellables: Set<AnyCancellable> = []
-    private var lastNearBar = Date()
     private var started = false
 
     static let popoverSize = CGSize(width: 584, height: 286)
@@ -120,7 +157,7 @@ final class PokeDockController: NSObject {
             .sink { [weak self] _ in self?.applyPrefs() }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
-            .sink { [weak self] _ in self?.layoutBar() }
+            .sink { [weak self] _ in self?.syncBars() }
             .store(in: &cancellables)
         state.$popover
             .removeDuplicates()
@@ -142,16 +179,16 @@ final class PokeDockController: NSObject {
 
     private func applyPrefs() {
         if prefs.enabled {
-            if bar == nil { buildBar() }
+            if pollTimer == nil { startUp() }
+            syncBars()
             // Auto-hiding, it may also live over full-screen apps (like the Dock);
             // always shown, it stays out of them.
             // `.transient`: Mission Control hides it (the macOS Dock shows there on
             // its own, so two docks would stack).
-            bar?.collectionBehavior = prefs.autoHide
-                ? [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
-                : [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenNone]
-            layoutBar()
-            if !prefs.autoHide { state.revealed = true }
+            for bar in bars {
+                bar.panel.collectionBehavior = barBehavior
+                if !prefs.autoHide { bar.state.revealed = true }
+            }
         } else {
             tearDown()
         }
@@ -159,32 +196,28 @@ final class PokeDockController: NSObject {
 
     private func tearDown() {
         state.popover = nil
+        if pollTimer != nil { hub.disappear() }
         pollTimer?.invalidate()
         pollTimer = nil
         refreshTimer?.invalidate()
         refreshTimer = nil
-        if bar != nil { hub.disappear() }
-        bar?.orderOut(nil)
-        bar = nil
+        for bar in bars { bar.panel.orderOut(nil) }
+        bars = []
         popover?.orderOut(nil)
         popover = nil
         removeMonitors()
     }
 
-    // MARK: Bar window
+    // MARK: Bar windows
 
-    private var screen: NSScreen? { NSScreen.screens.first }
+    private var barBehavior: NSWindow.CollectionBehavior {
+        prefs.autoHide
+            ? [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
+            : [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenNone]
+    }
 
-    private func buildBar() {
-        let panel = makePanel(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow))))
-        panel.ignoresMouseEvents = true
-        let root = PokeDockBarRoot(controller: self, state: state, hub: hub, running: running)
-            .environmentObject(game)
-            .environmentObject(calendar)
-            .environmentObject(nowPlaying)
-        let host = PokeDockHostingView(rootView: root)
-        panel.contentView = host
-        bar = panel
+    /// What runs once, however many screens have a bar.
+    private func startUp() {
         hub.appear()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
@@ -194,7 +227,50 @@ final class PokeDockController: NSObject {
         }
         hub.refresh(hub.dockWidgets)
         installMonitors()
-        panel.orderFrontRegardless()
+    }
+
+    private func makeBar(on display: CGDirectDisplayID) -> Bar {
+        let panel = makePanel(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow))))
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = barBehavior
+        let barState = PokeDockBarState(displayID: display)
+        let root = PokeDockBarRoot(controller: self, state: state, bar: barState, hub: hub, running: running)
+            .environmentObject(game)
+            .environmentObject(calendar)
+            .environmentObject(nowPlaying)
+        panel.contentView = PokeDockHostingView(rootView: root)
+        return Bar(panel: panel, state: barState)
+    }
+
+    /// Puts a bar on each screen you chose, and takes away the others.
+    private func syncBars() {
+        guard prefs.enabled, pollTimer != nil else { return }
+        screens = NSScreen.screens.compactMap { screen in screen.displayID.map { ($0, screen.frame) } }
+        // No screen at all (asleep): keep what's there until one comes back.
+        guard !screens.isEmpty else { return }
+        let wanted = prefs.screens.displays(connected: screens.map(\.id), mouse: mouseDisplay)
+        // A bar whose screen is gone moves to a new one instead of being built again.
+        var spare = bars.filter { !wanted.contains($0.state.displayID) }
+        var added: [Bar] = []
+        bars = wanted.map { id in
+            if let bar = bars.first(where: { $0.state.displayID == id }) { return bar }
+            if let bar = spare.popLast() {
+                bar.state.displayID = id
+                bar.state.hoverX = nil
+                bar.lastNear = Date()
+                return bar
+            }
+            let bar = makeBar(on: id)
+            added.append(bar)
+            return bar
+        }
+        for bar in spare { bar.panel.orderOut(nil) }
+        if state.popover != nil, !wanted.contains(where: { $0 == state.popoverDisplay }) {
+            state.popoverDisplay = wanted.first
+            state.anchorX = (bars.first.flatMap { bar in screens.first { $0.id == bar.state.displayID } }?.frame.width ?? 0) / 2
+        }
+        layoutBars()
+        for bar in added { bar.panel.orderFrontRegardless() }
     }
 
     private func makePanel(level: NSWindow.Level) -> PokeDockPanel {
@@ -221,29 +297,48 @@ final class PokeDockController: NSObject {
     /// Room above the bar for magnified icons and the name tag.
     static func headroom(icon: CGFloat) -> CGFloat { icon * 0.62 + 34 }
 
-    private func layoutBar() {
-        guard let bar, let screen else { return }
+    private func layoutBars() {
         // Tall enough for the biggest size, so resizing live never clips the bar.
         let icon = CGFloat(DockLayout.maxIcon)
         let height = Self.barHeight(icon: icon) + Self.headroom(icon: icon) + 10
-        // `visibleFrame` starts above the macOS Dock when it's shown, so the bars never overlap.
-        let bottom = screen.visibleFrame.minY + 4
-        bar.setFrame(NSRect(x: screen.frame.minX, y: bottom, width: screen.frame.width, height: height), display: true)
+        let connected = NSScreen.screens
+        for bar in bars {
+            guard let screen = connected.first(where: { $0.displayID == bar.state.displayID }) else { continue }
+            bar.screenFrame = screen.frame
+            // `visibleFrame` starts above the macOS Dock when it's shown, so the bars never overlap.
+            let bottom = screen.visibleFrame.minY + 4
+            bar.panel.setFrame(NSRect(x: screen.frame.minX, y: bottom, width: screen.frame.width, height: height), display: true)
+        }
         if popover?.isVisible == true { positionPopover() }
     }
 
     // MARK: Pointer poll (hit-testing, magnification, auto-hide)
 
     private func poll() {
-        guard let bar else { return }
+        let mouse = NSEvent.mouseLocation
+        if prefs.screens == .mouse { followMouse(mouse) }
+        for bar in bars { poll(bar, mouse: mouse) }
+    }
+
+    /// Brings the bar to the screen where the pointer rests at the bottom (not while
+    /// its panel is open or it's being resized).
+    private func followMouse(_ mouse: CGPoint) {
+        guard screens.count > 1, state.popover == nil, !bars.contains(where: \.state.isResizing),
+              let display = mouseFollow.move(mouse: mouse, screens: screens,
+                                             current: bars.first?.state.displayID, now: Date()) else { return }
+        mouseDisplay = display
+        syncBars()
+    }
+
+    private func poll(_ bar: Bar, mouse: CGPoint) {
+        let state = bar.state
         if state.isResizing {
-            if bar.ignoresMouseEvents { bar.ignoresMouseEvents = false }
+            if bar.panel.ignoresMouseEvents { bar.panel.ignoresMouseEvents = false }
             if state.hoverX != nil { state.hoverX = nil }
-            lastNearBar = Date()
+            bar.lastNear = Date()
             return
         }
-        let mouse = NSEvent.mouseLocation
-        let window = bar.frame
+        let window = bar.panel.frame
         let f = state.barFrame
         let barRect = NSRect(x: window.minX + f.minX, y: window.minY + (window.height - f.maxY), width: f.width, height: f.height)
         let icon = CGFloat(prefs.iconSize)
@@ -252,7 +347,7 @@ final class PokeDockController: NSObject {
         let hitRect = hovering ? NSRect(x: barRect.minX - 20, y: barRect.minY, width: barRect.width + 40,
                                         height: barRect.height + Self.headroom(icon: icon) - 24) : barRect
         let inside = state.revealed && f.width > 0 && hitRect.contains(mouse)
-        if bar.ignoresMouseEvents == inside { bar.ignoresMouseEvents = !inside }
+        if bar.panel.ignoresMouseEvents == inside { bar.panel.ignoresMouseEvents = !inside }
         let x: CGFloat? = inside ? mouse.x - window.minX : nil
         if x != state.hoverX {
             if let x, let old = state.hoverX, abs(x - old) < 0.5 {} else { state.hoverX = x }
@@ -260,26 +355,49 @@ final class PokeDockController: NSObject {
 
         guard prefs.autoHide else { return }
         let near = inside || (state.revealed && barRect.insetBy(dx: -30, dy: -30).contains(mouse))
-        if near || state.popover != nil { lastNearBar = Date() }
-        if !state.revealed, let screen, mouse.y <= screen.frame.minY + 3,
+        let hasPanel = self.state.popover != nil && self.state.popoverDisplay == state.displayID
+        if near || hasPanel { bar.lastNear = Date() }
+        // Only at the bottom of its own screen: another one may be below it.
+        if !state.revealed, DockMouseFollow.atBottom(mouse, of: bar.screenFrame),
            mouse.x >= barRect.minX - 60, mouse.x <= barRect.maxX + 60 {
             withAnimation(.easeOut(duration: 0.2)) { state.revealed = true }
-            lastNearBar = Date()
-        } else if state.revealed, Date().timeIntervalSince(lastNearBar) > 0.8 {
+            bar.lastNear = Date()
+        } else if state.revealed, Date().timeIntervalSince(bar.lastNear) > 0.8 {
             withAnimation(.easeIn(duration: 0.2)) { state.revealed = false }
         }
     }
 
     // MARK: Popover
 
-    /// Opens (or toggles) the panel above the bar. `anchorX` = window x it points at.
-    func open(_ popover: PokeDockState.Popover, anchorX: CGFloat?) {
-        if state.popover == popover {
+    /// The bar the panel belongs to.
+    private var popoverBar: Bar? {
+        bars.first { $0.state.displayID == state.popoverDisplay } ?? bars.first
+    }
+
+    /// The screen the pointer is on, if it has a bar.
+    private var displayUnderMouse: CGDirectDisplayID? {
+        let mouse = NSEvent.mouseLocation
+        return bars.first { $0.screenFrame.insetBy(dx: -1, dy: -1).contains(mouse) }?.state.displayID
+    }
+
+    /// Opens (or toggles) the panel above a bar. `anchorX` = window x it points at.
+    /// Without a bar it stays on the screen it's open on, or opens where the pointer is.
+    func open(_ popover: PokeDockState.Popover, anchorX: CGFloat?, on bar: PokeDockBarState? = nil) {
+        let isOpen = state.popover != nil
+        let display = bar?.displayID ?? (isOpen ? state.popoverDisplay : displayUnderMouse) ?? bars.first?.state.displayID
+        let same = state.popover == popover
+        if same && state.popoverDisplay == display {
             state.popover = nil
             return
         }
-        state.anchorX = anchorX ?? (bar.map { $0.frame.width / 2 } ?? 0)
-        state.popover = popover
+        state.popoverDisplay = display
+        state.anchorX = anchorX ?? (popoverBar.map { $0.panel.frame.width / 2 } ?? 0)
+        if same {
+            // Already open on another screen: bring it here.
+            showPopover(popover)
+        } else {
+            state.popover = popover
+        }
     }
 
     func closePopover() { state.popover = nil }
@@ -298,7 +416,8 @@ final class PokeDockController: NSObject {
         }
         let panel = popover ?? makePanel(level: .popUpMenu)
         panel.allowsKey = true
-        let root = PokeDockPopoverRoot(kind: kind, controller: self, state: state, hub: hub)
+        let root = PokeDockPopoverRoot(kind: kind, controller: self, state: state,
+                                       bar: popoverBar?.state ?? PokeDockBarState(), hub: hub)
             .environmentObject(game)
             .environmentObject(calendar)
             .environmentObject(nowPlaying)
@@ -310,13 +429,15 @@ final class PokeDockController: NSObject {
     }
 
     private func positionPopover() {
-        guard let popover, let bar, let screen else { return }
+        guard let popover, let bar = popoverBar,
+              let screen = NSScreen.screens.first(where: { $0.displayID == bar.state.displayID }) else { return }
         let size = Self.popoverSize
-        let f = state.barFrame
+        let frame = bar.panel.frame
+        let f = bar.state.barFrame
         // Before the bar reported its frame, assume it sits at the window's bottom.
         let barHeight = f.height > 0 ? f.height : Self.barHeight(icon: CGFloat(prefs.iconSize))
-        let barTop = f.height > 0 ? bar.frame.minY + (bar.frame.height - f.minY) : bar.frame.minY + barHeight
-        var x = bar.frame.minX + state.anchorX - size.width / 2
+        let barTop = f.height > 0 ? frame.minY + (frame.height - f.minY) : frame.minY + barHeight
+        var x = frame.minX + state.anchorX - size.width / 2
         x = min(max(x, screen.visibleFrame.minX + 8), screen.visibleFrame.maxX - size.width - 8)
         popover.setFrame(NSRect(x: x, y: barTop + 8, width: size.width, height: size.height), display: true)
     }
@@ -338,8 +459,8 @@ final class PokeDockController: NSObject {
                     self.closePopover()
                     return true
                 }
-                // Clicks in the panel or on the bar are handled there; anywhere else closes it.
-                if window !== self.popover && window !== self.bar { self.closeOnOutsideClick() }
+                // Clicks in the panel or on a bar are handled there; anywhere else closes it.
+                if window !== self.popover && !self.bars.contains(where: { $0.panel === window }) { self.closeOnOutsideClick() }
                 return false
             }
             return swallow ? nil : event
@@ -413,7 +534,7 @@ final class PokeDockController: NSObject {
         }
         // The macOS Dock's space changes: settle the bar once the Dock restarted.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            MainActor.assumeIsolated { self?.layoutBar() }
+            MainActor.assumeIsolated { self?.layoutBars() }
         }
     }
 
@@ -426,7 +547,7 @@ final class PokeDockController: NSObject {
 
     /// Saves the size you dragged to.
     func commitLiveSize() {
-        state.isResizing = false
+        for bar in bars { bar.state.isResizing = false }
         guard let live = state.liveIconSize else { return }
         hub.updateDock { $0.iconSize = DockLayout.clampIcon(live) }
         state.liveIconSize = nil

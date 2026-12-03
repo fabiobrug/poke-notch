@@ -93,6 +93,7 @@ private struct DockBarFrameKey: PreferenceKey {
 struct PokeDockBarRoot: View {
     let controller: PokeDockController
     @ObservedObject var state: PokeDockState
+    @ObservedObject var bar: PokeDockBarState
     @ObservedObject var hub: PoketchHub
     @ObservedObject var running: DockRunningApps
     @EnvironmentObject private var game: GameStore
@@ -135,7 +136,7 @@ struct PokeDockBarRoot: View {
             let baseTotal = base.reduce(0, +) + spacing * CGFloat(max(0, items.count - 1))
             let leading = (geo.size.width - baseTotal) / 2
             let centers = DockLayout.centers(widths: base.map(Double.init), spacing: spacing, leading: leading)
-            let hover = state.hoverX
+            let hover = bar.hoverX
             let hovered = hoveredIndex(items: items, centers: centers, base: base, hover: hover)
             let scales: [CGFloat] = items.indices.map { i in
                 guard items[i].isIcon, let hover else { return 1 }
@@ -163,7 +164,7 @@ struct PokeDockBarRoot: View {
                     .background(GeometryReader { g in
                         Color.clear.preference(key: DockBarFrameKey.self, value: g.frame(in: .named("dockRoot")))
                     })
-                    .onDrop(of: [.fileURL, .plainText], delegate: DockDropDelegate(entry: .separator("bar"), controller: controller))
+                    .onDrop(of: [.fileURL, .plainText], delegate: DockDropDelegate(entry: .separator("bar"), controller: controller, bar: bar))
                     .contextMenu { sizeMenu }
                 HStack(alignment: .bottom, spacing: spacing) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
@@ -174,17 +175,17 @@ struct PokeDockBarRoot: View {
                 .padding(.bottom, 10)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
-            .offset(y: state.revealed ? 0 : barHeight + 30)
+            .offset(y: bar.revealed ? 0 : barHeight + 30)
             // Hidden, nothing in it moves: the Pokéwalker would walk for nobody.
-            .environment(\.loopsPaused, !state.revealed)
+            .environment(\.loopsPaused, !bar.revealed)
             .preference(key: DockIconKey.self, value: icon)
         }
         .coordinateSpace(name: "dockRoot")
         .onPreferenceChange(DockIconKey.self) { icon in
-            MainActor.assumeIsolated { if abs(state.effectiveIcon - Double(icon)) > 0.5 { state.effectiveIcon = Double(icon) } }
+            MainActor.assumeIsolated { if abs(bar.effectiveIcon - Double(icon)) > 0.5 { bar.effectiveIcon = Double(icon) } }
         }
         .onPreferenceChange(DockBarFrameKey.self) { frame in
-            MainActor.assumeIsolated { state.barFrame = frame }
+            MainActor.assumeIsolated { bar.barFrame = frame }
         }
     }
 
@@ -198,7 +199,7 @@ struct PokeDockBarRoot: View {
             }
         }
         Divider()
-        Button("Dock Settings…") { controller.open(.settings, anchorX: nil) }
+        Button("Dock Settings…") { controller.open(.settings, anchorX: nil, on: bar) }
     }
 
     private func hoveredIndex(items: [DockEntry], centers: [Double], base: [CGFloat], hover: CGFloat?) -> Int? {
@@ -212,8 +213,8 @@ struct PokeDockBarRoot: View {
 
     @ViewBuilder
     private func item(_ entry: DockEntry, icon: CGFloat, scale: CGFloat, width: CGFloat, anchorX: CGFloat, isHovered: Bool) -> some View {
-        let drop = DockDropDelegate(entry: entry, controller: controller)
-        let targeted = state.dropTarget == entry.id
+        let drop = DockDropDelegate(entry: entry, controller: controller, bar: bar)
+        let targeted = bar.dropTarget == entry.id
         switch entry {
         case .separator:
             // Like the macOS Dock's divider: drag it up or down to resize the dock.
@@ -231,8 +232,8 @@ struct PokeDockBarRoot: View {
                             let prefs = hub.state.dock
                             if dragStart == nil {
                                 // Start from what's on screen (the dock may be shrunk to fit).
-                                dragStart = min(prefs.iconSize, state.effectiveIcon)
-                                state.isResizing = true
+                                dragStart = min(prefs.iconSize, bar.effectiveIcon)
+                                bar.isResizing = true
                             }
                             state.liveIconSize = DockLayout.resized(from: dragStart ?? prefs.iconSize,
                                                                     dragUp: -Double(value.translation.height))
@@ -252,19 +253,19 @@ struct PokeDockBarRoot: View {
                 .onDrop(of: [.fileURL, .plainText], delegate: drop)
         case let .widget(app):
             DockWidgetItem(app: app, icon: icon, width: width, anchorX: anchorX, isHovered: isHovered,
-                           isOpen: state.popover == .app(app), isTargeted: targeted, tiles: hub.state.dock.look.tiles,
-                           hub: hub, controller: controller)
+                           isOpen: state.popover == .app(app) && state.popoverDisplay == bar.displayID, isTargeted: targeted, tiles: hub.state.dock.look.tiles,
+                           hub: hub, bar: bar, controller: controller)
                 .onDrop(of: [.fileURL, .plainText], delegate: drop)
         case .catalog:
             DockSymbolItem(name: "Pokétch", icon: icon, scale: scale, width: width, isHovered: isHovered,
                            isTargeted: targeted, hoverMode: hub.state.dock.hover) {
                 PoketchDeviceIcon()
             } action: {
-                controller.open(.catalog, anchorX: anchorX)
+                controller.open(.catalog, anchorX: anchorX, on: bar)
             }
             .contextMenu {
-                Button("Widgets…") { controller.open(.catalog, anchorX: anchorX) }
-                Button("Dock Settings…") { controller.open(.settings, anchorX: anchorX) }
+                Button("Widgets…") { controller.open(.catalog, anchorX: anchorX, on: bar) }
+                Button("Dock Settings…") { controller.open(.settings, anchorX: anchorX, on: bar) }
                 Divider()
                 sizeMenu
             }
@@ -479,6 +480,7 @@ private struct DockWidgetItem: View {
     let isTargeted: Bool
     let tiles: DockTileStyle
     @ObservedObject var hub: PoketchHub
+    let bar: PokeDockBarState
     let controller: PokeDockController
 
     var body: some View {
@@ -501,14 +503,14 @@ private struct DockWidgetItem: View {
             Button("Move Right") { hub.nudgeDockWidget(app, by: 1) }
             Divider()
             Button("Remove from Dock") { hub.toggleDockWidget(app) }
-            Button("Widgets…") { controller.open(.catalog, anchorX: anchorX) }
+            Button("Widgets…") { controller.open(.catalog, anchorX: anchorX, on: bar) }
         }
         .accessibilityLabel(app.title)
     }
 }
 
 extension DockWidgetItem {
-    fileprivate func open() { controller.open(.app(app), anchorX: anchorX) }
+    fileprivate func open() { controller.open(.app(app), anchorX: anchorX, on: bar) }
 
     /// The tile drawn at the base size and scaled to the dock's icon size.
     fileprivate var tile: some View {
@@ -563,17 +565,18 @@ private struct DockPetTile: View {
 private struct DockDropDelegate: DropDelegate {
     let entry: DockEntry
     let controller: PokeDockController
+    let bar: PokeDockBarState
 
     func validateDrop(info: DropInfo) -> Bool {
         info.hasItemsConforming(to: [.fileURL, .plainText])
     }
 
     func dropEntered(info: DropInfo) {
-        controller.state.dropTarget = entry.id
+        bar.dropTarget = entry.id
     }
 
     func dropExited(info: DropInfo) {
-        if controller.state.dropTarget == entry.id { controller.state.dropTarget = nil }
+        if bar.dropTarget == entry.id { bar.dropTarget = nil }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -581,7 +584,7 @@ private struct DockDropDelegate: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        controller.state.dropTarget = nil
+        bar.dropTarget = nil
         let entry = entry
         let controller = controller
         let files = info.itemProviders(for: [.fileURL])
@@ -686,6 +689,7 @@ struct PokeDockPopoverRoot: View {
     let kind: PokeDockState.Popover
     let controller: PokeDockController
     @ObservedObject var state: PokeDockState
+    let bar: PokeDockBarState
     @ObservedObject var hub: PoketchHub
 
     var body: some View {
@@ -697,7 +701,7 @@ struct PokeDockPopoverRoot: View {
             case .catalog:
                 PoketchView(hub: hub, onSettings: { controller.open(.settings, anchorX: state.anchorX) })
             case .settings:
-                DockSettingsView(controller: controller, hub: hub, state: state)
+                DockSettingsView(controller: controller, hub: hub, state: state, bar: bar)
             case .welcome:
                 DockWelcomeView(controller: controller, hub: hub)
             }
@@ -732,13 +736,15 @@ struct DockSettingsView: View {
     let controller: PokeDockController
     @ObservedObject var hub: PoketchHub
     @ObservedObject var state: PokeDockState
+    @ObservedObject var bar: PokeDockBarState
     enum Page: Hashable { case look, dock }
     @State private var page: Page
 
-    init(controller: PokeDockController, hub: PoketchHub, state: PokeDockState, page: Page = .look) {
+    init(controller: PokeDockController, hub: PoketchHub, state: PokeDockState, bar: PokeDockBarState, page: Page = .look) {
         self.controller = controller
         self.hub = hub
         self.state = state
+        self.bar = bar
         _page = State(initialValue: page)
     }
 
@@ -776,8 +782,8 @@ struct DockSettingsView: View {
                     row("WIDGETS") {
                         PoketchCycler(values: DockWidgetWidth.allCases, selection: bind(\.widgetWidth), label: { $0.title }, width: 110)
                     }
-                    if state.effectiveIcon + 1 < (state.liveIconSize ?? d.iconSize) {
-                        Text("Your screen is full: showing at \(Int(state.effectiveIcon)). Narrow widgets or fewer apps let it grow.")
+                    if bar.effectiveIcon + 1 < (state.liveIconSize ?? d.iconSize) {
+                        Text("Your screen is full: showing at \(Int(bar.effectiveIcon)). Narrow widgets or fewer apps let it grow.")
                             .font(.poke(8)).foregroundStyle(PokeUI.gold).fixedSize(horizontal: false, vertical: true)
                     }
                     row("HOVER") {
@@ -798,6 +804,10 @@ struct DockSettingsView: View {
                 }
                 .frame(width: 250)
                 VStack(alignment: .leading, spacing: 7) {
+                    SectionLabel(text: "Screens")
+                    PoketchCycler(values: DockScreens.allCases, selection: bind(\.screens), label: { $0.title }, width: 170)
+                    Text(d.screens.detail)
+                        .font(.poke(8.5)).foregroundStyle(PokeUI.dim).fixedSize(horizontal: false, vertical: true)
                     SectionLabel(text: "macOS Dock")
                     HStack(spacing: 6) {
                         ForEach(MacDockMode.allCases, id: \.self) { mode in
