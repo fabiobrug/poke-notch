@@ -489,10 +489,12 @@ struct PoketchHubTests {
         let hub = PoketchHub()
         let t0 = Date()
         hub.mutate { $0.pomodoro.start(now: t0) }
-        hub.ring(now: t0.addingTimeInterval(25 * 60 + 1))
+        // It may ring past midnight, on the next day.
+        let end = t0.addingTimeInterval(25 * 60 + 1)
+        hub.ring(now: end)
         #expect(hub.state.pomodoro.phase == .shortBreak)
         #expect(hub.state.pomodoro.isRunning)
-        #expect(hub.state.pomodoro.cyclesToday(now: Date()) == 1)
+        #expect(hub.state.pomodoro.cyclesToday(now: end) == 1)
     }
 
     @Test func waterStorageAndHiddenApps() {
