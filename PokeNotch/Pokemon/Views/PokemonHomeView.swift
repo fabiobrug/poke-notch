@@ -12,7 +12,7 @@ import SwiftUI
 struct PokemonHomeView: View {
     @EnvironmentObject var game: GameStore
 
-    enum Tab: Hashable { case companion, team, battle, league, box, dex, trainer }
+    enum Tab: Hashable { case companion, team, battle, league, box, bag, dex, trainer }
     /// The screen you picked; nil = the main one (the League once it's unlocked,
     /// else your partner).
     @State private var picked: Tab?
@@ -42,7 +42,7 @@ struct PokemonHomeView: View {
     private var home: some View {
         VStack(spacing: 7) {
             PokeMenuBar(tab: Binding(get: { tab }, set: { picked = $0 }), leagueFirst: leagueIsMain,
-                        showsPartner: !partnerInLeague)
+                        showsPartner: !partnerInLeague, bagHasNews: !game.bag.unseen.isEmpty)
                 .padding(.top, 2)
                 .padding(.horizontal, 14)
 
@@ -82,6 +82,8 @@ struct PokemonHomeView: View {
                     LeagueNetworkView()
                 case .box:
                     BoxView()
+                case .bag:
+                    BagView()
                 case .dex:
                     PokedexView()
                 case .trainer:
@@ -183,6 +185,8 @@ private struct PokeMenuBar: View {
     var leagueFirst = false
     /// Hidden once your partner lives in the League's home.
     var showsPartner = true
+    /// Something in the Bag you haven't looked at: a red dot.
+    var bagHasNews = false
     @Namespace private var indicator
 
     private var items: [PokeTabBar<PokemonHomeView.Tab>.Item] {
@@ -192,6 +196,7 @@ private struct PokeMenuBar: View {
             .init(id: .team, title: "Party", short: "Party"),
             .init(id: .battle, title: "Battle", short: "Battle"),
             .init(id: .box, title: "PC Box", short: "Box"),
+            .init(id: .bag, title: "Bag", short: "Bag"),
             .init(id: .dex, title: "Pokédex", short: "Dex"),
             .init(id: .trainer, title: "Trainer", short: "Card"),
         ]
@@ -210,7 +215,7 @@ private struct PokeMenuBar: View {
         HStack(spacing: 0) {
             ForEach(items, id: \.id) { item in
                 MainMenuTab(title: short ? (item.short ?? item.title) : item.title,
-                            selected: tab == item.id, indicator: indicator) {
+                            selected: tab == item.id, dot: item.id == .bag && bagHasNews, indicator: indicator) {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = item.id }
                 }
                 .help(item.title)
@@ -225,6 +230,7 @@ private struct PokeMenuBar: View {
 private struct MainMenuTab: View {
     let title: String
     let selected: Bool
+    var dot = false
     let indicator: Namespace.ID
     let action: () -> Void
     @State private var hovering = false
@@ -237,10 +243,13 @@ private struct MainMenuTab: View {
                 Text(title).font(.poke(12)).fixedSize()
                     .foregroundStyle(selected ? PokeUI.text : (hovering ? PokeUI.text.opacity(0.85) : PokeUI.dim))
                     .pokeTextShadow()
+                    .overlay(alignment: .topTrailing) {
+                        if dot { Circle().fill(PokeUI.red).frame(width: 5, height: 5).offset(x: 6, y: 1) }
+                    }
             }
             // The cursor hangs in the margin so the word itself sits centered.
             .padding(.trailing, 9)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 1.5)
             .frame(height: 23)
             .frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {

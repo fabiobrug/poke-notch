@@ -204,7 +204,21 @@ struct PokemonSummaryView: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
             }
+            if let form = formLine {
+                InfoRow(label: "Form", index: 6) {
+                    Text(form).font(.poke(11)).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
+            }
         }
+    }
+
+    /// The form a Key Item gave it, and who's inside.
+    private var formLine: String? {
+        if let inside = game.fusedPartner(of: mon) { return "\(inside.displayName) (Lv \(inside.level)) is inside." }
+        guard let form = game.currentForm(of: mon), let item = KeyItems.item(form.item) else { return nil }
+        if form.sharesID { return item.id.hasSuffix("-drive") ? item.name : "\(form.label) type" }
+        return form.name
     }
 
     /// The games' friendship checker, by hearts.
