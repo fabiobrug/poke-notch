@@ -126,6 +126,7 @@ O PokeNotch tem seu próprio Dock, o **PokéDock**. Na primeira vez, ele pergunt
 - Pra devolver o Dock do macOS: barra de menus ▸ **Restore macOS Dock**.
 - **Sair do PokeNotch** (Quit PokeNotch) também devolve o Dock do macOS exatamente como era.
 - Pra desligar o PokéDock: barra de menus ▸ desmarque **Show PokéDock**.
+- O PokéDock aparece em **todas as telas**. Pra mudar: barra de menus ▸ **Customize PokéDock…** ▸ **Dock** ▸ **Screens**.
 
 ### O Dock do macOS sumiu e o PokeNotch não está aberto
 

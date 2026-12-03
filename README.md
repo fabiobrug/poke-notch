@@ -305,6 +305,7 @@ PokeNotch ships its own dock. Your apps sit on the left and live Pokétch tiles 
 
 - **Feels like the Dock.** Magnification, launch animations (bounce, pulse, shake), open-app marks (a Poké Ball, a dot or a dash), drag to reorder, and drag files onto apps.
 - **Resizable.** Drag a separator, or right-click for sizes from 24 to 128 pt.
+- **On all your screens.** Every screen has the PokéDock. You can also keep it on the main screen, on the other ones, or have it follow your mouse.
 - **Plays well with macOS.** Hide the macOS Dock, set it to auto-hide, or leave it alone. Quitting PokeNotch puts it back the way it was. The PokéDock gets out of the way in Mission Control and when you choose auto-hide.
 - **Turn it off any time** from Settings or the menu bar icon.
 
