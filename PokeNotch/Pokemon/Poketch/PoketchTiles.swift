@@ -446,7 +446,7 @@ struct AppIcon: View {
     var size: CGFloat = 20
 
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+        Image(nsImage: DockActions.icon(path))
             .resizable().interpolation(.high)
             .frame(width: size, height: size)
             .accessibilityLabel(AppPocket.appName(path))

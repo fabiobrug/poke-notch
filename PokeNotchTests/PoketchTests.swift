@@ -7,6 +7,7 @@
 //  tolerant save decoding. No network, no real save.
 //
 
+import AppKit
 import Foundation
 import Testing
 @testable import PokeNotch
@@ -683,6 +684,25 @@ struct PokeDockTests {
         #expect(move(700, 800, 6.1) == nil)
         #expect(move(700, 957, 9) == nil, "leaving starts the wait over")
         #expect(move(700, 957, 9.3) == 3)
+    }
+
+    /// Docker Desktop's own 16 and 32 pixel drawings are broken (colored noise).
+    @MainActor
+    @Test func tinyIconDrawingsAreNeverUsed() throws {
+        func drawing(_ side: Int) throws -> NSBitmapImageRep {
+            try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
+                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        }
+        let icon = NSImage(size: NSSize(width: 32, height: 32))
+        for side in [16, 32, 64, 256] { icon.addRepresentation(try drawing(side)) }
+        #expect(DockActions.withoutTinyDrawings(icon).representations.map(\.pixelsWide) == [64, 256])
+        #expect(icon.representations.count == 4, "the system's own icon is left alone")
+        let onlyTiny = NSImage(size: NSSize(width: 16, height: 16))
+        onlyTiny.addRepresentation(try drawing(16))
+        #expect(DockActions.withoutTinyDrawings(onlyTiny).representations.count == 1, "a tiny icon is better than none")
+        let finder = DockActions.icon(DockLayout.finderPath)
+        #expect(!finder.representations.isEmpty && finder.representations.allSatisfy { $0.pixelsWide >= 48 })
     }
 
     @Test func resizingStaysInRange() throws {

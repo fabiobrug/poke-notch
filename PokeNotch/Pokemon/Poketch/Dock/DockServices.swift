@@ -89,9 +89,20 @@ enum DockActions {
 
     static func icon(_ path: String) -> NSImage {
         if let cached = icons[path] { return cached }
-        let image = NSWorkspace.shared.icon(forFile: path)
+        let image = withoutTinyDrawings(NSWorkspace.shared.icon(forFile: path))
         image.size = NSSize(width: 256, height: 256)
         icons[path] = image
+        return image
+    }
+
+    /// Drops an icon's drawings below 48 pixels, so a bigger one is scaled down
+    /// instead. Docker Desktop ships broken 16 and 32 pixel ones, which came out as
+    /// colored noise on a screen that isn't Retina.
+    static func withoutTinyDrawings(_ icon: NSImage) -> NSImage {
+        guard let image = icon.copy() as? NSImage else { return icon }
+        let tiny = image.representations.filter { $0.pixelsWide < 48 }
+        guard tiny.count < image.representations.count else { return image }
+        for drawing in tiny { image.removeRepresentation(drawing) }
         return image
     }
 
