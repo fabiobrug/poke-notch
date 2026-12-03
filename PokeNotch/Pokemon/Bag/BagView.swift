@@ -445,7 +445,8 @@ struct FormScene: View {
                     }
                 }
                 .frame(height: 112, alignment: .bottom)
-                MegaBurst(tick: burst, size: 110)
+                // The rings are wider than the stage: drawn over it, never sizing it.
+                .overlay { MegaBurst(tick: burst, size: 110).allowsHitTesting(false) }
                 Color.white.opacity(flash).allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
