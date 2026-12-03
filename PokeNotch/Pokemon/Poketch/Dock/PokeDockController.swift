@@ -98,6 +98,8 @@ final class PokeDockController: NSObject {
     }
 
     private var bars: [Bar] = []
+    /// The settings the poll needs 60 times a second (see applyPrefs).
+    private var pollPrefs = DockPrefs()
     /// The connected screens, main first (cached: the poll reads them 60 times a second).
     private var screens: [(id: CGDirectDisplayID, frame: CGRect)] = []
     /// Follow Mouse: the screen it was last brought to.
@@ -178,6 +180,7 @@ final class PokeDockController: NSObject {
     }
 
     private func applyPrefs() {
+        pollPrefs = prefs
         if prefs.enabled {
             if pollTimer == nil { startUp() }
             syncBars()
@@ -316,7 +319,7 @@ final class PokeDockController: NSObject {
 
     private func poll() {
         let mouse = NSEvent.mouseLocation
-        if prefs.screens == .mouse { followMouse(mouse) }
+        if pollPrefs.screens == .mouse { followMouse(mouse) }
         for bar in bars { poll(bar, mouse: mouse) }
     }
 
@@ -341,7 +344,7 @@ final class PokeDockController: NSObject {
         let window = bar.panel.frame
         let f = state.barFrame
         let barRect = NSRect(x: window.minX + f.minX, y: window.minY + (window.height - f.maxY), width: f.width, height: f.height)
-        let icon = CGFloat(prefs.iconSize)
+        let icon = CGFloat(pollPrefs.iconSize)
         let hovering = state.hoverX != nil
         // While magnified, the icons reach above the bar: keep taking the pointer there.
         let hitRect = hovering ? NSRect(x: barRect.minX - 20, y: barRect.minY, width: barRect.width + 40,
@@ -353,7 +356,7 @@ final class PokeDockController: NSObject {
             if let x, let old = state.hoverX, abs(x - old) < 0.5 {} else { state.hoverX = x }
         }
 
-        guard prefs.autoHide else { return }
+        guard pollPrefs.autoHide else { return }
         let near = inside || (state.revealed && barRect.insetBy(dx: -30, dy: -30).contains(mouse))
         let hasPanel = self.state.popover != nil && self.state.popoverDisplay == state.displayID
         if near || hasPanel { bar.lastNear = Date() }

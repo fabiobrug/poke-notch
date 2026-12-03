@@ -114,6 +114,8 @@ nonisolated struct DockLook: Codable, Sendable, Equatable {
     /// A light sheen on the top half (a glossy shelf).
     var shine = false
     var tiles: DockTileStyle = .dark
+    /// Whether any of its colors comes from your partner's type.
+    var usesPartner: Bool { tint == .partner || accent == .partner }
     /// Border/glow color (none = the tint's).
     var accent: DockTint = .none
 

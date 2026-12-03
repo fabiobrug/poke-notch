@@ -156,7 +156,7 @@ struct PokeDockBarRoot: View {
 
             ZStack(alignment: .bottom) {
                 // The look: Liquid Glass by default, like the macOS Dock (see DockLook).
-                DockBarSurface(look: prefs.look, partner: game.activePokemon()?.typeColor ?? PokeUI.red,
+                DockBarSurface(look: prefs.look, partner: prefs.look.usesPartner ? game.activePokemon()?.typeColor ?? PokeUI.red : PokeUI.red,
                                width: total, height: barHeight)
                 Color.clear
                     .frame(width: total, height: barHeight)
@@ -168,7 +168,7 @@ struct PokeDockBarRoot: View {
                     .contextMenu { sizeMenu }
                 HStack(alignment: .bottom, spacing: spacing) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, entry in
-                        item(entry, icon: icon, scale: scales[i], width: widths[i],
+                        item(entry, prefs: prefs, icon: icon, scale: scales[i], width: widths[i],
                              anchorX: CGFloat(rendered[i]), isHovered: i == hovered)
                     }
                 }
@@ -212,7 +212,7 @@ struct PokeDockBarRoot: View {
     }
 
     @ViewBuilder
-    private func item(_ entry: DockEntry, icon: CGFloat, scale: CGFloat, width: CGFloat, anchorX: CGFloat, isHovered: Bool) -> some View {
+    private func item(_ entry: DockEntry, prefs: DockPrefs, icon: CGFloat, scale: CGFloat, width: CGFloat, anchorX: CGFloat, isHovered: Bool) -> some View {
         let drop = DockDropDelegate(entry: entry, controller: controller, bar: bar)
         let targeted = bar.dropTarget == entry.id
         switch entry {
@@ -248,17 +248,18 @@ struct PokeDockBarRoot: View {
                 .help("Drag up or down to resize the dock")
         case .finder, .app:
             DockAppItem(entry: entry, path: entry.appPath ?? "", icon: icon, scale: scale, width: width,
-                        isHovered: isHovered, isTargeted: targeted, prefs: hub.state.dock,
+                        isHovered: isHovered, isTargeted: targeted, hover: prefs.hover,
+                        launchAnimation: prefs.launchAnimation, indicator: prefs.indicator,
                         running: running, controller: controller)
                 .onDrop(of: [.fileURL, .plainText], delegate: drop)
         case let .widget(app):
             DockWidgetItem(app: app, icon: icon, width: width, anchorX: anchorX, isHovered: isHovered,
-                           isOpen: state.popover == .app(app) && state.popoverDisplay == bar.displayID, isTargeted: targeted, tiles: hub.state.dock.look.tiles,
+                           isOpen: state.popover == .app(app) && state.popoverDisplay == bar.displayID, isTargeted: targeted, tiles: prefs.look.tiles,
                            hub: hub, bar: bar, controller: controller)
                 .onDrop(of: [.fileURL, .plainText], delegate: drop)
         case .catalog:
             DockSymbolItem(name: "Pokétch", icon: icon, scale: scale, width: width, isHovered: isHovered,
-                           isTargeted: targeted, hoverMode: hub.state.dock.hover) {
+                           isTargeted: targeted, hoverMode: prefs.hover) {
                 PoketchDeviceIcon()
             } action: {
                 controller.open(.catalog, anchorX: anchorX, on: bar)
@@ -272,7 +273,7 @@ struct PokeDockBarRoot: View {
             .onDrop(of: [.fileURL, .plainText], delegate: drop)
         case .trash:
             DockSymbolItem(name: "Trash", icon: icon, scale: scale, width: width, isHovered: isHovered,
-                           isTargeted: targeted, hoverMode: hub.state.dock.hover) {
+                           isTargeted: targeted, hoverMode: prefs.hover) {
                 Image(nsImage: NSImage(named: NSImage.trashEmptyName) ?? NSImage()).resizable().interpolation(.high)
             } action: {
                 DockActions.openTrash()
@@ -313,7 +314,10 @@ private struct DockAppItem: View {
     let width: CGFloat
     let isHovered: Bool
     let isTargeted: Bool
-    let prefs: DockPrefs
+    // Only what it draws with: the whole settings would make every icon redraw.
+    let hover: DockHover
+    let launchAnimation: DockLaunchAnimation
+    let indicator: DockIndicator
     @ObservedObject var running: DockRunningApps
     let controller: PokeDockController
 
@@ -323,7 +327,7 @@ private struct DockAppItem: View {
     }
 
     var body: some View {
-        let size = icon * (prefs.hover == .magnify ? scale : 1)
+        let size = icon * (hover == .magnify ? scale : 1)
         let isRunning = path == DockLayout.finderPath || running.isRunning(path)
         Button {
             controller.closePopover()
@@ -332,7 +336,7 @@ private struct DockAppItem: View {
             launchAnimated(
                 Image(nsImage: DockActions.icon(path)).resizable().interpolation(.high)
                     .frame(width: size, height: size)
-                    .scaleEffect(prefs.hover == .scale && isHovered ? 1.22 : 1, anchor: .bottom)
+                    .scaleEffect(hover == .scale && isHovered ? 1.22 : 1, anchor: .bottom)
             )
             .frame(width: width, height: size, alignment: .bottom)
             .contentShape(Rectangle())
@@ -340,11 +344,11 @@ private struct DockAppItem: View {
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) {
             if isRunning {
-                DockOpenMark(style: prefs.indicator, active: running.isActive(path)).offset(y: 8)
+                DockOpenMark(style: indicator, active: running.isActive(path)).offset(y: 8)
             }
         }
         .overlay(alignment: .top) {
-            if isHovered { DockNameTag(name: entry.name).offset(y: -(prefs.hover == .scale ? size * 0.22 : 0) - 26) }
+            if isHovered { DockNameTag(name: entry.name).offset(y: -(hover == .scale ? size * 0.22 : 0) - 26) }
         }
         .overlay {
             if isTargeted {
@@ -362,9 +366,9 @@ private struct DockAppItem: View {
             LoopingPhase(period: 0.6, curve: .linear) { p in
                 let wave = sin(p * 2 * .pi)
                 view
-                    .offset(y: prefs.launchAnimation == .bounce ? -abs(sin(p * .pi)) * icon * 0.38 : 0)
-                    .scaleEffect(prefs.launchAnimation == .pulse ? 1 + 0.09 * wave : 1, anchor: .bottom)
-                    .rotationEffect(.degrees(prefs.launchAnimation == .shake ? sin(p * 4 * .pi) * 7 : 0), anchor: .bottom)
+                    .offset(y: launchAnimation == .bounce ? -abs(sin(p * .pi)) * icon * 0.38 : 0)
+                    .scaleEffect(launchAnimation == .pulse ? 1 + 0.09 * wave : 1, anchor: .bottom)
+                    .rotationEffect(.degrees(launchAnimation == .shake ? sin(p * 4 * .pi) * 7 : 0), anchor: .bottom)
             }
         } else {
             view

@@ -705,6 +705,12 @@ struct PokeDockTests {
         #expect(!finder.representations.isEmpty && finder.representations.allSatisfy { $0.pixelsWide >= 48 })
     }
 
+    @Test func onlyPartnerLooksNeedThePartner() {
+        #expect(!DockTheme.liquidGlass.look.usesPartner)
+        #expect(DockTheme.partner.look.usesPartner)
+        #expect(DockLook(accent: .partner).usesPartner)
+    }
+
     @Test func resizingStaysInRange() throws {
         #expect(DockLayout.resized(from: 48, dragUp: 20) == 68)
         #expect(DockLayout.resized(from: 48, dragUp: -100) == DockLayout.minIcon)

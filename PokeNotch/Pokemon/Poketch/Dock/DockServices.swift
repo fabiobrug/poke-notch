@@ -106,9 +106,16 @@ enum DockActions {
         return image
     }
 
+    private static var names: [String: String] = [:]
+
+    /// Remembered: the bar asks for every name on each move of the pointer over it,
+    /// and each answer comes from the disk.
     static func name(_ path: String) -> String {
         if path == DockLayout.finderPath { return "Finder" }
-        return FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
+        if let cached = names[path] { return cached }
+        let name = FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
+        names[path] = name
+        return name
     }
 
     /// Opens or brings forward an app (a click on its icon). ⌥ hides the app in
