@@ -60,4 +60,5 @@ If typing stops earning EXP after an update, turn PokeNotch off and on again in 
   defaults delete com.apple.dock autohide-delay; defaults write com.apple.dock autohide -bool false; killall Dock
   ```
 - **Commits don't earn EXP:** **Settings ▸ GitHub ▸ Check my last commit** tells you why.
+- **macOS blocked your GitHub token** (it can happen after an update): **Settings ▸ GitHub ▸ Try Again**, type your Mac's password and choose **Always Allow** (*Sempre Permitir*).
 - Everything else: [Troubleshooting](https://github.com/kizzcross/poke-notch#troubleshooting) · [guia em português](https://github.com/kizzcross/poke-notch/blob/main/docs/INSTALL-pt-BR.md) · [open an issue](https://github.com/kizzcross/poke-notch/issues)

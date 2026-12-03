@@ -102,10 +102,9 @@ O PokeNotch conta **quantas** teclas você aperta, **nunca quais**. Pra contar, 
 
 ### Se um commit não contar
 
-O PokeNotch conta commits pela busca de commits do GitHub, que tem regras próprias. Um commit só conta se:
+O PokeNotch conta commits de **qualquer branch**, não só da `main`. Merges não contam, e o mesmo trabalho nunca conta duas vezes (rebase, amend ou squash). Um commit só conta se:
 
 - **Foi enviado com `git push`.** Commit que só existe no seu Mac não conta.
-- **Está no branch principal** do repositório (normalmente `main`). A busca do GitHub só olha lá; um branch passa a contar quando é mesclado (*merge*).
 - **Foi feito com um e-mail que está na sua conta do GitHub.** Esse é o motivo mais comum. Confira com `git config user.email` no Terminal e veja se esse e-mail está em **GitHub ▸ Settings ▸ Emails**. Se não estiver, adicione lá (os commits já feitos passam a contar) ou troque o e-mail do git:
 
   ```bash
@@ -115,7 +114,8 @@ O PokeNotch conta commits pela busca de commits do GitHub, que tem regras própr
   Dica: abra o commit no site do GitHub. Se aparecer só o nome, sem a foto da sua conta, o problema é o e-mail.
 - **Em repositório privado, o token tem a permissão `repo`.** Use token **clássico**: o "fine-grained" só enxerga os repositórios de um dono (ou a sua conta, ou a empresa).
 - **Em repositório de empresa (organização) com SSO, o token foi autorizado pra ela.** Em **GitHub ▸ Settings ▸ Developer settings ▸ Personal access tokens ▸ Tokens (classic)**, clique em **Configure SSO** ao lado do token e autorize a organização.
-- **Já deu tempo.** A busca do GitHub leva alguns minutos pra ver um commit novo. O PokeNotch confere a cada 10 minutos; o botão **Sync Now** confere na hora.
+- **O macOS deixou o PokeNotch ler o token.** Depois de uma atualização, ele pode bloquear. Se **Settings ▸ GitHub** avisar isso, clique em **Try Again**, digite a senha do Mac e escolha **Sempre Permitir**. Seu token continua lá.
+- **Já deu tempo.** O GitHub pode levar alguns minutos pra mostrar um commit novo. O PokeNotch confere a cada 10 minutos; o botão **Sync Now** confere na hora.
 
 **O jeito mais fácil:** em **Settings ▸ GitHub**, clique em **Check my last commit**. O PokeNotch olha seu último push no GitHub e diz qual desses é o motivo, ou confirma que o commit conta.
 
