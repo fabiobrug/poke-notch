@@ -71,8 +71,10 @@ struct GymsView: View {
         select(target)
     }
 
+    /// At once, like the DS: animating the change repainted the whole scene on the
+    /// processor frame by frame, ten times the work.
     private func select(_ id: String?) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { selectedID = id }
+        selectedID = id
     }
 
     private func loadRoster(_ ids: [Int]) async {
