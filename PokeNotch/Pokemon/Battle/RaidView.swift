@@ -28,43 +28,54 @@ struct RaidView: View {
 private struct RaidPicker: View {
     @EnvironmentObject var game: GameStore
     @State private var stars = 2
+    /// A special raid picked instead of one of the stars'.
+    @State private var special: SpecialRaid?
+    /// By stars; special raids by -species.
     @State private var previews: [Int: ResolvedPokemon] = [:]
 
     var body: some View {
-        let preview = previews[stars]
+        let raids = game.specialRaids()
+        let special = raids.first { $0 == self.special }
+        let key = special.map { -$0.speciesID } ?? stars
+        let preview = previews[key]
         let bossTypes = preview?.types ?? []
         let advantage = RaidRules.teamAdvantage(teamTypes: game.homeTeam().map(\.types), bossTypes: bossTypes)
         let color = TypePalette.color(bossTypes.first ?? "normal")
 
         VStack(spacing: 6) {
-            stage(preview: preview, types: bossTypes, color: color, advantage: advantage)
+            stage(preview: preview, types: bossTypes, color: color, advantage: advantage, raids: raids, special: special)
             PokeCommandRow {
-                PokeTextBox(text: "Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit)).", light: true) {
+                PokeTextBox(text: special?.line
+                                ?? "Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit)).", light: true) {
                     Text("Shield at 50% HP (only commits break it) · enrages at 25% · 72h to win")
                 }
             } commands: {
-                Button("Start Raid") { Task { await game.startRaid(stars: stars) } }
+                Button("Start Raid") {
+                    Task { await game.startRaid(stars: special == nil ? stars : SpecialRaid.stars, boss: special?.speciesID) }
+                }
                     .buttonStyle(.game(PokeGameColors.fight, compact: true))
                     .disabled(game.isBusy || game.homeTeam().isEmpty)
-                    .help(game.homeTeam().isEmpty ? "Add a Pokémon to your party first" : "Start a \(stars)-star raid")
+                    .help(game.homeTeam().isEmpty ? "Add a Pokémon to your party first" : special.map { "Start \($0.name)'s raid" } ?? "Start a \(stars)-star raid")
             }
         }
         .padding(.horizontal, 14)
         .frame(maxHeight: .infinity, alignment: .top)
-        .task(id: stars) {
-            if previews[stars] == nil, let p = await game.raidPreview(stars: stars) {
-                withAnimation(.easeOut(duration: 0.25)) { previews[stars] = p }
+        .task(id: key) {
+            if previews[key] == nil, let p = await game.raidPreview(stars: stars, boss: special?.speciesID) {
+                withAnimation(.easeOut(duration: 0.25)) { previews[key] = p }
             }
         }
     }
 
-    private func stage(preview: ResolvedPokemon?, types: [String], color: Color, advantage: Double) -> some View {
-        HStack(spacing: 12) {
+    private func stage(preview: ResolvedPokemon?, types: [String], color: Color, advantage: Double,
+                       raids: [SpecialRaid], special: SpecialRaid?) -> some View {
+        let shownStars = special == nil ? stars : SpecialRaid.stars
+        return HStack(spacing: 12) {
             ZStack(alignment: .bottom) {
                 BattlePlatform(color: color, width: 104).offset(y: 6)
                 SpriteImage(path: preview?.spriteLocalPath, size: 84, grounded: true)
                     .pokemonIdle(amplitude: 2, period: 2.4)
-                    .id(stars)
+                    .id(special?.speciesID ?? stars)
                     .transition(.scale.combined(with: .opacity))
             }
             .frame(width: 130, height: 96, alignment: .bottom)
@@ -78,26 +89,27 @@ private struct RaidPicker: View {
                 }
                 HStack(spacing: 4) {
                     ForEach(1...5, id: \.self) { s in
-                        Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { stars = s }
+                        raidButton(selected: special == nil && s == stars) {
+                            stars = s
+                            self.special = nil
                         } label: {
-                            VStack(spacing: 2) {
-                                StarRow(stars: s, size: 5)
-                                Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.poke(8)).foregroundStyle(PokeUI.text)
-                            }
-                            .frame(maxWidth: .infinity).frame(height: 28)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(s == stars ? PokeUI.cell : PokeUI.panel.opacity(0.85)))
-                            .overlay(RoundedRectangle(cornerRadius: 4)
-                                .strokeBorder(s == stars ? PokeUI.frame : PokeUI.keyline, lineWidth: s == stars ? 1.5 : 1))
-                            .contentShape(Rectangle())
+                            StarRow(stars: s, size: 5)
+                            Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.poke(8)).foregroundStyle(PokeUI.text)
                         }
-                        .buttonStyle(.plain)
                         .help("\(s)-star raid: \(RaidRules.maxHP(stars: s).formatted()) HP")
+                    }
+                    ForEach(raids) { raid in
+                        raidButton(selected: raid == special) { self.special = raid } label: {
+                            StarRow(stars: SpecialRaid.stars, size: 5)
+                            Text(raid.name).font(.poke(8)).foregroundStyle(PokeUI.gold)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        .help("A special raid: \(raid.name)")
                     }
                 }
                 HStack(spacing: 5) {
                     CandyIcon(size: 8)
-                    Text("\(RaidRules.rewardCandy(stars: stars)) Candy · Team +\(RaidRules.rewardTeamXP(stars: stars)) Exp. · then catch it")
+                    Text("\(RaidRules.rewardCandy(stars: shownStars)) Candy · Team +\(RaidRules.rewardTeamXP(stars: shownStars)) Exp. · then catch it")
                         .foregroundStyle(PokeUI.text)
                     Spacer(minLength: 4)
                     Text(String(format: "Your team ×%.2f", advantage))
@@ -114,6 +126,20 @@ private struct RaidPicker: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ArenaBackground(left: color, right: color).allowsHitTesting(false))
         .pokeStage()
+    }
+
+    private func raidButton(selected: Bool, pick: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { pick() }
+        } label: {
+            VStack(spacing: 2) { label() }
+                .frame(maxWidth: .infinity).frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 4).fill(selected ? PokeUI.cell : PokeUI.panel.opacity(0.85)))
+                .overlay(RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(selected ? PokeUI.frame : PokeUI.keyline, lineWidth: selected ? 1.5 : 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
