@@ -101,6 +101,14 @@ struct TrainerRulesTests {
             #expect(mine.suffix(2).map(\.id) == ["n", "n-masters"])
             #expect(mine.suffix(2).allSatisfy { $0.exclusive })
         }
+        #expect(!everyone.map(\.id).contains("pokemaniac"))
+        #expect(!TrainerArt.characters(forUser: "kizzcross").map(\.id).contains("pokemaniac"))
+        for user in ["fabiobrug", "FabioBrug", " fabiobrug "] {
+            let mine = TrainerArt.characters(forUser: user)
+            #expect(mine.count == everyone.count + 1)
+            #expect(mine.last?.id == "pokemaniac")
+            #expect(mine.last?.exclusive == true)
+        }
     }
 
     @Test func itemsStartExtendAndRunOut() {

@@ -41,6 +41,9 @@ nonisolated enum TrainerArt {
             .init(id: "n", name: "N", exclusive: true),
             .init(id: "n-masters", name: "N Masters", exclusive: true),
         ],
+        "fabiobrug": [
+            .init(id: "pokemaniac", name: "PokéManiac", exclusive: true),
+        ],
     ]
 
     /// What the picker offers you: everyone's looks, plus your own.
