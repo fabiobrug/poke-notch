@@ -20,6 +20,8 @@ struct GitHubSettingsView: View {
 
                 if github.isConnected {
                     connectedCard
+                } else if github.isUnlocking || github.isTokenBlocked {
+                    blockedCard
                 } else {
                     connectCard
                 }
@@ -37,6 +39,51 @@ struct GitHubSettingsView: View {
         }
     }
 
+    /// The token is saved but macOS hasn't let the app read it.
+    private var blockedCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(github.isUnlocking ? "Waiting for macOS" : "Your token is safe, but macOS blocked it").font(.headline)
+            Text("This happens after PokeNotch changes version. Commits aren't counting right now. Click **Try Again**, type your Mac's password and choose **Always Allow**. The last 7 days are counted as soon as it's back.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(github.isUnlocking ? "Waiting…" : "Try Again") {
+                Task { await github.unlock(retry: true) }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(github.isUnlocking)
+            Divider()
+            Text("Or paste a new token:").font(.caption).foregroundStyle(.secondary)
+            tokenEntry
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.4)))
+    }
+
+    @ViewBuilder private var tokenEntry: some View {
+        SecureField("Personal Access Token", text: $token)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 360)
+
+        HStack {
+            Button("Connect") {
+                let entered = token
+                token = ""
+                Task { await github.connect(token: entered) }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty)
+
+            Link("Create token", destination: Self.newTokenURL)
+                .font(.caption)
+        }
+
+        if !github.isConnected, let error = github.lastError {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundStyle(.red)
+        }
+    }
+
     private var connectCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Not connected").font(.headline)
@@ -44,27 +91,7 @@ struct GitHubSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            SecureField("Personal Access Token", text: $token)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 360)
-
-            HStack {
-                Button("Connect") {
-                    let entered = token
-                    token = ""
-                    Task { await github.connect(token: entered) }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                Link("Create token", destination: Self.newTokenURL)
-                    .font(.caption)
-            }
-
-            if let error = github.lastError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.red)
-            }
+            tokenEntry
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 12).fill(.quaternary.opacity(0.4)))
@@ -86,6 +113,16 @@ struct GitHubSettingsView: View {
                     Text(lastSyncText).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+            }
+
+            if let warning = github.tokenAccess.warning {
+                Label {
+                    Text(.init(warning)).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.bubble.fill")
+                }
+                .font(.caption).foregroundStyle(.orange)
+                tokenEntry
             }
 
             HStack(spacing: 28) {

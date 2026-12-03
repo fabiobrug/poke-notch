@@ -241,15 +241,19 @@ final class PoketchHub: ObservableObject {
     // MARK: - GitHub
 
     func refreshGitHub(force: Bool = false) {
-        let token = KeychainService().get(.githubToken) ?? ""
         let user = game?.xp.gameSettings().githubUsername ?? ""
-        githubConnected = !token.isEmpty && !user.isEmpty
-        guard githubConnected, due("github", every: 300, force: force) else { return }
-        githubLoading = true
         Task { [weak self] in
+            guard case .found(let token) = await GitHubTokenVault.shared.load(), !user.isEmpty else {
+                self?.githubConnected = false
+                return
+            }
+            guard let self else { return }
+            self.githubConnected = true
+            guard self.due("github", every: 300, force: force) else { return }
+            self.githubLoading = true
             let board = await PoketchGitHub.board(token: token, username: user)
-            self?.githubLoading = false
-            if let board { self?.github = board }
+            self.githubLoading = false
+            if let board { self.github = board }
         }
     }
 

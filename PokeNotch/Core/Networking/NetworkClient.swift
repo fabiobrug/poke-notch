@@ -57,6 +57,11 @@ actor NetworkClient {
     /// Fetch raw bytes for a full request (headers, method) with status validation
     /// and bounded retry.
     func data(for request: URLRequest) async throws -> Data {
+        try await response(for: request).0
+    }
+
+    /// Same, with the response's headers (names in lower case).
+    func response(for request: URLRequest) async throws -> (Data, [String: String]) {
         var attempt = 0
         while true {
             try Task.checkCancellation()
@@ -68,7 +73,11 @@ actor NetworkClient {
                 guard (200...299).contains(http.statusCode) else {
                     throw NetworkError.http(status: http.statusCode)
                 }
-                return data
+                var headers: [String: String] = [:]
+                for (name, value) in http.allHeaderFields {
+                    headers[String(describing: name).lowercased()] = String(describing: value)
+                }
+                return (data, headers)
             } catch let error as NetworkError where error.isRetryable && attempt < maxRetries {
                 attempt += 1
                 try await backoff(attempt)

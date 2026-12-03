@@ -14,14 +14,21 @@ import os
 
 @MainActor
 final class GitHubService: ObservableObject {
-    private let keychain = KeychainService()
-    private let client = GitHubClient()
+    private let vault: GitHubTokenVault
+    private let transport: GitHubTransport
+    private let client: GitHubClient
     private let game: GameStore
     private var pollTimer: Timer?
 
     static let pollInterval: TimeInterval = 600 // 10 minutes
 
     @Published private(set) var isConnected = false
+    /// The token is saved, but macOS didn't let this copy of the app read it.
+    @Published private(set) var isTokenBlocked = false
+    /// Reading the saved token (macOS may be asking the user right now).
+    @Published private(set) var isUnlocking = false
+    /// What the token can see (private and organization repositories).
+    @Published private(set) var tokenAccess: GitHubTokenAccess = .unknown
     @Published private(set) var username = ""
     @Published private(set) var avatarURL = ""
     @Published private(set) var isSyncing = false
@@ -31,21 +38,72 @@ final class GitHubService: ObservableObject {
     @Published private(set) var commitCheck: GitHubCommitCheck?
     @Published private(set) var isCheckingCommit = false
 
-    init(game: GameStore) {
+    init(game: GameStore, vault: GitHubTokenVault = .shared, transport: GitHubTransport = NetworkClient()) {
         self.game = game
+        self.vault = vault
+        self.transport = transport
+        client = GitHubClient(transport: transport)
         let settings = game.xp.gameSettings()
         username = settings.githubUsername
         avatarURL = settings.githubAvatarURL
-        isConnected = keychain.has(.githubToken) && !username.isEmpty
     }
 
     func start() {
-        guard isConnected else { return }
-        Task {
-            await client.setToken(keychain.get(.githubToken))
+        guard vault.exists else { return }
+        Task { await unlock() }
+    }
+
+    /// Reads the saved token and goes back to counting. `retry` asks macOS again after
+    /// it said no (the Try Again button).
+    func unlock(retry: Bool = false) async {
+        guard !isConnected, !isUnlocking else { return }
+        isUnlocking = true
+        let read = await vault.load(retry: retry)
+        isUnlocking = false
+        guard !isConnected else { return } // a new token was connected meanwhile
+        switch read {
+        case .found(let token):
+            isTokenBlocked = false
+            await client.setToken(token)
+            if username.isEmpty, await !refreshAccount() {
+                startPolling() // no internet yet: the next poll tries again
+                return
+            }
+            isConnected = true
+            lastError = nil
+            startPolling()
             await syncNow()
+            if tokenAccess == .unknown { await refreshAccount() }
+        case .blocked(let status):
+            isTokenBlocked = true
+            Log.github.error("macOS didn't allow reading the token (\(status, privacy: .public))")
+        case .missing:
+            isTokenBlocked = false
         }
-        startPolling()
+    }
+
+    /// Asks GitHub whose token this is and what it can see.
+    @discardableResult
+    private func refreshAccount() async -> Bool {
+        do {
+            let account = try await client.account()
+            tokenAccess = account.access
+            remember(account.user)
+            return true
+        } catch {
+            lastError = message(for: error)
+            return false
+        }
+    }
+
+    private func remember(_ user: GitHubUser) {
+        let settings = game.xp.gameSettings()
+        settings.githubUsername = user.login
+        settings.githubAvatarURL = user.avatarURL ?? ""
+        settings.githubTrackingEnabled = true
+        try? game.context.save()
+        username = user.login
+        avatarURL = user.avatarURL ?? ""
     }
 
     func stop() {
@@ -53,32 +111,26 @@ final class GitHubService: ObservableObject {
         pollTimer = nil
     }
 
-    /// Connects using a Personal Access Token entered by the user in the app.
-    /// The token is written to the Keychain and never leaves the device.
+    /// Connects using a Personal Access Token entered by the user in the app. GitHub has
+    /// to accept it first: a bad token, or no internet, never costs the one already saved.
     func connect(token: String) async {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        keychain.set(trimmed, for: .githubToken)
-        await client.setToken(trimmed)
-
         do {
-            let user = try await client.currentUser()
-            let settings = game.xp.gameSettings()
-            settings.githubUsername = user.login
-            settings.githubAvatarURL = user.avatarURL ?? ""
-            settings.githubTrackingEnabled = true
-            try? game.context.save()
-            username = user.login
-            avatarURL = user.avatarURL ?? ""
+            let account = try await GitHubClient(transport: transport, token: trimmed).account()
+            let saved = vault.save(trimmed)
+            await client.setToken(trimmed)
+            tokenAccess = account.access
+            remember(account.user)
             isConnected = true
-            lastError = nil
-            await syncNow()
+            isTokenBlocked = false
             startPolling()
-            Log.github.info("connected as \(user.login, privacy: .public)")
+            await syncNow()
+            if !saved {
+                lastError = "Connected, but macOS didn't save the token in the Keychain. You'll have to paste it again next time you open PokeNotch."
+            }
+            Log.github.info("connected as \(account.user.login, privacy: .public)")
         } catch {
-            keychain.delete(.githubToken)
-            await client.setToken(nil)
-            isConnected = false
             lastError = message(for: error)
             Log.github.error("connect failed: \(self.lastError ?? "", privacy: .public)")
         }
@@ -86,7 +138,7 @@ final class GitHubService: ObservableObject {
 
     func disconnect() {
         stop()
-        keychain.delete(.githubToken)
+        vault.remove()
         Task { await client.setToken(nil) }
         let settings = game.xp.gameSettings()
         settings.githubUsername = ""
@@ -96,6 +148,8 @@ final class GitHubService: ObservableObject {
         username = ""
         avatarURL = ""
         isConnected = false
+        isTokenBlocked = false
+        tokenAccess = .unknown
         lastError = nil
     }
 
@@ -242,7 +296,7 @@ final class GitHubService: ObservableObject {
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Task { await self.syncNow() }
+                Task { self.isConnected ? await self.syncNow() : await self.unlock() }
             }
         }
         pollTimer = timer
