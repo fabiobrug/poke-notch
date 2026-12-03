@@ -3,9 +3,8 @@
 //  PokeNotch
 //
 //  "Why didn't my last commit count?" — looks at the user's latest push on GitHub
-//  and names the reason, since GitHub's commit search (what PokeNotch counts from)
-//  only finds a commit when it's pushed, on the default branch, made with an email
-//  that's on the account, in a repository the token can see, and indexed.
+//  and names the reason. A commit counts on any branch when it's pushed, made with an
+//  email that's on the account, in a repository the token can see, and isn't a merge.
 //  `diagnose` is pure (tested); GitHubService fetches its inputs.
 //
 
@@ -26,29 +25,15 @@ nonisolated struct GitHubPushProbe: Codable, Sendable {
     nonisolated struct Repo: Codable, Sendable { let name: String }
 
     nonisolated struct Payload: Codable, Sendable {
-        /// "refs/heads/main".
-        let ref: String?
         /// The newest commit of the push.
         let head: String?
     }
-
-    var branch: String? {
-        guard let ref = payload?.ref else { return nil }
-        return ref.hasPrefix("refs/heads/") ? String(ref.dropFirst("refs/heads/".count)) : ref
-    }
 }
 
-/// A repository's default branch and whether it's a fork (forks aren't searched).
+/// A repository the token can open.
 nonisolated struct GitHubRepoInfo: Codable, Sendable {
     let fullName: String
-    let defaultBranch: String
-    let fork: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case fork
-        case fullName = "full_name"
-        case defaultBranch = "default_branch"
-    }
+    enum CodingKeys: String, CodingKey { case fullName = "full_name" }
 }
 
 /// One commit: the email git recorded, and the GitHub account it maps to (nil
@@ -60,6 +45,7 @@ nonisolated struct GitHubCommitDetail: Codable, Sendable {
 
     nonisolated struct Info: Codable, Sendable {
         let author: Person?
+        let message: String?
         nonisolated struct Person: Codable, Sendable { let email: String? }
     }
 
@@ -72,37 +58,32 @@ nonisolated enum GitHubCommitCheck: Equatable, Sendable {
     case noRecentPush
     /// The token can't open the repository (scope, or organization SSO).
     case cantSeeRepo(repo: String)
-    case notDefaultBranch(repo: String, branch: String, defaultBranch: String)
-    case fork(repo: String)
     /// The commit's email isn't on any GitHub account.
     case emailNotLinked(repo: String, email: String)
     /// The commit belongs to another account.
     case otherAccount(repo: String, login: String)
-    /// GitHub's search hasn't indexed it yet.
-    case notIndexedYet(repo: String)
-    /// It's in GitHub's search: it counts (or already did).
+    /// Merges don't count.
+    case merge(repo: String)
+    /// GitHub didn't show the commit yet.
+    case notVisibleYet(repo: String)
+    /// It counts (or already did).
     case counts(repo: String)
     case failed(String)
 
     /// Pure reasoning from what GitHub returned.
     static func diagnose(push: GitHubPushProbe?, repo: GitHubRepoInfo?, commit: GitHubCommitDetail?,
-                         inSearch: Bool, username: String) -> GitHubCommitCheck {
+                         username: String) -> GitHubCommitCheck {
         guard let push, let repoName = push.repo?.name else { return .noRecentPush }
-        guard let repo else { return .cantSeeRepo(repo: repoName) }
-        if let branch = push.branch, branch != repo.defaultBranch {
-            return .notDefaultBranch(repo: repoName, branch: branch, defaultBranch: repo.defaultBranch)
+        guard repo != nil else { return .cantSeeRepo(repo: repoName) }
+        guard let commit else { return .notVisibleYet(repo: repoName) }
+        guard let account = commit.author else {
+            return .emailNotLinked(repo: repoName, email: commit.commit.author?.email ?? "?")
         }
-        if inSearch { return .counts(repo: repoName) }
-        if repo.fork == true { return .fork(repo: repoName) }
-        if let commit {
-            guard let account = commit.author else {
-                return .emailNotLinked(repo: repoName, email: commit.commit.author?.email ?? "?")
-            }
-            if account.login.lowercased() != username.lowercased() {
-                return .otherAccount(repo: repoName, login: account.login)
-            }
+        if account.login.lowercased() != username.lowercased() {
+            return .otherAccount(repo: repoName, login: account.login)
         }
-        return .notIndexedYet(repo: repoName)
+        if commit.commit.message?.hasPrefix("Merge ") == true { return .merge(repo: repoName) }
+        return .counts(repo: repoName)
     }
 
     /// Whether it's good news.
@@ -115,18 +96,16 @@ nonisolated enum GitHubCommitCheck: Equatable, Sendable {
             return "GitHub shows no recent push from you that this token can see. Did you `git push`? Commits only on your Mac don't count. If the repository is private or belongs to an organization, the token needs the **repo** scope, and for an organization with SSO, authorize the token for it (GitHub ▸ Settings ▸ Tokens ▸ Configure SSO)."
         case .cantSeeRepo(let repo):
             return "Your token can't open **\(repo)**. Give it the **repo** scope. If the repository belongs to an organization with SSO, authorize the token for it (GitHub ▸ Settings ▸ Tokens ▸ Configure SSO)."
-        case .notDefaultBranch(let repo, let branch, let defaultBranch):
-            return "Your last push went to the **\(branch)** branch of \(repo). GitHub only searches the default branch (**\(defaultBranch)**), so those commits count once they're merged there."
-        case .fork(let repo):
-            return "**\(repo)** is a fork, and GitHub's commit search skips forks. Commits there don't count."
         case .emailNotLinked(let repo, let email):
             return "Your last commit in \(repo) was made with **\(email)**, which isn't on your GitHub account, so GitHub can't tell it's yours. Add it in GitHub ▸ Settings ▸ Emails, or set `git config --global user.email` to an email that's there. Commits already made count once the email is added."
         case .otherAccount(let repo, let login):
             return "Your last commit in \(repo) belongs to **@\(login)** on GitHub, not to this account. Check `git config user.email`."
-        case .notIndexedYet(let repo):
-            return "Your last push to \(repo) looks right, but GitHub's search doesn't list it yet. That can take a few minutes: try **Sync Now** in a bit."
+        case .merge(let repo):
+            return "Your last commit in \(repo) is a merge. Merges don't count, but the commits they bring do."
+        case .notVisibleYet(let repo):
+            return "GitHub doesn't show your last commit in \(repo) yet. Try **Sync Now** in a few minutes."
         case .counts(let repo):
-            return "Your last commit in \(repo) is in GitHub's search, so it counts. If you don't see the EXP yet, click **Sync Now**."
+            return "Your last commit in \(repo) counts, on whatever branch it is. If you don't see the EXP yet, click **Sync Now**."
         case .failed(let reason):
             return "Couldn't check: \(reason)"
         }

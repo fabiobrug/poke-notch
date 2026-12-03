@@ -107,6 +107,9 @@ nonisolated struct NurseryState: Codable, Sendable, Equatable {
 nonisolated struct GitHubPlusState: Codable, Sendable, Equatable {
     /// Keys like "pr:123456", "review:123456", "issue:123456" (GitHub item ids).
     var processed: Set<String> = []
+    /// Recent counted commits by their work (see `GitHubCommit.workKey`), so a rebase
+    /// or an amend never counts again.
+    var commitKeys: Set<String> = []
     /// "owner/repo" → primary language ("" = unknown / none).
     var repoLanguages: [String: String] = [:]
     /// Repo of the most recent counted commit (drives the commit-encounter habitat).
@@ -119,6 +122,7 @@ nonisolated struct GitHubPlusState: Codable, Sendable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         processed = c.value(.processed, or: [])
+        commitKeys = c.value(.commitKeys, or: [])
         repoLanguages = c.value(.repoLanguages, or: [:])
         lastRepo = c.value(.lastRepo, or: nil)
         prsMerged = c.value(.prsMerged, or: 0)

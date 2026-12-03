@@ -142,20 +142,12 @@ actor GitHubClient {
         try await get("/repos/\(repo)/commits/\(sha)", as: GitHubCommitDetail.self)
     }
 
-    /// Whether GitHub's commit search (what XP is counted from) lists this commit for `author`.
-    func searchHasCommit(author: String, sha: String) async throws -> Bool {
-        let q = "author:\(author) hash:\(sha)"
-        let encodedQ = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
-        let result = try await get("/search/commits?q=\(encodedQ)&per_page=5", as: GitHubCommitSearch.self)
-        return result.items.contains { $0.sha == sha }
-    }
-
     /// A repository's metadata (its primary language drives encounter habitats).
     func repository(fullName: String) async throws -> GitHubRepository {
         try await get("/repos/\(fullName)", as: GitHubRepository.self)
     }
 
-    private func get<T: Decodable & Sendable>(_ path: String, as type: T.Type) async throws -> T {
+    func get<T: Decodable & Sendable>(_ path: String, as type: T.Type) async throws -> T {
         try await getWithHeaders(path, as: type).0
     }
 
@@ -172,6 +164,19 @@ actor GitHubClient {
         }
 
         return try await send(request, as: type)
+    }
+
+    /// Asks GitHub's GraphQL API.
+    func graphQL<T: Decodable & Sendable>(_ query: String, variables: [String: String], as type: T.Type) async throws -> T {
+        var request = URLRequest(url: Self.apiBase.appendingPathComponent("graphql"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("PokeNotch", forHTTPHeaderField: "User-Agent")
+        if let token, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return try await send(request, as: type).0
     }
 
     private func send<T: Decodable & Sendable>(_ request: URLRequest, as type: T.Type) async throws -> (T, [String: String]) {

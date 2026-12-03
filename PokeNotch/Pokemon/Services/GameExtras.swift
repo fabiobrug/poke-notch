@@ -150,6 +150,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         fresh.poketch = poketch
         fresh.poketch.walkerID = nil
         fresh.gitHub.processed = gitHub.processed
+        fresh.gitHub.commitKeys = gitHub.commitKeys
         fresh.gitHub.repoLanguages = gitHub.repoLanguages
         return fresh
     }
