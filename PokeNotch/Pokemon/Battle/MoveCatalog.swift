@@ -124,9 +124,31 @@ nonisolated enum MoveCatalog {
                   ("strange-steam", 90, false), ("moonblast", 95, false), ("fleur-cannon", 130, false)],
     ]
 
+    /// Moves only certain Pokémon learn (a fusion's, a form's). Kept apart so a Pokémon
+    /// whose learnset couldn't be read never gets them from `fallback`.
+    private static let signature: [String: [(String, Int, Bool)]] = [
+        "normal": [("judgment", 100, false), ("multi-attack", 120, true), ("techno-blast", 120, false),
+                   ("revelation-dance", 90, false)],
+        "fire": [("fusion-flare", 100, false)],
+        "electric": [("fusion-bolt", 100, true), ("wildbolt-storm", 100, false)],
+        "grass": [("seed-flare", 120, false), ("ivy-cudgel", 100, true)],
+        "ice": [("freeze-shock", 140, true), ("ice-burn", 140, false), ("glaciate", 65, false),
+                ("glacial-lance", 120, true)],
+        "fighting": [("sacred-sword", 90, true)],
+        "ground": [("thousand-arrows", 90, true), ("thousand-waves", 90, true), ("lands-wrath", 90, true),
+                   ("sandsear-storm", 100, false)],
+        "flying": [("bleakwind-storm", 100, false)],
+        "psychic": [("photon-geyser", 100, false), ("prismatic-laser", 160, false), ("psycho-boost", 140, false),
+                    ("hyperspace-hole", 80, false)],
+        "ghost": [("moongeist-beam", 100, false), ("astral-barrage", 120, false)],
+        "dark": [("hyperspace-fury", 100, true)],
+        "steel": [("behemoth-blade", 100, true), ("behemoth-bash", 100, true)],
+        "fairy": [("springtide-storm", 100, false)],
+    ]
+
     static let all: [String: BattleMove] = {
         var out: [String: BattleMove] = [:]
-        for (type, moves) in raw {
+        for (type, moves) in Array(raw) + Array(signature) {
             for (id, power, physical) in moves {
                 out[id] = BattleMove(id: id, type: type, power: power, physical: physical)
             }
@@ -142,13 +164,15 @@ nonisolated enum MoveCatalog {
     /// The four strongest known damaging moves the Pokémon has learned by `level`
     /// (at most two per type, for coverage). Falls back to type-matched moves when
     /// the learnset yields nothing.
-    static func moveset(learnset: [LearnEntry], level: Int, types: [String]) -> [BattleMove] {
+    /// `adapt`: what a move is like for this Pokémon (see FormMoves).
+    static func moveset(learnset: [LearnEntry], level: Int, types: [String],
+                        adapt: (BattleMove) -> BattleMove = { $0 }) -> [BattleMove] {
         var seen = Set<String>()
         let learned = learnset
             .filter { $0.level <= max(1, level) }
             .compactMap { entry -> BattleMove? in
                 guard let move = all[entry.move], seen.insert(move.id).inserted else { return nil }
-                return move
+                return adapt(move)
             }
             .sorted { $0.power != $1.power ? $0.power > $1.power : $0.id < $1.id }
         var picked: [BattleMove] = []
@@ -178,9 +202,10 @@ nonisolated enum MoveCatalog {
     /// `taught`: moves it knows besides its level-up ones (Gym Leaders' moves); they're
     /// only ever used when picked.
     static func moveset(learnset: [LearnEntry], level: Int, types: [String], chosen: [String],
-                        taught: [BattleMove] = []) -> [BattleMove] {
-        let auto = moveset(learnset: learnset, level: level, types: types)
-        let known = Dictionary((learnable(learnset: learnset, level: level) + taught).map { ($0.id, $0) },
+                        taught: [BattleMove] = [],
+                        adapt: (BattleMove) -> BattleMove = { $0 }) -> [BattleMove] {
+        let auto = moveset(learnset: learnset, level: level, types: types, adapt: adapt)
+        let known = Dictionary((learnable(learnset: learnset, level: level).map(adapt) + taught).map { ($0.id, $0) },
                                uniquingKeysWith: { a, _ in a })
         var picked: [BattleMove] = []
         for id in chosen where picked.count < 4 {

@@ -456,6 +456,8 @@ final class BattleSession: ObservableObject, Identifiable {
             case "bounce": "\(name) sprang up!"
             case "phantom-force", "shadow-force": "\(name) vanished instantly!"
             case "meteor-beam": "\(name) is overflowing with space power!"
+            case "freeze-shock": "\(name) became cloaked in a freezing light!"
+            case "ice-burn": "\(name) became cloaked in freezing air!"
             default: "\(name) is charging up!"
             }
             if case .charge(true, _) = move.rules.special {

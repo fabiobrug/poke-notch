@@ -213,6 +213,25 @@ nonisolated enum MoveRules {
 
     /// Only moves that differ from "100% accurate, no effect" are listed.
     private static let table: [String: MoveData] = [
+        // Moves only certain Pokémon learn
+        "freeze-shock": m.acc(90).par(30).special(.charge(semiInvulnerable: false, boost: nil)),
+        "ice-burn": m.acc(90).burn(30).special(.charge(semiInvulnerable: false, boost: nil)),
+        "fusion-flare": m.thaws(),
+        "glaciate": m.acc(95).lower(.speed),
+        "prismatic-laser": m.special(.recharge),
+        "psycho-boost": m.acc(90).selfDrop((.spAttack, 2)),
+        "hyperspace-hole": m.acc(nil),
+        "hyperspace-fury": m.acc(nil).selfDrop((.defense, 1)),
+        "seed-flare": m.acc(85).lower(.spDefense, 2, 40),
+        "ivy-cudgel": m.highCrit(),
+        "sacred-sword": m.ignoreStages(),
+        "thousand-arrows": m.reaches(airborne),
+        "thousand-waves": m.special(.trap),
+        "bleakwind-storm": m.acc(80).lower(.speed, 1, 30),
+        "wildbolt-storm": m.acc(80).par(20),
+        "sandsear-storm": m.acc(80).burn(20),
+        "springtide-storm": m.acc(80).lower(.attack, 1, 30),
+
         // Normal
         "quick-attack": m.prio(1),
         "rapid-spin": m.selfRaise(.speed),
