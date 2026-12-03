@@ -60,30 +60,31 @@ nonisolated enum BackSpriteArt {
 
     static var directory: URL { AppPaths.sprites.appendingPathComponent("back", isDirectory: true) }
 
-    /// The Pokémon id and shininess behind a front sprite path (".../normal/25.png",
-    /// ".../shiny/10034.png"); nil for anything else.
-    static func key(forFrontPath path: String?) -> (id: Int, shiny: Bool)? {
+    /// The sprite name and shininess behind a front sprite path (".../normal/25.png",
+    /// ".../shiny/10034.png", ".../normal/493-fire.png"); nil for anything else.
+    static func key(forFrontPath path: String?) -> (id: String, shiny: Bool)? {
         guard let path else { return nil }
         let url = URL(fileURLWithPath: path)
-        guard url.pathExtension == "png", let id = Int(url.deletingPathExtension().lastPathComponent), id > 0 else { return nil }
+        let id = url.deletingPathExtension().lastPathComponent
+        guard url.pathExtension == "png", id.wholeMatch(of: /[1-9]\d*(-[a-z]+)?/) != nil else { return nil }
         let folder = url.deletingLastPathComponent().lastPathComponent
         guard folder == "normal" || folder == "shiny" else { return nil }
         return (id, folder == "shiny")
     }
 
-    static func path(_ id: Int, shiny: Bool) -> String {
+    static func path(_ id: String, shiny: Bool) -> String {
         directory.appendingPathComponent(shiny ? "shiny-\(id).png" : "\(id).png").path
     }
 
-    private static func missingMarker(_ id: Int, shiny: Bool) -> String { path(id, shiny: shiny) + ".missing" }
+    private static func missingMarker(_ id: String, shiny: Bool) -> String { path(id, shiny: shiny) + ".missing" }
 
-    static func cachedPath(_ id: Int, shiny: Bool) -> String? {
+    static func cachedPath(_ id: String, shiny: Bool) -> String? {
         let p = path(id, shiny: shiny)
         return FileManager.default.fileExists(atPath: p) ? p : nil
     }
 
     /// The back sprite on disk, downloading it the first time (nil = there is none).
-    static func ensure(_ id: Int, shiny: Bool) async -> String? {
+    static func ensure(_ id: String, shiny: Bool) async -> String? {
         if let cached = cachedPath(id, shiny: shiny) { return cached }
         if FileManager.default.fileExists(atPath: missingMarker(id, shiny: shiny)) { return nil }
         guard let url = URL(string: remoteBase + (shiny ? "shiny/" : "") + "\(id).png"),

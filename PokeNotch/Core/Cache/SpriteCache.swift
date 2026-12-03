@@ -17,16 +17,27 @@ actor SpriteCache {
     /// for the same sprite share one network request.
     private var inFlight: [String: Task<String?, Never>] = [:]
 
-    init(transport: PokeAPITransport = NetworkClient()) {
+    private let normal: URL
+    private let shiny: URL
+
+    /// `root`: where sprites go (tests use a temp folder).
+    init(transport: PokeAPITransport = NetworkClient(), root: URL = AppPaths.sprites) {
         self.transport = transport
-        AppPaths.ensureDirectory(AppPaths.spritesNormal)
-        AppPaths.ensureDirectory(AppPaths.spritesShiny)
+        normal = root.appendingPathComponent("normal", isDirectory: true)
+        shiny = root.appendingPathComponent("shiny", isDirectory: true)
+        AppPaths.ensureDirectory(normal)
+        AppPaths.ensureDirectory(shiny)
     }
 
     /// Returns a local file path for the sprite, downloading it once if needed.
     /// Returns nil if there is no remote URL or the download fails (caller shows a placeholder).
     func localSpritePath(pokemonID: Int, remoteURL: String?, shiny: Bool) async -> String? {
-        let destination = fileURL(pokemonID: pokemonID, shiny: shiny)
+        await localSpritePath(name: String(pokemonID), remoteURL: remoteURL, shiny: shiny)
+    }
+
+    /// The same for a form that shares its species' id ("493-fire").
+    func localSpritePath(name: String, remoteURL: String?, shiny: Bool) async -> String? {
+        let destination = fileURL(name: name, shiny: shiny)
 
         if fileManager.fileExists(atPath: destination.path) {
             return destination.path
@@ -45,10 +56,10 @@ actor SpriteCache {
                 let data = try await transport.data(from: url)
                 guard !data.isEmpty else { return nil }
                 try data.write(to: destination, options: .atomic)
-                Log.cache.debug("cached sprite \(pokemonID) shiny=\(shiny)")
+                Log.cache.debug("cached sprite \(name, privacy: .public) shiny=\(shiny)")
                 return destination.path
             } catch {
-                Log.cache.error("sprite download failed for \(pokemonID): \(error.localizedDescription, privacy: .public)")
+                Log.cache.error("sprite download failed for \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 return nil
             }
         }
@@ -60,14 +71,14 @@ actor SpriteCache {
 
     /// Whether a sprite is already on disk.
     func isCached(pokemonID: Int, shiny: Bool) -> Bool {
-        fileManager.fileExists(atPath: fileURL(pokemonID: pokemonID, shiny: shiny).path)
+        fileManager.fileExists(atPath: fileURL(name: String(pokemonID), shiny: shiny).path)
     }
 
     /// Removes all cached sprites. Returns bytes freed (best effort).
     @discardableResult
     func clear() -> Int {
         var freed = 0
-        for dir in [AppPaths.spritesNormal, AppPaths.spritesShiny] {
+        for dir in [normal, shiny] {
             if let items = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) {
                 for item in items {
                     let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -78,8 +89,8 @@ actor SpriteCache {
         return freed
     }
 
-    private func fileURL(pokemonID: Int, shiny: Bool) -> URL {
-        let dir = shiny ? AppPaths.spritesShiny : AppPaths.spritesNormal
-        return dir.appendingPathComponent("\(pokemonID).png")
+    private func fileURL(name: String, shiny isShiny: Bool) -> URL {
+        let dir = isShiny ? shiny : normal
+        return dir.appendingPathComponent("\(name).png")
     }
 }

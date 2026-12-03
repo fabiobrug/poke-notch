@@ -23,11 +23,12 @@ nonisolated enum RealSize {
         return meters.map { max(minimum, (CGFloat($0) * scale).rounded()) }
     }
 
-    /// The PokéAPI pokemon id in a cached sprite's file name (".../normal/123.png").
+    /// The PokéAPI pokemon id in a cached sprite's file name (".../normal/123.png",
+    /// ".../normal/493-fire.png").
     static func pokemonID(fromSpritePath path: String?) -> Int? {
         guard let path else { return nil }
         let file = (path as NSString).lastPathComponent
-        return Int((file as NSString).deletingPathExtension)
+        return Int((file as NSString).deletingPathExtension.prefix { $0 != "-" })
     }
 }
 
