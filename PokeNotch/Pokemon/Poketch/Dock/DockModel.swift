@@ -256,9 +256,16 @@ nonisolated enum DockLayout {
         return max(minIcon, min(preferred, room / units))
     }
 
+    /// How much an icon grows under the pointer.
+    static let maxMagnification: Double = 1.55
+    static let hoverScale: Double = 1.22
+
+    /// The Poké Ball under an open app.
+    static func ballSize(icon: Double) -> Double { 6 }
+
     /// Magnification for an item whose resting center is `distance` points from the
     /// pointer: a smooth cosine bump, `maxScale` under the pointer, 1 beyond `reach`.
-    static func magnification(distance: Double, icon: Double, maxScale: Double = 1.55, reachIcons: Double = 2.2) -> Double {
+    static func magnification(distance: Double, icon: Double, maxScale: Double = maxMagnification, reachIcons: Double = 2.2) -> Double {
         let reach = icon * reachIcons
         guard reach > 0, abs(distance) < reach else { return 1 }
         let t = abs(distance) / reach

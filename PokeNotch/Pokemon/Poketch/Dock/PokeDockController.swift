@@ -39,7 +39,9 @@ final class PokeDockBarState: ObservableObject {
     /// The screen it's on.
     @Published var displayID: CGDirectDisplayID
     /// Pointer x in the bar window (nil = not over the bar): drives magnification.
-    @Published var hoverX: CGFloat?
+    var hoverX: CGFloat? {
+        didSet { if hoverX != oldValue { follow() } }
+    }
     /// Auto-hide: whether the bar is up.
     @Published var revealed = true
     /// Where a drag is hovering (entry id), for drop highlights.
@@ -48,11 +50,36 @@ final class PokeDockBarState: ObservableObject {
     @Published var effectiveIcon: Double = 48
     /// A separator drag is in progress: keep taking the pointer even off the bar.
     var isResizing = false
-    /// The bar's frame in the window (from SwiftUI), for hit-testing.
-    var barFrame: CGRect = .zero
+    /// The bar's frame in the window, for hit-testing.
+    private(set) var barFrame: CGRect = .zero
+    /// The views following the pointer.
+    let motion = DockMotion()
+    private var plan: DockBarPlan?
+    private var pose: DockBarPlan.Pose?
 
     init(displayID: CGDirectDisplayID = 0) {
         self.displayID = displayID
+    }
+
+    /// What's on the bar changed (or its size, or the screen's).
+    func setPlan(_ plan: DockBarPlan) {
+        self.plan = plan
+        follow()
+    }
+
+    /// Where something in the bar is now, for its panel to point at.
+    func anchor(_ id: String) -> CGFloat? {
+        guard let plan, let pose, let i = plan.slots.firstIndex(where: { $0.id == id }) else { return nil }
+        return CGFloat(pose.centers[i])
+    }
+
+    private func follow() {
+        guard let plan else { return }
+        let pose = plan.pose(hoverX: hoverX.map(Double.init))
+        self.pose = pose
+        barFrame = CGRect(x: (plan.size.width - pose.width) / 2, y: plan.size.height - plan.barHeight,
+                          width: pose.width, height: plan.barHeight)
+        motion.show(pose, of: plan)
     }
 }
 

@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import Combine
 import Foundation
 import Testing
 @testable import PokeNotch
@@ -557,6 +558,87 @@ struct PokeDockTests {
         #expect(near < 1.55 && near > far && far > 1)
         #expect(DockLayout.magnification(distance: -30, icon: icon) == near)
         #expect(DockLayout.magnification(distance: 200, icon: icon) == 1)
+    }
+
+    private func plan(_ hover: DockHover) -> DockBarPlan {
+        DockBarPlan(slots: [.init(id: "a", width: 40, kind: .icon), .init(id: "b", width: 40, kind: .icon),
+                            .init(id: "s", width: 10, kind: .separator), .init(id: "w", width: 100, kind: .tile),
+                            .init(id: "c", width: 40, kind: .icon)],
+                    icon: 40, hover: hover, spacing: 6, padding: 9, size: CGSize(width: 1000, height: 200), barHeight: 60)
+    }
+
+    @Test func barFollowsThePointer() {
+        let magnify = plan(.magnify)
+        let rest = magnify.pose(hoverX: nil)
+        #expect(rest.width == 254 + 18)
+        #expect(rest.centers == magnify.centers)
+        #expect(rest.hovered == nil && rest.scales.allSatisfy { $0 == 1 })
+        // Centered in the window.
+        #expect(abs((rest.centers[0] - 20) + (rest.centers[4] + 20) - 1000) < 0.001)
+
+        // On an icon: it grows, pushes the others aside and the bar stays centered.
+        let onB = magnify.pose(hoverX: magnify.centers[1])
+        #expect(onB.hovered == 1 && onB.scales[1] == 1.55)
+        #expect(onB.scales[3] == 1)
+        #expect(onB.width > rest.width)
+        #expect(onB.centers[0] < rest.centers[0] && onB.centers[4] > rest.centers[4])
+        for (i, next) in zip(0..<4, 1..<5) {
+            let gap = (onB.centers[next] - magnify.slots[next].width * onB.scales[next] / 2)
+                - (onB.centers[i] + magnify.slots[i].width * onB.scales[i] / 2)
+            #expect(abs(gap - 6) < 0.001)
+        }
+        // A tile is pointed at but never grows; a separator isn't even pointed at.
+        #expect(magnify.pose(hoverX: magnify.centers[3]).hovered == 3)
+        #expect(magnify.pose(hoverX: magnify.centers[2]).hovered == nil)
+        #expect(magnify.pose(hoverX: 10).hovered == nil)
+
+        // The other hover styles never move anything.
+        let scale = plan(.scale).pose(hoverX: magnify.centers[1])
+        #expect(scale.scales == [1, DockLayout.hoverScale, 1, 1, 1] && scale.centers == rest.centers && scale.width == rest.width)
+        let none = plan(.none).pose(hoverX: magnify.centers[1])
+        #expect(none.hovered == 1 && none.scales == rest.scales && none.centers == rest.centers)
+    }
+
+    @Test @MainActor func movingPartsFollowThePointerAndGoBack() {
+        let bar = PokeDockBarState(displayID: 1)
+        let plan = plan(.magnify)
+        bar.setPlan(plan)
+        let a = bar.motion.slot("a"), b = bar.motion.slot("b"), w = bar.motion.slot("w")
+        #expect(bar.barFrame == CGRect(x: (1000 - plan.restWidth) / 2, y: 140, width: plan.restWidth, height: 60))
+
+        bar.hoverX = plan.centers[1]
+        #expect(abs(b.scale.value - 1.55) < 0.01 && b.look.isZoomed)
+        #expect(a.shift.value < 0 && w.shift.value > 0)
+        #expect(!b.look.isHovered, "only tiles light up")
+        #expect(bar.motion.tag.name.id == "b" && bar.motion.tag.top.value == 62)
+        #expect(bar.barFrame.width > plan.restWidth)
+        #expect(bar.anchor("w")! > plan.centers[3])
+
+        bar.hoverX = plan.centers[3]
+        #expect(w.look.isHovered && bar.motion.tag.name.id == "w")
+
+        bar.hoverX = nil
+        for slot in [a, b, w] {
+            #expect(slot.scale.value == 1 && slot.shift.value == 0 && !slot.look.isZoomed && !slot.look.isHovered)
+        }
+        #expect(bar.motion.extraWidth.value == 0 && bar.motion.tag.name.id == nil)
+        #expect(bar.anchor("w") == plan.centers[3] && bar.anchor("gone") == nil)
+    }
+
+    @Test @MainActor func movesTooSmallToSeeAreSkipped() {
+        #expect(DockMotion.rounded(0.1) == 0 && DockMotion.rounded(0.2) == 0.25 && DockMotion.rounded(-3.4) == -3.5)
+        let bar = PokeDockBarState(displayID: 1)
+        let plan = plan(.magnify)
+        bar.setPlan(plan)
+        bar.hoverX = plan.centers[1]
+        let c = bar.motion.slot("c")
+        var moves = 0
+        let watch = c.shift.objectWillChange.sink { moves += 1 }
+        bar.hoverX = plan.centers[1] + 0.5
+        #expect(moves == 0)
+        bar.hoverX = nil
+        #expect(moves == 1)
+        watch.cancel()
     }
 
     @Test func centersAndReordering() {
