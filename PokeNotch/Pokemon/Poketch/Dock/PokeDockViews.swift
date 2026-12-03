@@ -510,13 +510,30 @@ private struct DockOpenMark: View {
     var body: some View {
         Group {
             switch style {
-            case .pokeBall: PokeBallMark(filled: true, size: ball)
+            case .pokeBall: DockBallMark(size: ball)
             case .dot: Circle().fill(active ? PokeUI.text : PokeUI.dim).frame(width: 4, height: 4)
             case .dash: Capsule().fill(active ? PokeUI.text : PokeUI.dim).frame(width: 10, height: 3)
             }
         }
         .opacity(active || style == .pokeBall ? 1 : 0.8)
         .allowsHitTesting(false)
+    }
+}
+
+/// A Poké Ball a few points wide: no outline and no button, which would cover it at
+/// this size.
+private struct DockBallMark: View {
+    let size: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PokeUI.red
+            PokeUI.frame
+        }
+        .overlay(PokeUI.ink.frame(height: 0.5))
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
     }
 }
 

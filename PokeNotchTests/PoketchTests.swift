@@ -641,6 +641,12 @@ struct PokeDockTests {
         watch.cancel()
     }
 
+    @Test func openMarkIsSmall() {
+        #expect(DockLayout.ballSize(icon: 24) == 4)
+        #expect(DockLayout.ballSize(icon: 48) == 4)
+        #expect(DockLayout.ballSize(icon: 128) == 5)
+    }
+
     @Test func centersAndReordering() {
         #expect(DockLayout.centers(widths: [10, 20, 10], spacing: 5, leading: 100) == [105, 125, 145])
         #expect(DockLayout.moving("c", before: "a", in: ["a", "b", "c"]) == ["c", "a", "b"])
