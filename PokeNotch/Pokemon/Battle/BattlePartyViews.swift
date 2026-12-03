@@ -109,13 +109,10 @@ struct BattlePartyMenu: View {
         // Your Pokémon, for their small icons (one fetch per render).
         let owned = Dictionary(game.teamMembers().map { ($0.uuid.uuidString, $0.pokemonID) },
                                uniquingKeysWith: { a, _ in a })
-        TimelineView(.periodic(from: .now, by: 0.3)) { timeline in
-            let bob = Int(timeline.date.timeIntervalSinceReferenceDate / 0.3) % 2 == 1
-            HStack(alignment: .top, spacing: 6) {
-                column(team, from: 0, owned: owned, bob: bob)
-                column(team, from: 1, owned: owned, bob: bob)
-                    .offset(y: PartyScreen.stagger)
-            }
+        HStack(alignment: .top, spacing: 6) {
+            column(team, from: 0, owned: owned)
+            column(team, from: 1, owned: owned)
+                .offset(y: PartyScreen.stagger)
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
@@ -123,17 +120,17 @@ struct BattlePartyMenu: View {
         .background(PartyBackdrop())
     }
 
-    private func column(_ team: [Combatant], from start: Int, owned: [String: Int], bob: Bool) -> some View {
+    private func column(_ team: [Combatant], from start: Int, owned: [String: Int]) -> some View {
         VStack(spacing: PartyScreen.rowSpacing) {
             ForEach(Array(stride(from: start, to: team.count, by: 2)), id: \.self) { index in
-                card(team[index], index: index, pokemonID: owned[team[index].id] ?? 0, bob: bob)
+                card(team[index], index: index, pokemonID: owned[team[index].id] ?? 0)
                     .frame(height: PartyScreen.cardHeight)
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func card(_ member: Combatant, index: Int, pokemonID: Int, bob: Bool) -> some View {
+    private func card(_ member: Combatant, index: Int, pokemonID: Int) -> some View {
         let replacing = session.choosingReplacement
         let fraction = session.displayHP[member.id] ?? member.hpFraction
         let fainted = member.isFainted
@@ -147,7 +144,7 @@ struct BattlePartyMenu: View {
         return PartyCard(
             info: PartyCardInfo(name: member.name, level: member.level, types: member.types, pokemonID: pokemonID,
                                 spritePath: member.spritePath, hp: fraction, hpText: "\(current)/ \(member.stats.maxHP)"),
-            selected: pending, bob: pending && bob, tag: tag, dimmed: fainted
+            selected: pending, step: pending ? 0.3 : nil, tag: tag, dimmed: fainted
         )
         .contentShape(Rectangle())
         .onTapGesture { if enabled { onPick(index) } }

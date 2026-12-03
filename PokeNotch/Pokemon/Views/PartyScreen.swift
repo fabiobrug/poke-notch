@@ -168,17 +168,13 @@ struct PartyScreen: View {
         let picked = team.first { $0.uuid == selected }
 
         VStack(spacing: 5) {
-            TimelineView(.periodic(from: .now, by: 0.15)) { timeline in
-                // Icons step like the games' two-frame icons: the picked one quickly.
-                let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.15)
-                grid(cells, tick: reduceMotion ? 0 : tick)
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 5)
-            .padding(.bottom, 4 + Self.stagger)
-            .background(PartyBackdrop())
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(PokeUI.frame.opacity(0.85), lineWidth: 1.5))
+            grid(cells)
+                .padding(.horizontal, 8)
+                .padding(.top, 5)
+                .padding(.bottom, 4 + Self.stagger)
+                .background(PartyBackdrop())
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(PokeUI.frame.opacity(0.85), lineWidth: 1.5))
 
             commandBar(picked: picked)
         }
@@ -190,18 +186,18 @@ struct PartyScreen: View {
 
     // MARK: Grid
 
-    private func grid(_ cells: [TeamSlotItem], tick: Int) -> some View {
+    private func grid(_ cells: [TeamSlotItem]) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            column(cells.enumerated().filter { $0.offset % 2 == 0 }.map(\.element), tick: tick)
-            column(cells.enumerated().filter { $0.offset % 2 == 1 }.map(\.element), tick: tick)
+            column(cells.enumerated().filter { $0.offset % 2 == 0 }.map(\.element))
+            column(cells.enumerated().filter { $0.offset % 2 == 1 }.map(\.element))
                 .offset(y: Self.stagger)
         }
     }
 
-    private func column(_ cells: [TeamSlotItem], tick: Int) -> some View {
+    private func column(_ cells: [TeamSlotItem]) -> some View {
         VStack(spacing: Self.rowSpacing) {
             ForEach(cells) { cell in
-                cellView(cell, tick: tick)
+                cellView(cell)
                     .frame(height: Self.cardHeight)
             }
         }
@@ -209,7 +205,7 @@ struct PartyScreen: View {
     }
 
     @ViewBuilder
-    private func cellView(_ cell: TeamSlotItem, tick: Int) -> some View {
+    private func cellView(_ cell: TeamSlotItem) -> some View {
         switch cell.kind {
         case .member(let mon):
             let isPicked = selected == mon.uuid
@@ -218,7 +214,8 @@ struct PartyScreen: View {
                 selected: isPicked,
                 editing: editing,
                 canRemove: !mon.isActive && mon.expeditionID == nil,
-                bob: (isPicked ? tick : tick / 4) % 2 == 1,
+                // Icons step like the games' two-frame icons: the picked one quickly.
+                step: reduceMotion ? nil : isPicked ? 0.15 : 0.6,
                 greeting: greetingFor == mon.uuid ? greeting : nil,
                 onRemove: { game.setInTeam(mon, false) }
             )
@@ -370,8 +367,8 @@ struct PartyCard: View {
     let selected: Bool
     var editing = false
     var canRemove = false
-    /// Second frame of the icon's two-frame step.
-    let bob: Bool
+    /// How long each frame of the icon's two-frame step lasts (nil = it stands still).
+    let step: Double?
     var greeting: PartnerReaction? = nil
     /// A battle tag in the marks' corner ("FNT", "IN BATTLE", "NEXT").
     var tag: (text: String, color: Color)? = nil
@@ -414,7 +411,7 @@ struct PartyCard: View {
                 PokeballView(size: 22, lidOpen: selected ? 0.55 : 0)
                     .position(x: 15, y: 15)
                 PokemonIcon(pokemonID: info.pokemonID, spritePath: info.spritePath)
-                    .offset(y: bob ? -1.5 : 0)
+                    .modifier(PartyIconStep(step: step))
                     .overlay(alignment: .topTrailing) {
                         if let greeting {
                             MoodBubble(reaction: greeting, size: 16)
@@ -480,6 +477,25 @@ struct PartyCard: View {
         .opacity(dimmed ? 0.6 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(info.name), level \(info.level)\(info.isPartner ? ", your partner" : "")\(tag.map { ", \($0.text)" } ?? "")")
+    }
+}
+
+/// The icon's two-frame step. Only the icon follows the clock: moving the whole screen
+/// with it drew all six cards again several times a second.
+struct PartyIconStep: ViewModifier {
+    let step: Double?
+
+    func body(content: Content) -> some View {
+        // Counted from a fixed date, so every icon steps together.
+        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: step ?? 3600)) { timeline in
+            content.offset(y: Self.isUp(at: timeline.date, step: step) ? -1.5 : 0)
+        }
+    }
+
+    nonisolated static func isUp(at date: Date, step: Double?) -> Bool {
+        guard let step else { return false }
+        // 5 ms of slack: the clock can fire just short of the tick.
+        return Int((date.timeIntervalSinceReferenceDate + 0.005) / step) % 2 == 1
     }
 }
 

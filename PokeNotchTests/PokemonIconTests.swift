@@ -6,6 +6,7 @@
 //  boxes) must draw the new Pokémon's icon, never the one it downloaded before.
 //
 
+import Foundation
 import Testing
 @testable import PokeNotch
 
@@ -24,5 +25,15 @@ struct PokemonIconTests {
         // Pikachu's icon isn't downloaded yet: nil (its sprite stands in), not Charmander.
         #expect(PokemonIcon.iconPath(for: 25, downloaded: charmander) { _ in nil } == nil)
         #expect(PokemonIcon.iconPath(for: 25, downloaded: nil) { cache[$0] } == "/icons/25.png")
+    }
+
+    /// The Party's icons step: one frame up, one down, together.
+    @Test func iconsStepBetweenTwoFrames() {
+        let frames = (0..<6).map { PartyIconStep.isUp(at: Date(timeIntervalSinceReferenceDate: Double($0) * 0.6 + 0.01), step: 0.6) }
+        #expect(frames == [false, true, false, true, false, true])
+        // On the tick itself, or a hair before it, it's already the next frame.
+        #expect(PartyIconStep.isUp(at: Date(timeIntervalSinceReferenceDate: 0.6), step: 0.6))
+        #expect(PartyIconStep.isUp(at: Date(timeIntervalSinceReferenceDate: 0.599), step: 0.6))
+        #expect(!PartyIconStep.isUp(at: Date(timeIntervalSinceReferenceDate: 0.6), step: nil))
     }
 }
