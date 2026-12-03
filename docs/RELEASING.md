@@ -44,13 +44,21 @@ scripts/make-dmg.sh                    # → build/release/PokeNotch.dmg, .zip, 
 VERSION=1.2.0 scripts/make-dmg.sh      # same, with a version number
 ```
 
-The app is universal (Apple Silicon + Intel). It's signed with your self-signed `PokeNotch Dev` certificate when it's in the keychain (`scripts/make-dev-cert.sh`), otherwise ad-hoc. CI always signs ad-hoc.
+The app is universal (Apple Silicon + Intel). It's signed with your self-signed `PokeNotch Dev` certificate when it's in the keychain (`scripts/make-dev-cert.sh`), otherwise ad-hoc. The release workflow signs with the release certificate (below).
 
 ## Signing and Gatekeeper
 
 There's no Apple Developer ID yet, so the app isn't notarized. On first open macOS says it can't verify PokeNotch; users allow it once in **System Settings ▸ Privacy & Security ▸ Open Anyway**. The release notes walk them through it.
 
-Because ad-hoc signatures change with every build, macOS treats each update as a new app for **Input Monitoring**. After updating, users may need to turn PokeNotch off and on again there. The release notes say so.
+From 2.0.1 on, every release is signed with the same self-signed certificate, so to macOS each version is the same app and **Input Monitoring** survives an update. `scripts/setup-signing.sh` creates and stores it; running it again changes nothing.
+
+| Where | What |
+| --- | --- |
+| This Mac's login Keychain, `PokeNotch Release` | The certificate and its private key. Bring them along when you change Macs. |
+| GitHub secrets `RELEASE_CERT_P12` and `RELEASE_CERT_PASSWORD` | A copy for the release workflow. |
+| `scripts/release-cert-sha1.txt` | Its fingerprint. Not a secret. The release stops if the app isn't signed with it. |
+
+Don't replace it: a new certificate makes everyone allow typing once more. It doesn't help the Keychain, which still asks for the Mac's password when a new version reads the GitHub token.
 
 To drop both warnings later:
 

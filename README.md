@@ -454,7 +454,7 @@ PokeNotch counts **how many** keys you press, never **which** ones. macOS asks f
 4. In **System Settings ▸ Privacy & Security**, turn **PokeNotch** on under **Input Monitoring** (*Monitoramento de Entrada*) and under **Accessibility** (*Acessibilidade*) if it's listed there. If PokeNotch isn't in a list, click **+** and pick it from Applications.
 5. Back in PokeNotch, click **Start**. It should say **"Counting your keystrokes"**. If it doesn't, quit PokeNotch and open it again.
 
-After an update, macOS treats the new build as a new app. If typing stops earning EXP, turn PokeNotch **off and on again** in Input Monitoring (and Accessibility). If that doesn't work, remove it with **−** and add it again with **+**.
+Updating to 2.0.1 makes macOS forget this permission one last time: from 2.0.1 on, every release has the same signature, so macOS should keep it. If typing stops earning EXP, PokeNotch tells you in the notch and in its menu. Turn PokeNotch **off and on again** in Input Monitoring (and Accessibility). If that doesn't work, remove it with **−** and add it again with **+**.
 
 ### Connect GitHub (commit EXP)
 
@@ -510,7 +510,7 @@ defaults delete com.apple.dock autohide-delay; defaults write com.apple.dock aut
 ```
 
 **Typing doesn't earn EXP.**
-See [Let typing earn EXP](#let-typing-earn-exp-input-monitoring). After an update, turn PokeNotch off and on again in **Input Monitoring**.
+See [Let typing earn EXP](#let-typing-earn-exp-input-monitoring). If it stopped after an update, turn PokeNotch off and on again in **Input Monitoring**.
 
 **My commits don't earn EXP.**
 **Settings ▸ GitHub ▸ Check my last commit** says why. The usual causes are in [Connect GitHub](#connect-github-commit-exp).
