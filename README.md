@@ -454,7 +454,7 @@ PokeNotch counts **how many** keys you press, never **which** ones. macOS asks f
 4. In **System Settings ▸ Privacy & Security**, turn **PokeNotch** on under **Input Monitoring** (*Monitoramento de Entrada*) and under **Accessibility** (*Acessibilidade*) if it's listed there. If PokeNotch isn't in a list, click **+** and pick it from Applications.
 5. Back in PokeNotch, click **Start**. It should say **"Counting your keystrokes"**. If it doesn't, quit PokeNotch and open it again.
 
-Updating to 2.0.1 makes macOS forget this permission one last time: from 2.0.1 on, every release has the same signature, so macOS should keep it. If typing stops earning EXP, PokeNotch tells you in the notch and in its menu. Turn PokeNotch **off and on again** in Input Monitoring (and Accessibility). If that doesn't work, remove it with **−** and add it again with **+**.
+Updating from 2.0.0 or older makes macOS forget this permission one last time: from 2.0.1 on, every release has the same signature, so macOS should keep it. If typing stops earning EXP, PokeNotch tells you in the notch and in its menu. Turn PokeNotch **off and on again** in Input Monitoring (and Accessibility). If that doesn't work, remove it with **−** and add it again with **+**.
 
 ### Connect GitHub (commit EXP)
 

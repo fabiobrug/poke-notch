@@ -90,7 +90,7 @@ O PokeNotch conta **quantas** teclas você aperta, **nunca quais**. Pra contar, 
 5. Volte no PokeNotch e clique em **Start**. Deve aparecer **"Counting your keystrokes"**.
 6. Se não aparecer, saia do PokeNotch (barra de menus ▸ Quit PokeNotch) e abra de novo.
 
-**Ao atualizar pra 2.0.1**, o macOS esquece a permissão uma última vez. Da 2.0.1 em diante, toda versão tem a mesma assinatura, e o macOS deve manter a permissão. Se a digitação parar de contar, o PokeNotch avisa no notch e no menu dele: em Monitoramento de Entrada (e em Acessibilidade), **desligue e ligue o PokeNotch**. Se não resolver, remova ele da lista com o **−** e adicione de novo com o **+**.
+**Ao atualizar da 2.0.0 ou de uma versão mais antiga**, o macOS esquece a permissão uma última vez. Da 2.0.1 em diante, toda versão tem a mesma assinatura, e o macOS deve manter a permissão. Se a digitação parar de contar, o PokeNotch avisa no notch e no menu dele: em Monitoramento de Entrada (e em Acessibilidade), **desligue e ligue o PokeNotch**. Se não resolver, remova ele da lista com o **−** e adicione de novo com o **+**.
 
 ## 5. Fazer os commits do GitHub darem EXP
 

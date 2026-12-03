@@ -49,9 +49,9 @@ On 1.3.7 or older, do it by hand one last time:
 
 From 1.3.1 on, the first launch of a new version also backs up your game on its own (**Settings ▸ Productivity ▸ Show Backups**; **Import Save…** restores it).
 
-**Updating to 2.0.1:** typing stops earning EXP until you allow it one last time. Turn PokeNotch off and on again in **System Settings ▸ Privacy & Security ▸ Input Monitoring** (and **Accessibility**, if it's listed). Later updates should keep it.
+**Updating from 2.0.0 or older:** typing stops earning EXP until you allow it one last time. Turn PokeNotch off and on again in **System Settings ▸ Privacy & Security ▸ Input Monitoring** (and **Accessibility**, if it's listed). Later updates should keep it.
 
-🇧🇷 **Ao atualizar pra 2.0.1:** a digitação para de contar até você liberar uma última vez. Desligue e ligue o PokeNotch em **Ajustes do Sistema ▸ Privacidade e Segurança ▸ Monitoramento de Entrada** (e em **Acessibilidade**, se ele estiver lá). As próximas atualizações devem manter a permissão.
+🇧🇷 **Atualizando da 2.0.0 ou de uma versão mais antiga:** a digitação para de contar até você liberar uma última vez. Desligue e ligue o PokeNotch em **Ajustes do Sistema ▸ Privacidade e Segurança ▸ Monitoramento de Entrada** (e em **Acessibilidade**, se ele estiver lá). As próximas atualizações devem manter a permissão.
 
  Don't remove the old version with an "uninstaller" app: those delete your save too.
 
