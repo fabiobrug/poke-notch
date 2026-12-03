@@ -80,6 +80,23 @@ jobs:
             echo "::warning::No SPARKLE_PRIVATE_KEY secret: this release won't update itself."
           fi
 
+      # The same certificate on every release, so macOS keeps each person's permissions
+      # (typing EXP) across updates. A fork without it signs ad-hoc.
+      - name: Get the release certificate
+        id: signing
+        env:
+          RELEASE_CERT_P12: ${{ secrets.RELEASE_CERT_P12 }}
+          RELEASE_CERT_PASSWORD: ${{ secrets.RELEASE_CERT_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_CERT_P12" ] && [ -n "$RELEASE_CERT_PASSWORD" ]; then
+            scripts/import-release-cert.sh
+            echo "identity=PokeNotch Release" >> "$GITHUB_OUTPUT"
+            echo "sha1=$(tr -d '[:space:]' < scripts/release-cert-sha1.txt)" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REPOSITORY" = "kizzcross/poke-notch" ]; then
+            echo "::error::The release certificate is missing. Run scripts/setup-signing.sh once."
+            exit 1
+          fi
+
       - name: Toolchain info
         run: xcodebuild -version
 
@@ -89,6 +106,8 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
           POKENOTCH_UPDATES: ${{ steps.updates.outputs.on }}
           POKENOTCH_REPO: ${{ github.repository }}
+          POKENOTCH_SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          POKENOTCH_CERT_SHA1: ${{ steps.signing.outputs.sha1 }}
         run: scripts/make-dmg.sh
 
       - name: Sign the update

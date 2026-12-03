@@ -15,6 +15,8 @@
 #   POKENOTCH_UPDATES=1           turn on automatic updates in this build (releases only)
 #   POKENOTCH_SIGN_IDENTITY=...   codesign identity. Default: "PokeNotch Dev" when that cert is
 #                                 in the keychain (scripts/make-dev-cert.sh), otherwise ad-hoc.
+#   POKENOTCH_CERT_SHA1=...       stop unless the app is signed with this certificate (releases):
+#                                 another one, or none, would cost everyone their permissions
 #
 # There's no Apple Developer ID yet, so the app isn't notarized and macOS asks the user to
 # allow it on first open. See docs/RELEASING.md.
@@ -81,7 +83,12 @@ else
   echo "▸ Signing ad-hoc ('$IDENTITY' isn't in the keychain)…"
 fi
 codesign --force --deep --timestamp=none --sign "$SIGN" "$APP"
-codesign --verify --deep --strict "$APP"
+codesign --verify --deep --strict --all-architectures "$APP"
+if [ -n "${POKENOTCH_CERT_SHA1:-}" ]; then
+  codesign -d -r- "$APP" 2>/dev/null | grep -qi "certificate leaf = H\"$POKENOTCH_CERT_SHA1\"" \
+    || { echo "✗ The app isn't signed with the release certificate ($POKENOTCH_CERT_SHA1)."; exit 1; }
+  echo "▸ Signed with the release certificate"
+fi
 
 echo "▸ Zipping…"
 ditto -c -k --keepParent "$APP" "$OUT/PokeNotch.zip"
