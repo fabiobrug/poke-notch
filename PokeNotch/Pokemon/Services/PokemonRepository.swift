@@ -54,6 +54,8 @@ actor PokemonRepository {
         }
         // Regional forms keep the species name with their region ("Alolan Vulpix").
         displayName = RegionalForms.displayName(speciesName: displayName, formName: pokemon.name)
+        // Forms a Key Item gives have their own name ("Black Kyurem").
+        if let form = ItemForms.form(pokemonID: pokemon.id) { displayName = form.name }
 
         let remote = shiny ? pokemon.sprites.frontShiny : pokemon.sprites.frontDefault
         let fallbackRemote = remote ?? pokemon.sprites.frontDefault
@@ -92,9 +94,11 @@ actor PokemonRepository {
     /// Level-up learnset (only moves the battle catalog knows). Nil offline.
     func learnset(pokemonID: Int) async -> [LearnEntry]? {
         guard let dto = try? await api.pokemonBattle(id: pokemonID) else { return nil }
-        return dto.levelUpMoves
+        let learned = dto.levelUpMoves
             .filter { MoveCatalog.move($0.name) != nil }
             .map { LearnEntry(move: $0.name, level: $0.level) }
+        // Moves that come with a form (Heat Rotom's Overheat).
+        return learned + (FormMoves.gained[pokemonID] ?? []).map { LearnEntry(move: $0, level: 1) }
     }
 
     /// Gym Leaders' moves this Pokémon can learn in the games. Nil offline.

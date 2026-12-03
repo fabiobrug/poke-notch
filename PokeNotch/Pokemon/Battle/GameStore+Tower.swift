@@ -143,6 +143,7 @@ extension GameStore {
         case nil:
             break
         }
+        pages += keyItemPages()
         objectWillChange.send()
         Task { await checkEvolution() }
         return GymBattleOutcome(pages: pages, badgePage: nil)

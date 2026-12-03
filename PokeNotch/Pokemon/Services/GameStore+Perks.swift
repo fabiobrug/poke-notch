@@ -41,6 +41,7 @@ extension GameStore {
         setUpBattles()
         setUpMega()
         setUpTrainers()
+        setUpBag()
         checkDexRewards()
         checkHatch()
         perksTick()
@@ -58,6 +59,7 @@ extension GameStore {
         streakEggCheck(now: now)
         challengeTick(now: now)
         leagueNetworkTick(now: now)
+        bagTick(now: now)
         // Worked 50 minutes straight: the partner breaks a sweat (once per block).
         let tired = needsBreak(now: now)
         if tired, !tiredNoticed { react(.sweat, duration: PartnerReaction.longDuration, now: now) }
@@ -91,11 +93,12 @@ extension GameStore {
     var candy: Int { extras.state.candy }
 
     /// Whether a Pokémon may be transferred (never the companion, team, expedition,
-    /// favorites or shinies).
+    /// favorites, shinies or a fusion).
     func canTransfer(_ mon: OwnedPokemon) -> Bool { !isProtected(mon) }
 
     private func isProtected(_ mon: OwnedPokemon) -> Bool {
         mon.isActive || mon.inTeam || mon.expeditionID != nil || mon.favorite || mon.isShiny
+            || isFused(mon)
     }
 
     /// Releases a Pokémon for candy. Its species stays registered in the Pokédex.

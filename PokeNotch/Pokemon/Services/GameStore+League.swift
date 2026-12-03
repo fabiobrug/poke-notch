@@ -179,6 +179,7 @@ extension GameStore {
             pages.append("Something is stirring… A legendary Pokémon has appeared before the new Champion!")
             pages.append("You received a Master Ball!")
         }
+        pages += keyItemPages()
         return GymBattleOutcome(pages: pages, badgePage: 1, trophy: true)
     }
 
@@ -188,6 +189,11 @@ extension GameStore {
     /// The region's legendary appears, to be caught with a Master Ball.
     private func spawnChampionPrize(speciesID: Int) async {
         let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: false)
+        addPrizeEncounter(speciesID: speciesID, resolved: resolved)
+    }
+
+    /// A legendary that waits for you, caught with a Master Ball.
+    func addPrizeEncounter(speciesID: Int, resolved: ResolvedPokemon?) {
         context.insert(PendingEncounter(
             pokemonID: resolved?.pokemonID ?? speciesID,
             speciesID: resolved?.speciesID ?? speciesID,

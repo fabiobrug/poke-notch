@@ -226,6 +226,7 @@ extension GameStore {
             "Your team gained \(xpEach) Exp. Points each!",
         ]
         pages += awardPrize(challenger, now: now)
+        pages += keyItemGift(from: challenger)
         objectWillChange.send()
         Task { await checkEvolution() }
         return GymBattleOutcome(pages: pages, badgePage: nil)

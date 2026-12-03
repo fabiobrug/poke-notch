@@ -82,6 +82,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     /// Evolutions put off with "Later" (Pokémon uuid → its level then): it's offered
     /// again at the next level.
     var evolutionLater: [String: Int] = [:]
+    /// Key Items, fusions and forms (see KeyItems.swift).
+    var bag = BagState()
 
     init() {}
 
@@ -130,6 +132,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         starterEggs = c.value(.starterEggs, or: [])
         leaderMoveCache = c.value(.leaderMoveCache, or: [:])
         evolutionLater = c.value(.evolutionLater, or: [:])
+        bag = c.value(.bag, or: BagState())
     }
 
     /// Adds to today's activity log.

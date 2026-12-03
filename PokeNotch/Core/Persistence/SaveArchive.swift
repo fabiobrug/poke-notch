@@ -165,7 +165,7 @@ nonisolated struct SaveArchive: Codable, Sendable {
 extension GameStore {
     /// Snapshot of the whole game (SwiftData + extras).
     func makeSaveArchive(now: Date = Date()) -> SaveArchive {
-        let pokemon = allOwned().map {
+        let pokemon = everyOwned().map {
             SaveArchive.PokemonRecord(
                 uuid: $0.uuid, pokemonID: $0.pokemonID, speciesID: $0.speciesID, name: $0.name,
                 nickname: $0.nickname, level: $0.level, currentXP: $0.currentXP, totalXP: $0.totalXP,
@@ -279,7 +279,7 @@ extension GameStore {
     func importSave(_ archive: SaveArchive) {
         writeAutomaticBackup(reason: "before-import")
 
-        for mon in allOwned() { context.delete(mon) }
+        for mon in everyOwned() { context.delete(mon) }
         for encounter in pendingEncounters() { context.delete(encounter) }
         for model in (try? context.fetch(FetchDescriptor<PlayerProgress>())) ?? [] { context.delete(model) }
         for model in (try? context.fetch(FetchDescriptor<DailyActivity>())) ?? [] { context.delete(model) }
@@ -348,6 +348,7 @@ extension GameStore {
         resyncLiveCounters()
         refresh()
         refreshEncounter()
+        findKeyItems()
         objectWillChange.send()
         Log.app.info("save imported (\(archive.pokemon.count) Pokémon)")
     }

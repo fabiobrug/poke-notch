@@ -353,6 +353,7 @@ final class GameStore: ObservableObject {
         currentEncounter = nil
         refresh()
         refreshEncounter()
+        findKeyItems()
         react(.joy, duration: PartnerReaction.longDuration)
     }
 
@@ -618,7 +619,18 @@ final class GameStore: ObservableObject {
 
     // MARK: - Queries
 
+    /// Everyone you have. A Pokémon fused inside another is away (see `everyOwned`).
     func allOwned() -> [OwnedPokemon] {
+        let everyone = everyOwned()
+        let bag = extras.state.bag
+        guard !bag.fusions.isEmpty else { return everyone }
+        let hosts = Dictionary(everyone.map { ($0.uuid.uuidString, $0.pokemonID) }, uniquingKeysWith: { a, _ in a })
+        let stored = bag.stored(hosts: hosts)
+        return everyone.filter { !stored.contains($0.uuid.uuidString) || $0.isActive || $0.inTeam }
+    }
+
+    /// Everyone in the save, the ones inside a fusion included (backups, new game).
+    func everyOwned() -> [OwnedPokemon] {
         let descriptor = FetchDescriptor<OwnedPokemon>(sortBy: [SortDescriptor(\.acquiredAt)])
         return (try? context.fetch(descriptor)) ?? []
     }
@@ -776,7 +788,7 @@ final class GameStore: ObservableObject {
     }
 
     /// Total prestige stars across all owned Pokémon.
-    func totalPrestigeStars() -> Int { allOwned().reduce(0) { $0 + $1.prestige } }
+    func totalPrestigeStars() -> Int { everyOwned().reduce(0) { $0 + $1.prestige } }
 
     /// Adds/removes a Pokémon from the team. The active companion is always in the
     /// team and can't be removed; nor can a Pokémon that's away on an expedition.
@@ -961,7 +973,7 @@ final class GameStore: ObservableObject {
         if !allOwned().isEmpty {
             guard writeAutomaticBackup(reason: "before-new-game", now: now) != nil else { return false }
         }
-        for mon in allOwned() { context.delete(mon) }
+        for mon in everyOwned() { context.delete(mon) }
         for encounter in pendingEncounters() { context.delete(encounter) }
         for progress in (try? context.fetch(FetchDescriptor<PlayerProgress>())) ?? [] { context.delete(progress) }
         for day in (try? context.fetch(FetchDescriptor<DailyActivity>())) ?? [] { context.delete(day) }

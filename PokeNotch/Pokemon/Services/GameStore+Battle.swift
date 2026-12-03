@@ -121,7 +121,7 @@ extension GameStore {
     /// the Pokémon can learn it; `badges` says whose moves you've earned (nil = don't
     /// check, for a friend's team).
     func moveset(pokemonID: Int, level: Int, types: [String], chosen: [String] = [],
-                 badges: Set<String>? = nil) async -> [BattleMove] {
+                 badges: Set<String>? = nil, form: ItemForm? = nil) async -> [BattleMove] {
         let learnset = await learnset(pokemonID: pokemonID)
         let learned = Set(MoveCatalog.learnable(learnset: learnset, level: level).map(\.id))
         // Only looked up when a leader's move was picked: most Pokémon never need it.
@@ -132,7 +132,8 @@ extension GameStore {
             lessons = lessons.filter(can.contains)
         }
         return MoveCatalog.moveset(learnset: learnset, level: level, types: types, chosen: chosen,
-                                   taught: lessons.compactMap(MoveCatalog.move))
+                                   taught: lessons.compactMap(MoveCatalog.move),
+                                   adapt: { FormMoves.adapt($0, pokemonID: pokemonID, types: types, form: form) })
     }
 
     // MARK: - Picking moves
@@ -150,7 +151,9 @@ extension GameStore {
 
     /// Everything `mon` can use right now (learned by its level), strongest first.
     func learnableMoves(for mon: OwnedPokemon) async -> [BattleMove] {
-        MoveCatalog.learnable(learnset: await learnset(pokemonID: mon.pokemonID), level: mon.level)
+        let form = currentForm(of: mon), pokemonID = mon.pokemonID, types = mon.types
+        return MoveCatalog.learnable(learnset: await learnset(pokemonID: pokemonID), level: mon.level)
+            .map { FormMoves.adapt($0, pokemonID: pokemonID, types: types, form: form) }
     }
 
     /// Gym Leaders' moves you can teach `mon`: your badges', if it can learn them.
@@ -166,7 +169,7 @@ extension GameStore {
     /// The four moves `mon` battles with (`level`: battles at a set level).
     func battleMoves(for mon: OwnedPokemon, level: Int? = nil) async -> [BattleMove] {
         await moveset(pokemonID: mon.pokemonID, level: level ?? mon.level, types: mon.types,
-                      chosen: chosenMoves(for: mon), badges: badges)
+                      chosen: chosenMoves(for: mon), badges: badges, form: currentForm(of: mon))
     }
 
     func combatant(for mon: OwnedPokemon) async -> Combatant {
@@ -190,8 +193,8 @@ extension GameStore {
     }
 
     /// Resolves a preview boss (sprite + types) for the picker. Nil offline.
-    func raidPreview(stars: Int) async -> ResolvedPokemon? {
-        try? await repository.resolve(idOrName: String(raidPreviewBossID(stars: stars)), shiny: false)
+    func raidPreview(stars: Int, boss: Int? = nil) async -> ResolvedPokemon? {
+        try? await repository.resolve(idOrName: String(boss ?? raidPreviewBossID(stars: stars)), shiny: false)
     }
 
     /// Damage multiplier: team type advantage × average level × raid badges.
@@ -210,11 +213,12 @@ extension GameStore {
         return RaidRules.teamAdvantage(teamTypes: homeTeam().map(\.types), bossTypes: raid.bossTypes)
     }
 
-    func startRaid(stars: Int) async {
+    /// `boss`: a special raid's (nil = today's boss for these stars).
+    func startRaid(stars: Int, boss: Int? = nil) async {
         guard raid == nil || raid?.status != .active else { return }
         isBusy = true
         defer { isBusy = false }
-        let speciesID = raidPreviewBossID(stars: stars)
+        let speciesID = boss ?? raidPreviewBossID(stars: stars)
         let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: false)
         let now = Date()
         // Ice synergy freezes the boss clock a little (longer raid window).
@@ -289,6 +293,7 @@ extension GameStore {
         extras.update {
             $0.candy += RaidRules.rewardCandy(stars: state.stars)
             $0.raidsWon += 1
+            $0.bag.raidsWon.insert(state.bossSpeciesID)
             $0.log { $0.battlesWon += 1 }
             $0.raid = nil
             $0.raidCatchSpeciesID = resolved?.speciesID ?? state.bossSpeciesID
@@ -361,6 +366,7 @@ extension GameStore {
         let firstWin = won && !badges.contains(gym.id)
         let xpEach = won ? (firstWin ? gym.winXP : gym.rematchXP) : gym.lossXP
         let candy = won ? (firstWin ? gym.firstWinCandy : gym.rematchCandy) : 0
+        let plates = BagProgress(extras.state).plateTypes
         let ids = Set(fighters)
         for mon in allOwned() where ids.contains(mon.uuid.uuidString) {
             xp.grant(xp: xpEach, to: mon)
@@ -384,6 +390,7 @@ extension GameStore {
             outcome.pages.append("That's all eight \(gym.region.name) badges! \(StarterEggs.professor(gym.region)) has an Egg for you.")
             outcome.pages.append("Pick it up in Gyms: it's next to the \(gym.region.name) badges.")
         }
+        if won { outcome.pages += keyItemPages(platesBefore: plates) }
         // Korrina, guardian of Mega Evolution (Shalour City), entrusts you with Lucarionite.
         if firstWin, gym.id == "kalos-korrina" {
             outcome.pages.append("Korrina: You and your Pokémon share a real bond. Take this — Lucarionite!")
