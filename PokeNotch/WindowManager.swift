@@ -181,6 +181,16 @@ final class WindowManager: NSObject {
         }
         .store(in: &cancellables)
 
+        // "Allow Keyboard Counting…" too.
+        gameStore.$keyboardBlocked
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshStatusMenu() }
+            }
+            .store(in: &cancellables)
+
         // "Update to PokeNotch 1.4.0…" comes and goes.
         updater.$available
             .dropFirst()
@@ -661,6 +671,9 @@ final class WindowManager: NSObject {
         menu.addItem(.separator())
         PokeDockController.shared?.addMenuItems(to: menu)
         menu.addItem(.separator())
+        if gameStore.keyboardBlocked {
+            menu.addItem(makeMenuItem(title: "Allow Keyboard Counting…", action: #selector(allowKeyboard), key: ""))
+        }
         menu.addItem(makeMenuItem(title: "Settings", action: #selector(openCompanionWindow), key: ","))
         if updater.isConfigured {
             menu.addItem(makeMenuItem(title: updater.available.map { "Update to PokeNotch \($0)…" } ?? "Check for Updates…",
@@ -679,6 +692,10 @@ final class WindowManager: NSObject {
     @objc private func toggleNotch() {
         settings.showNotch.toggle()
         refreshStatusMenu()
+    }
+
+    @objc private func allowKeyboard() {
+        gameStore.onKeyboardBlocked()
     }
 
     @objc private func checkForUpdates() {

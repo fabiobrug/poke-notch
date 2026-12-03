@@ -108,6 +108,9 @@ final class GameStore: ObservableObject {
     /// A newer PokeNotch ("1.4.0"), and what a click on its line does (see UpdaterController).
     @Published var updateReady: String?
     var onUpdate: () -> Void = {}
+    /// Typing EXP is on, but macOS isn't letting PokeNotch count keys (see KeyboardController).
+    @Published var keyboardBlocked = false
+    var onKeyboardBlocked: () -> Void = {}
     /// League Network news shown in the closed notch (one at a time, queued).
     @Published var leagueToast: LeagueToast?
     var leagueToastQueue: [LeagueToast] = []

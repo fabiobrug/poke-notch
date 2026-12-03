@@ -12,21 +12,52 @@ import Foundation
 import SwiftData
 import os
 
+/// What counts the keys (the event tap; a stand-in in tests).
+@MainActor
+protocol KeystrokeSource: AnyObject {
+    var isRunning: Bool { get }
+    @discardableResult func start() -> Bool
+    func stop()
+}
+
+extension KeyboardActivityTracker: KeystrokeSource {}
+
 @MainActor
 final class KeyboardController: ObservableObject {
     let permissions = PermissionManager()
-    private let tracker: KeyboardActivityTracker
+    private let tracker: KeystrokeSource
     private let game: GameStore
+    private let isGranted: @MainActor () -> Bool
+    private let askPermission: @MainActor () -> Void
+    private var retryTimer: Timer?
+    static let retryInterval: TimeInterval = 5
 
     /// True when the event tap is live and counting.
     @Published private(set) var isActive = false
 
     init(game: GameStore) {
         self.game = game
-        self.tracker = KeyboardActivityTracker(
+        let tracker = KeyboardActivityTracker(
             onCharacters: { [weak game] characters in game?.awardKeyboardCharacters(characters) }
         )
         tracker.onLive = { [weak game] characters in game?.registerLiveKeystrokes(characters) }
+        self.tracker = tracker
+        let permissions = permissions
+        isGranted = {
+            permissions.refresh()
+            return permissions.keyboardGranted
+        }
+        askPermission = { permissions.requestInputMonitoring() }
+        game.onKeyboardBlocked = { [weak self] in self?.permissions.openInputMonitoringSettings() }
+    }
+
+    /// For tests: no event tap and no macOS prompts.
+    init(game: GameStore, source: KeystrokeSource, isGranted: @escaping @MainActor () -> Bool,
+         askPermission: @escaping @MainActor () -> Void) {
+        self.game = game
+        tracker = source
+        self.isGranted = isGranted
+        self.askPermission = askPermission
     }
 
     var isEnabled: Bool { game.xp.gameSettings().keyboardTrackingEnabled }
@@ -35,7 +66,8 @@ final class KeyboardController: ObservableObject {
     func startIfEnabled() {
         Log.keyboard.notice("startIfEnabled: enabled=\(self.isEnabled)")
         guard isEnabled else { return }
-        attemptStart()
+        // It was on before: macOS may have forgotten this app after an update.
+        if !attemptStart() { askPermission() }
     }
 
     /// Toggling from Settings: persist the flag, then attempt the tap (which also
@@ -59,8 +91,7 @@ final class KeyboardController: ObservableObject {
                 permissions.requestInputMonitoring()
             }
         } else {
-            tracker.stop()
-            isActive = false
+            stop()
         }
     }
 
@@ -71,8 +102,18 @@ final class KeyboardController: ObservableObject {
     }
 
     func stop() {
+        retryTimer?.invalidate()
+        retryTimer = nil
         tracker.stop()
         isActive = false
+        if game.keyboardBlocked { game.keyboardBlocked = false }
+    }
+
+    /// While it's blocked: starts by itself as soon as macOS allows it. Looking at the
+    /// permission never asks the user anything.
+    func retry() {
+        guard isEnabled, !tracker.isRunning else { return updateActive() }
+        if isGranted() { attemptStart() }
     }
 
     @discardableResult
@@ -86,5 +127,17 @@ final class KeyboardController: ObservableObject {
 
     private func updateActive() {
         isActive = tracker.isRunning
+        let blocked = isEnabled && !tracker.isRunning
+        if game.keyboardBlocked != blocked { game.keyboardBlocked = blocked }
+        if !blocked {
+            retryTimer?.invalidate()
+            retryTimer = nil
+        } else if retryTimer == nil {
+            let timer = Timer(timeInterval: Self.retryInterval, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.retry() }
+            }
+            retryTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
     }
 }

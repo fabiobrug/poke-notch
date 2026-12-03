@@ -97,7 +97,7 @@ struct ProductivitySettingsView: View {
                     Button("Open Input Monitoring") { keyboard.permissions.openInputMonitoringSettings() }
                         .controlSize(.small)
                 }
-                Text("Enable **PokeNotch** under System Settings ▸ Privacy & Security ▸ Accessibility (or Input Monitoring), then click Start. If it still won't count, quit and reopen PokeNotch.")
+                Text("Turn **PokeNotch** on under System Settings ▸ Privacy & Security ▸ Input Monitoring (and Accessibility, if it's listed). Already on? Turn it **off and on again**: macOS can forget it after an update. If it still won't count, quit and reopen PokeNotch.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }

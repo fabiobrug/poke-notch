@@ -106,8 +106,14 @@ extension GameStore {
     /// What the text box says on the home screen, in the games' voice.
     func homeStatus(now: Date) -> CompanionStatus {
         let name = activePokemon()?.displayName ?? "Your Pokémon"
-        // Takes turns with everything else.
-        if let version = updateReady, StatusRotation.isAnnouncing(at: now) {
+        // Both take turns with everything else, and with each other.
+        let announcing = StatusRotation.isAnnouncing(at: now)
+        if keyboardBlocked, announcing {
+            return CompanionStatus(icon: "exclamationmark.triangle.fill",
+                                   title: "Your typing isn't earning Exp. Points! Click here, then turn PokeNotch off and on in Input Monitoring.",
+                                   onClick: onKeyboardBlocked)
+        }
+        if let version = updateReady, announcing != keyboardBlocked {
             return CompanionStatus(icon: "arrow.down.circle.fill",
                                    title: "PokeNotch \(version) is out! Click here to update. Your save is kept.", onClick: onUpdate)
         }
