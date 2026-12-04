@@ -149,9 +149,13 @@ final class WindowManager: NSObject {
     // MARK: - Observation
 
     private func observeSettings() {
+        // These sinks read the settings back (applyVisibility, the menu…), so
+        // they wait until the new value is stored: read too early, "Show
+        // PokeNotch" on hid the notch and off showed one that never opened.
         settings.$showNotch
             .dropFirst()
             .removeDuplicates()
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.applyVisibility()
@@ -163,6 +167,7 @@ final class WindowManager: NSObject {
         settings.$launchAtLogin
             .dropFirst()
             .removeDuplicates()
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.applyLaunchAtLoginPreference() }
             }
@@ -176,6 +181,7 @@ final class WindowManager: NSObject {
             settings.$expandedWidth.dropFirst().map { _ in () },
             settings.$expandedHeight.dropFirst().map { _ in () }
         )
+        .afterStored()
         .sink { [weak self] _ in
             MainActor.assumeIsolated { self?.updateNotchFrame(animated: false) }
         }
@@ -204,6 +210,7 @@ final class WindowManager: NSObject {
         appState.$isExpanded
             .dropFirst()
             .removeDuplicates()
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshStatusMenu() }
             }
@@ -212,6 +219,7 @@ final class WindowManager: NSObject {
         settings.$hasCompletedOnboarding
             .dropFirst()
             .removeDuplicates()
+            .afterStored()
             .sink { [weak self] completed in
                 MainActor.assumeIsolated {
                     if completed {

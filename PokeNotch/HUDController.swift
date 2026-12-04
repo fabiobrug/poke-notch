@@ -106,8 +106,11 @@ final class HUDController: ObservableObject {
     // MARK: - State plumbing
 
     private func observeSettings() {
+        // applySystemHUDHidingPreference reads the settings back: wait until
+        // they hold the new values, or the switches work the wrong way round.
         Publishers.CombineLatest(settings.$showHUDOnNotch, settings.$showNotch)
             .dropFirst()
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.applySystemHUDHidingPreference() }
             }

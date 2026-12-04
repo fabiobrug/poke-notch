@@ -56,19 +56,24 @@ final class EventCountdownController: ObservableObject {
     }
 
     func start() {
+        // recompute() reads the calendar and settings back: wait until they
+        // hold the new values, or the countdown lags one change behind.
         calendar.$events
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.recompute() }
             }
             .store(in: &cancellables)
 
         settings.$eventCountdownEnabled
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.recompute() }
             }
             .store(in: &cancellables)
 
         settings.$eventCountdownThresholdMinutes
+            .afterStored()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.recompute() }
             }
