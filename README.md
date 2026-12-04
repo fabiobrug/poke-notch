@@ -520,6 +520,9 @@ From 1.3.1 on, the first launch of a new version also writes a backup of your ga
 **I opened PokeNotch and nothing shows up.**
 It has no Dock icon. It lives in the notch (hover over it) and in a **Poké Ball icon in the menu bar**, top right. That icon opens **Settings** (⌘,) and **Quit PokeNotch**. To open it when your Mac starts: **Settings ▸ General ▸ Launch at Login**.
 
+**The notch disappeared, or it won't open.**
+**Settings ▸ General ▸ Something Not Working?** has two buttons that keep your game: **Restart PokeNotch** quits it and opens it again, and **Reset Settings to Default** puts the notch's settings back as they came. Your save, the PokéDock, your GitHub token, Launch at Login and the macOS permissions stay as they are. Up to 2.0.2, the **Show PokeNotch** switch worked backwards: if you touched it, leave it on, then quit PokeNotch and open it again.
+
 **macOS says it "could not verify PokeNotch is free of malware", or that it's "damaged".**
 Expected for an app that isn't notarized. See [If macOS says it can't verify PokeNotch](#if-macos-says-it-cant-verify-pokenotch).
 

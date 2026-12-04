@@ -177,4 +177,6 @@ Se a digitação parar de dar EXP depois de atualizar, desligue e ligue o PokeNo
 
 ## 10. Ainda com problema?
 
+**O notch sumiu ou não abre?** Em **Settings ▸ General ▸ Something Not Working?** tem dois botões que não mexem no seu jogo: **Restart PokeNotch** fecha o app e abre de novo, e **Reset Settings to Default** volta os ajustes do notch ao padrão. O save, o PokéDock, o token do GitHub, o Launch at Login e as permissões do macOS continuam como estão. Até a versão 2.0.2, a chave **Show PokeNotch** funcionava ao contrário: se você mexeu nela, deixe ligada, saia do PokeNotch (barra de menus ▸ **Quit PokeNotch**) e abra de novo.
+
 Abra uma issue em **[github.com/kizzcross/poke-notch/issues](https://github.com/kizzcross/poke-notch/issues)** contando o que aconteceu, a versão do macOS e a do PokeNotch (Settings ▸ About). Um print ou uma foto da tela ajuda muito.
