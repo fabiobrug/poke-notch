@@ -157,21 +157,32 @@ final class EvolutionService {
     /// to their regional line). Empty when its form can't be identified offline,
     /// so a regional form never evolves down the default line by mistake.
     /// A default form that can evolve into a regional one (Pikachu → Alolan Raichu)
-    /// does so by its own fixed roll, so the prompt already shows what it becomes.
+    /// or a look the games give by nature (Toxel → Low Key Toxtricity) does so by
+    /// its own fixed roll, so the prompt already shows what it becomes.
     func candidates(for pokemon: EvolutionSubject) async -> [EvolutionCandidate] {
         guard RegionalForms.isAlternateForm(pokemonID: pokemon.pokemonID) else {
-            return await candidates(speciesID: pokemon.speciesID).map { candidate in
-                guard let regional = candidate.regionalFormName, candidate.toFormName == nil,
-                      RegionalForms.evolvesRegionally(pokemon: pokemon.id, into: regional) else { return candidate }
-                var c = candidate
-                c.toFormName = regional
-                return c
-            }
+            return Self.rolledForms(await candidates(speciesID: pokemon.speciesID), pokemon: pokemon.id)
         }
         guard let form = await repository.formName(pokemonID: pokemon.pokemonID, speciesID: pokemon.speciesID) else {
             return []
         }
         return await candidates(speciesID: pokemon.speciesID, form: form)
+    }
+
+    /// Each default-form candidate with the look this Pokémon's fixed rolls give it:
+    /// its regional form (RegionalForms.evolvesRegionally), else a hidden one
+    /// (HiddenForms), else the usual form.
+    nonisolated static func rolledForms(_ candidates: [EvolutionCandidate], pokemon id: UUID) -> [EvolutionCandidate] {
+        candidates.map { candidate in
+            guard candidate.toFormName == nil else { return candidate }
+            var c = candidate
+            if let regional = candidate.regionalFormName, RegionalForms.evolvesRegionally(pokemon: id, into: regional) {
+                c.toFormName = regional
+            } else if let hidden = HiddenForms.form(for: id, becoming: candidate.toSpeciesID) {
+                c.toFormName = hidden
+            }
+            return c
+        }
     }
 
     func candidates(for pokemon: OwnedPokemon) async -> [EvolutionCandidate] {

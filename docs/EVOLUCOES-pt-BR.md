@@ -254,4 +254,6 @@ Um Pokémon que já é de uma forma regional segue a linha dele. Por exemplo, um
 
 ## Pokémon com várias aparências
 
-Nos jogos, alguns Pokémon podem evoluir para mais de uma aparência, como Lycanroc, Toxtricity, Alcremie, Wormadam, Meowstic e Urshifu. No PokeNotch eles sempre evoluem para a aparência padrão. O Rockruff evolui de dia, para o Lycanroc do Meio-dia.
+Nos jogos, o Toxel vira Toxtricity Amped (amarelo) ou Toxtricity Low Key (azul), de acordo com a natureza dele. O PokeNotch não tem naturezas, então cada Toxel ganha um sorteio: mais ou menos metade evolui para o Low Key, como nos jogos. Isso é decidido uma vez só para cada Toxel: perguntar de novo não muda nada. Os Toxtricity selvagens também podem vir de qualquer um dos dois jeitos.
+
+Nos jogos, outros Pokémon também podem evoluir para mais de uma aparência, como Lycanroc, Alcremie, Wormadam, Meowstic e Urshifu. No PokeNotch eles sempre evoluem para a aparência padrão. O Rockruff evolui de dia, para o Lycanroc do Meio-dia.

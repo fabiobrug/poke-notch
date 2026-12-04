@@ -173,7 +173,11 @@ final class EncounterService {
                                             rolls: { Double.random(in: 0..<1) })
         }
         let isShiny = odds > 0 && Int.random(in: 1...odds) == 1
-        let form = await regionalForm(speciesID: speciesID, filter: formFilter)
+        // A regional form, else a look the games give by nature (Low Key Toxtricity).
+        var form = await regionalForm(speciesID: speciesID, filter: formFilter)
+        if form == nil, formFilter != .keepDefault {
+            form = HiddenForms.wildForm(speciesID: speciesID, roll: Double.random(in: 0..<1))
+        }
 
         if let resolved = try? await repository.resolve(idOrName: form ?? String(speciesID), shiny: isShiny) {
             let encounter = PendingEncounter(

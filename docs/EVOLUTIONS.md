@@ -254,4 +254,6 @@ A Pokémon that is already a regional form follows its own line. For example, an
 
 ## Pokémon with several looks
 
-Some Pokémon can evolve into more than one look in the games, such as Lycanroc, Toxtricity, Alcremie, Wormadam, Meowstic and Urshifu. In PokeNotch they always evolve into the standard look. Rockruff evolves by day, into Midday Lycanroc.
+In the games, Toxel becomes Amped Toxtricity (yellow) or Low Key Toxtricity (blue), depending on its nature. PokeNotch has no natures, so each Toxel gets a draw instead: about half evolve into Low Key, like in the games. It's decided once for each Toxel, so asking again doesn't change it. Wild Toxtricity can be either look too.
+
+Other Pokémon can evolve into more than one look in the games, such as Lycanroc, Alcremie, Wormadam, Meowstic and Urshifu. In PokeNotch they always evolve into the standard look. Rockruff evolves by day, into Midday Lycanroc.
