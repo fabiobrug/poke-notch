@@ -4,8 +4,9 @@
 //
 //  Chooses which wild Pokémon can appear. Base/default species only (national dex
 //  ids stay within generation ranges, so alt forms / megas / gigantamax — all id
-//  >= 10000 — are naturally excluded). Rarity is simplified: legendaries/mythicals
-//  are "very rare"; everything else is uniform for the MVP.
+//  >= 10000 — are naturally excluded). Legendaries/mythicals are "very rare"; the
+//  rest is drawn among the species that can be met at the encounter's level, with
+//  the rare lines less often (see WildLevels).
 //
 //  Pure value logic (deterministic given the random rolls) — unit tested.
 //
@@ -26,7 +27,7 @@ nonisolated struct PokemonPool: Sendable {
         494, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649,       // Gen V
         716, 717, 718, 719, 720, 721,                                // Gen VI
         772, 773, 785, 786, 787, 788, 789, 790, 791, 792, 800, 801, 802, 807, 808, 809, // Gen VII
-        888, 889, 890, 891, 892, 894, 895, 896, 897, 898, 905,       // Gen VIII
+        888, 889, 890, 891, 892, 893, 894, 895, 896, 897, 898, 905,  // Gen VIII
         1001, 1002, 1003, 1004, 1007, 1008, 1009, 1010, 1014, 1015, 1016, 1017,
         1020, 1021, 1022, 1023, 1024, 1025,                          // Gen IX
     ]
@@ -64,6 +65,21 @@ nonisolated struct PokemonPool: Sendable {
     func pickLegendary(indexRoll: Double) -> Int? {
         guard !legendary.isEmpty else { return nil }
         return legendary[index(indexRoll, count: legendary.count)]
+    }
+
+    /// A non-legendary species that can be met at `level` (rare lines less often).
+    /// `roll` is in [0, 1).
+    func pick(level: Int, roll: Double) -> Int {
+        WildLevels.pick(from: allowed, level: level, roll: roll) ?? allowed.first ?? 1
+    }
+
+    /// A legendary that can be met at `level` (Cosmoem before Solgaleo); any of
+    /// them when none fits. Nil when the generations you play have none.
+    func pickLegendary(level: Int, indexRoll: Double) -> Int? {
+        let fitting = legendary.filter { WildLevels.fits($0, level: level) }
+        let list = fitting.isEmpty ? legendary : fitting
+        guard !list.isEmpty else { return nil }
+        return list[index(indexRoll, count: list.count)]
     }
 
     private func index(_ roll: Double, count: Int) -> Int {

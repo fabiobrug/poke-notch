@@ -77,6 +77,13 @@ nonisolated struct EncounterContext: Sendable, Equatable {
     var megaTypes: [String] = []
 
     static let neutral = EncounterContext()
+
+    /// The context for an encounter at `level`: events fitted to it (see GameEvent.fitted).
+    func fitted(level: Int, lastSpeciesID: Int = 1025) -> EncounterContext {
+        var copy = self
+        copy.events = events.compactMap { $0.fitted(level: level, lastSpeciesID: lastSpeciesID) }
+        return copy
+    }
 }
 
 nonisolated enum EncounterFlavor: Sendable, Equatable {
@@ -145,12 +152,12 @@ nonisolated enum EncounterBias {
         return .none
     }
 
-    /// Picks a species of `type` from the PokéAPI list, limited to the encounter pool.
-    static func pickSpecies(from typeSpecies: [Int], pool: PokemonPool, roll: Double) -> Int? {
+    /// Picks a species of `type` from the PokéAPI list, limited to the encounter pool
+    /// and to the species that can be met at `level` (rare lines less often). Nil
+    /// when none fits: the encounter is an ordinary one then.
+    static func pickSpecies(from typeSpecies: [Int], pool: PokemonPool, level: Int = 100, roll: Double) -> Int? {
         let allowed = Set(pool.allowed)
-        let candidates = typeSpecies.filter { allowed.contains($0) }
-        guard !candidates.isEmpty else { return nil }
-        return candidates[index(roll, candidates.count)]
+        return WildLevels.pick(from: typeSpecies.filter { allowed.contains($0) }, level: level, roll: roll)
     }
 
     private static func index(_ roll: Double, _ count: Int) -> Int {

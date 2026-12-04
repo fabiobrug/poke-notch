@@ -32,6 +32,16 @@ nonisolated struct GameEvent: Sendable, Equatable, Identifiable {
         copy.featuredSpecies = featuredSpecies.filter { $0 <= last }
         return copy.featuredSpecies.isEmpty && boostedTypes.isEmpty ? nil : copy
     }
+
+    /// The event for an encounter at `level`: each featured species steps down its
+    /// line until it fits ("Gible and Gabite" at level 10 is all Gible), and the
+    /// ones with nothing that fits (Lapras at 10) drop out. Nil when that leaves
+    /// nothing to find.
+    func fitted(level: Int, lastSpeciesID: Int = 1025) -> GameEvent? {
+        var copy = self
+        copy.featuredSpecies = featuredSpecies.compactMap { WildLevels.fitDown($0, level: level, lastSpeciesID: lastSpeciesID)?.id }
+        return copy.featuredSpecies.isEmpty && boostedTypes.isEmpty ? nil : copy
+    }
 }
 
 /// When an event is on.
@@ -369,9 +379,13 @@ nonisolated enum SeasonalEvents {
         (443, "Gible"), (935, "Charcadet"), (957, "Tinkatink"), (971, "Greavard"),
     ]
 
-    static func outbreak(on date: Date, calendar: Calendar = .current) -> GameEvent {
+    /// `level`: only species that can be met there break out (the outbreak on the
+    /// Partner screen is always one you can catch).
+    static func outbreak(on date: Date, calendar: Calendar = .current, level: Int = 100) -> GameEvent {
         let day = EventDates.dayNumber(of: date, calendar: calendar)
-        let mon = outbreakSpecies[cycle(day, outbreakSpecies.count)]
+        let fitting = outbreakSpecies.filter { WildLevels.fits($0.id, level: level) }
+        let list = fitting.isEmpty ? outbreakSpecies : fitting
+        let mon = list[cycle(day, list.count)]
         return GameEvent(id: "outbreak-\(day)", name: "Outbreak",
                          detail: "\(mon.name) outbreak! Lots of \(mon.name) are appearing, but only today.",
                          icon: "exclamationmark.bubble.fill", boostedTypes: [], featuredSpecies: [mon.id],
@@ -447,15 +461,16 @@ nonisolated enum SeasonalEvents {
     // MARK: What's on
 
     /// Everything on at `date`, rarest first: festivals, the swarm, the weekend or
-    /// work day, the hour, then the day's outbreak.
-    static func active(on date: Date, calendar: Calendar = .current) -> [GameEvent] {
+    /// work day, the hour, then the day's outbreak (among the species that can be
+    /// met at `outbreakLevel`).
+    static func active(on date: Date, calendar: Calendar = .current, outbreakLevel: Int = 100) -> [GameEvent] {
         let year = calendar.component(.year, from: date)
         func on(_ rules: [EventRule]) -> [GameEvent] {
             rules.filter { $0.when.contains(date, calendar: calendar) }.map { $0.event(year: year) }
         }
         return on(festivals) + [lunarNewYear(on: date, calendar: calendar)].compactMap { $0 } + on(swarms)
             + [communityDay(on: date, calendar: calendar)].compactMap { $0 } + on(weekly)
-            + [outbreak(on: date, calendar: calendar)]
+            + [outbreak(on: date, calendar: calendar, level: outbreakLevel)]
     }
 
     private static func cycle(_ n: Int, _ count: Int) -> Int { ((n % count) + count) % count }
