@@ -49,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var pokeDock = PokeDockController(hub: .shared, game: gameStore, calendar: calendar, nowPlaying: nowPlaying)
     private var didStartServices = false
     private var dailyBackup: AnyCancellable?
+    #if DEBUG
+    private var debugSpawnObserver: NSObjectProtocol?
+    #endif
     private lazy var windowManager = WindowManager(
         settings: settings,
         appState: appState,
@@ -111,6 +114,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      isHoliday: CalendarService.holidayKeywords.contains { calendarTitle.contains($0) })
             }
         }
+        #if DEBUG
+        // Debug builds only: posting "PokeNotch.debug.spawnEncounter" (a local
+        // distributed notification, no port) spawns a wild Pokémon right away, to
+        // check the capture flow without waiting for a milestone.
+        debugSpawnObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("PokeNotch.debug.spawnEncounter"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let game = self?.gameStore else { return }
+                Task { await game.debugSpawnEncounter() }
+            }
+        }
+        #endif
         didStartServices = true
     }
 

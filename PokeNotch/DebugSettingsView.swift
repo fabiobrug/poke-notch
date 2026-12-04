@@ -25,6 +25,7 @@ struct DebugSettingsView: View {
     @EnvironmentObject var airDrop: AirDropController
     @EnvironmentObject var liveActivities: LiveActivityController
     @EnvironmentObject var notchTimer: NotchTimerController
+    @EnvironmentObject var game: GameStore
 
     var body: some View {
         Form {
@@ -36,6 +37,12 @@ struct DebugSettingsView: View {
                         .frame(minWidth: 160)
                 }
                 .buttonStyle(.bordered)
+            }
+
+            Section("Pokémon") {
+                testButton("Wild Pokémon", systemImage: "leaf.fill") {
+                    Task { await game.debugSpawnEncounter() }
+                }
             }
 
             Section("Battery") {
