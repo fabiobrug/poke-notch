@@ -148,6 +148,8 @@ Se o notch do PokeNotch parecer deslocado ou com ícones "escondidos" embaixo do
 
 Seu jogo **não fica dentro do app**. Ele fica em `~/Library/Application Support/PokeNotch`, então trocar o app não mexe nos seus Pokémon, insígnias e progresso.
 
+A atualização que dá nível aos Pokémon selvagens mantém o nível dos Pokémon que você já tem. Um selvagem que ainda está esperando no notch ganha um nível quando aparecer.
+
 **A partir da versão depois da 1.3.7, o PokeNotch se atualiza sozinho.** Uma vez por dia ele vê se tem versão nova. Quando tem, a caixa de texto do notch avisa: clique nela (ou em **barra de menus ▸ Update to PokeNotch…**) e depois em **Install Update** (*Instalar Atualização*). Nada é instalado sem o seu clique, e o macOS não pede pra liberar o app de novo. Pra desligar: **Settings ▸ About**.
 
 Se você está na 1.3.7 ou mais antiga, atualize à mão uma última vez:

@@ -47,6 +47,7 @@
 - **A partner in the notch.** Pick a starter from any generation. It idles by the camera, runs while you type fast, jumps when you commit, naps when you're away and sleeps at night.
 - **Work earns EXP.** Each keystroke counts toward EXP (only the count is kept, never what you type). GitHub commits, merged PRs, reviews and closed issues count too. Level up, evolve, and raise friendship.
 - **Catch them all while you work.** Wild Pokémon appear at milestones, with night spawns, over 50 festivals a year, monthly swarms, daily outbreaks, Community Days and shinies. You catch them with a Poké Ball throw in the notch.
+- **Wild Pokémon grow with you.** Every wild Pokémon has a level that follows your team. On day one you meet a Bagon, never a Salamence, and legendaries wait until you've earned eight badges.
 - **A real game underneath.** Raids, Gyms, the Elite Four and Champion, a Battle Tower, trainers who challenge you on the road, Mega Evolution, eggs, a PC Box, and a regional Pokédex with rewards.
 - **Battles that look like the DS games.** Real battle backgrounds, your Pokémon seen from behind, the light HP boxes, the white text box and the HGSS party screen.
 - **Your own gym after the League.** Beat a region's League and found a gym there. Challengers arrive while you work, and you climb from Gym Leader to the Elite Four and Champion.
@@ -104,7 +105,7 @@ Hover the notch to open it. The menu under the camera has **League** (once you'v
 | Type (anywhere on the Mac) | EXP and Pokéwalker steps. Held keys don't count. |
 | Commit, merge a PR, review, close an issue | A big EXP boost (each one counts once) |
 | Keep a daily streak | Mystery Eggs, candy and Community Day odds |
-| Hit EXP milestones | A wild Pokémon appears in the notch |
+| Hit EXP milestones | A wild Pokémon at your team's level appears in the notch |
 | Spend time together and pet it | Friendship, which unlocks friendship evolutions |
 
 Evolutions use real PokéAPI rules: level, friendship, time of day and branches (Eevee → Espeon by day, Umbreon by night). Your whole team can evolve, not only your partner, and nobody evolves without asking you first. When a different evolution is still to come, the screen says so: Scyther is offered Kleavor at level 30, and you're told that Scizor comes at level 36.
@@ -112,6 +113,25 @@ Evolutions use real PokéAPI rules: level, friendship, time of day and branches 
 **No stones, no trading, and every evolution is still yours to get.** Pokémon that need a stone or a trade in the games evolve by level here. For example, Pikachu becomes Raichu at level 30, with no Thunder Stone needed. See [every evolution that works differently](docs/EVOLUTIONS.md).
 
 > 🇧🇷 **Em português:** veja [todas as evoluções que mudaram](docs/EVOLUCOES-pt-BR.md).
+
+### Wild Pokémon at the right level
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/notch-wild-level.png" alt="A wild level 31 Shelgon in the notch"></td>
+    <td width="50%">
+      <b>Every wild Pokémon has a level, and it follows your team.</b> When your team is level 10, most wild Pokémon are between levels 7 and 10. Catch one and it joins you at that level, ready to battle.
+      <br><br>
+      Each species also has a lowest level it can show up at: the level it evolves at here, and a higher one for strong Pokémon. You won't find a level 3 Salamence, but you can find a Bagon. Salamence waits until your team is around level 50, and it stays rare, like Dragonite, Tyranitar, the Ultra Beasts and the Paradox Pokémon.
+      <br><br>
+      In the picture, a wild Shelgon at level 31. Bagon evolves at 30, so Shelgon never shows up below that.
+    </td>
+  </tr>
+</table>
+
+- **Some show up already evolved.** Once you're past a Pokémon's evolution level, it may come evolved. A Caterpie met at level 40 can already be a Butterfree.
+- **Legendaries start showing up after your first eight badges,** at level 50 or more. Until then, the legendary milestones and the surprise legendaries wait for you. A Champion's prize comes at the level of the Champion you beat.
+- **Your save carries over.** The Pokémon you already caught keep their levels, and a wild Pokémon still waiting in the notch gets a fair level when it shows up.
 
 ### Battles
 
@@ -154,11 +174,11 @@ Battles look like the DS games: a real battle background, your Pokémon seen fro
 
 - **Moves from Gym Leaders:** all 64 leaders teach a different move. Use it as many times as you like, on any Pokémon that can learn it in the games. Badges you already have count too.
 - **Starter Eggs:** earn a region's eight badges and choose your Egg in Gyms. There's one for every region.
-- **Raids:** shields that only commits break, enrage at 25% HP and a 72h timer. Catch the boss when it falls.
+- **Raids:** shields that only commits break, enrage at 25% HP and a 72h timer. Catch the boss when it falls, at its raid level: 12 for 1★, 20 for 2★, 35 for 3★, 50 for 4★ and 65 for 5★. The stronger raids open as you go. You need your first badge for 2★, three badges for 3★, eight for 4★ and a Champion title for 5★.
 - **Gyms and the League:** set who leads with **Order**. In the League, your HP carries over from battle to battle.
 - **Trainers on the road:** while you type, a trainer may challenge you. Win for EXP, items such as X Attack, X Speed and Lucky Egg, and Eggs.
 - **The Bag:** pick a Key Item, pick a Pokémon and click **Use**. Separate them any time, and the one inside comes back exactly as it was. See [every Key Item and where to find it](docs/KEY_ITEMS.md). (🇧🇷 [em português](docs/ITENS-CHAVE-pt-BR.md))
-- **Special raids:** with Zekrom or Reshiram on your side, Kyurem comes for a 5-star raid. Necrozma and Calyrex have theirs too.
+- **Special raids:** once you're a Champion, Kyurem comes for a 5-star raid when Zekrom or Reshiram is on your side. Necrozma and Calyrex have theirs too.
 - **Mega Evolution:** the Mega Ring and Mega Stones, plus the Mega Gauge, which fills from keys, commits and PRs.
 - **Your team:** carry six Pokémon from day one. No slots to unlock.
 - **Moves:** pick the four moves each Pokémon battles with from the Party: the ones it learned and the ones Gym Leaders gave you. They're used in every battle.
@@ -477,6 +497,8 @@ If a commit doesn't count, check these:
 
 Your game doesn't live inside the app. It's in `~/Library/Application Support/PokeNotch`, so replacing the app never touches your Pokémon, badges or progress.
 
+The update that gives wild Pokémon levels keeps the levels of the Pokémon you already have. A wild Pokémon still waiting in the notch gets a level when it shows up.
+
 **From the version after 1.3.7, PokeNotch updates itself.** Once a day it checks for a newer version. When there is one, the text box in the notch says so: click it (or **menu bar icon ▸ Update to PokeNotch…**), then **Install Update**. Nothing is installed without your click, and macOS doesn't ask you to allow the app again. To turn the check off: **Settings ▸ About**.
 
 On 1.3.7 or older, update by hand one last time:
@@ -566,13 +588,13 @@ Releases are built and published by GitHub Actions when a `v*` tag is pushed. Se
 | --- | --- |
 | **Notch** | A non-activating `NSPanel` over the hardware notch. SwiftUI views animate one notch shape between collapsed, expanded, music, HUD and event states. |
 | **Game** | `GameStore` on top of a versioned **SwiftData** schema. Small extras (dock prefs, Pokétch state) live in a tolerant `extras.json`. |
-| **Pokémon data** | `PokeAPIClient` with an on-disk TTL cache, an evolution graph and sprite cache, plus cries. Nothing from the games is bundled. |
+| **Pokémon data** | `PokeAPIClient` with an on-disk TTL cache, an evolution graph and sprite cache, plus cries. No art or sound is bundled. A small table of who evolves from whom and base stat totals (made from the PokéAPI by `scripts/make-species-facts.swift`) ships with the app, so wild levels work offline. |
 | **Productivity** | A listen-only `CGEventTap` (counts only) and a GitHub poller, both feeding `XPService` → levels, evolutions and encounters. |
 | **PokéDock** | Its own panels at Dock level, with a 60 Hz pointer poll for magnification and auto-hide. It's `.transient` so it disappears in Mission Control. Looks are drawn with Liquid Glass (`glassEffect`), behind-window blur or solid paint. |
 | **Pokétch** | One `PoketchHub` that samples CPU, memory, network, battery and SMC fans only while something is on screen. Each app's rules are pure, tested logic. |
 | **Media** | `MediaRemote` through an Apple-signed helper process, so it works with Music, Spotify and browsers. |
 
-The project has close to **400 tests** (Swift Testing) covering the rules, XP, evolutions, battles, the save format and the dock layout.
+The project has over **650 tests** (Swift Testing) covering the rules, XP, evolutions, battles, the save format and the dock layout.
 
 ```bash
 xcodebuild -project PokeNotch.xcodeproj -scheme PokeNotch \
