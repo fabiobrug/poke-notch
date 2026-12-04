@@ -149,15 +149,10 @@ extension GameStore {
         return GymBattleOutcome(pages: pages, badgePage: nil)
     }
 
-    /// The 49-streak prize: a guaranteed shiny wild encounter.
+    /// The 49-streak prize: a guaranteed shiny wild encounter, at reward level.
     private func spawnTowerShiny() async {
-        let pool = PokemonPool(maxGeneration: xp.gameSettings().maxGeneration)
-        guard let species = pool.allowed.randomElement(),
-              let resolved = try? await repository.resolve(idOrName: String(species), shiny: true) else { return }
-        context.insert(PendingEncounter(
-            pokemonID: resolved.pokemonID, speciesID: resolved.speciesID, name: resolved.name, isShiny: true,
-            spriteLocalPath: resolved.spriteLocalPath, evolutionChainID: resolved.evolutionChainID,
-            types: resolved.types, milestoneXP: -1, captureRate: resolved.captureRate))
+        prepareEncounterSinks()
+        await encounters.spawnShinyReward(settings: xp.gameSettings(), wild: wildProgress(), context: context)
         save()
         refreshEncounter()
     }

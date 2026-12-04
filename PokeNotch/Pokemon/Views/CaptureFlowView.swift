@@ -43,6 +43,8 @@ struct CaptureFlowView: View {
     var ball: PokeballStyle = .poke
     /// Why it showed up ("Community Day", "Found near your Rust code").
     var note: String? = nil
+    /// Its level (it joins your Box at this level).
+    var level: Int? = nil
 
     static let baseAttempts = 3
 
@@ -133,6 +135,15 @@ struct CaptureFlowView: View {
                     Image(systemName: "crown.fill").font(.system(size: 8)).foregroundStyle(Color(hex: 0xB07818))
                 }
                 Text(name).font(.poke(12)).dsText().lineLimit(1).minimumScaleFactor(0.7)
+                if let level {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text("Lv").font(.poke(8))
+                        Text("\(level)").font(.poke(11).monospacedDigit())
+                    }
+                    .dsText()
+                    .fixedSize()
+                    .help("It joins your Box at level \(level)")
+                }
                 if encounter?.isShiny == true {
                     ShinyStar().fill(Color(hex: 0xE8B020)).frame(width: 9, height: 9).help("Shiny!")
                 }

@@ -246,7 +246,8 @@ final class GameStore: ObservableObject {
         let progress = xp.playerProgress()
         guard let milestone = LevelMilestone.reward(level: active.level, lastAwarded: progress.lastLevelMilestone) else { return }
         progress.lastLevelMilestone = milestone.level
-        await encounters.spawnReward(tier: milestone.tier, settings: xp.gameSettings(), context: context)
+        prepareEncounterSinks()
+        await encounters.spawnReward(tier: milestone.tier, settings: xp.gameSettings(), wild: wildProgress(), context: context)
         save()
         refreshEncounter()
         Log.pokemon.info("level milestone Lv.\(milestone.level, privacy: .public) → \(milestone.tier.label, privacy: .public) reward")
@@ -261,7 +262,64 @@ final class GameStore: ObservableObject {
 
     func refreshEncounter() {
         currentEncounter = pendingEncounters().first
-        if let encounter = currentEncounter { markSeen(encounter.speciesID) }
+        if let encounter = currentEncounter {
+            markSeen(encounter.speciesID)
+            ensureEncounterLevel(encounter)
+        }
+    }
+
+    // MARK: - Wild levels
+
+    /// What the wild level rules look at: your party's average level (as trainers
+    /// and the League use it), your badges and whether you're a Champion anywhere.
+    func wildProgress() -> WildProgress {
+        let team = xp.teamMembers()
+        let level = team.isEmpty
+            ? (activePokemon()?.level ?? 1)
+            : Int((Double(team.reduce(0) { $0 + $1.level }) / Double(team.count)).rounded())
+        return WildProgress(teamLevel: level, badges: extras.state.badges.count,
+                            isChampion: !extras.state.champions.isEmpty)
+    }
+
+    /// The level `encounter` is met at (nil until it has one: see ensureEncounterLevel).
+    func encounterLevel(_ encounter: PendingEncounter) -> Int? {
+        extras.state.encounterLevels[encounter.uuid.uuidString]
+    }
+
+    /// Gives a level to an encounter that has none: one queued before wild levels
+    /// existed. It keeps its species, at its usual level or the lowest it can be met
+    /// at, whichever is higher.
+    func ensureEncounterLevel(_ encounter: PendingEncounter) {
+        guard encounterLevel(encounter) == nil else { return }
+        let kind: WildEncounterKind = PokemonPool.legendaryIDs.contains(encounter.speciesID) ? .legendary : .common
+        let rolled = WildLevels.level(in: WildLevels.band(kind, progress: wildProgress()), roll: Double.random(in: 0..<1))
+        let level = min(WildLevels.maxLevel, max(rolled, WildLevels.minimumLevel(encounter.speciesID)))
+        extras.update { $0.encounterLevels[encounter.uuid.uuidString] = level }
+    }
+
+    /// Records an encounter's level (raid bosses, prizes).
+    func setEncounterLevel(_ encounter: PendingEncounter, _ level: Int) {
+        extras.update { $0.encounterLevels[encounter.uuid.uuidString] = min(100, max(1, level)) }
+    }
+
+    /// Forgets an encounter's level and note once it's caught or gone.
+    func forgetEncounter(_ encounter: PendingEncounter) {
+        let key = encounter.uuid.uuidString
+        guard extras.state.encounterLevels[key] != nil || extras.state.encounterNotes[key] != nil else { return }
+        extras.update {
+            $0.encounterLevels[key] = nil
+            $0.encounterNotes[key] = nil
+        }
+    }
+
+    /// Where the encounter service sends each new encounter's note and level.
+    func prepareEncounterSinks() {
+        encounters.noteSink = { [weak self] id, note in
+            self?.extras.update { $0.encounterNotes[id.uuidString] = note }
+        }
+        encounters.levelSink = { [weak self] id, level in
+            self?.extras.update { $0.encounterLevels[id.uuidString] = level }
+        }
     }
 
     /// Night, events, Mega types and (for commit encounters) your repo's language.
@@ -280,9 +338,11 @@ final class GameStore: ObservableObject {
     }
 
     /// The events on right now, with only Pokémon from the generations you play.
+    /// The day's outbreak is one you can already meet.
     func activeEvents(now: Date = Date()) -> [GameEvent] {
         let last = PokemonPool(maxGeneration: xp.gameSettings().maxGeneration).lastSpeciesID
-        return SeasonalEvents.active(on: now).compactMap { $0.limited(toLastSpecies: last) }
+        let level = WildLevels.band(.common, progress: wildProgress()).lowerBound
+        return SeasonalEvents.active(on: now, outbreakLevel: level).compactMap { $0.limited(toLastSpecies: last) }
     }
 
     /// The Partner screen's line for each event that's on.
@@ -298,11 +358,10 @@ final class GameStore: ObservableObject {
 
     /// Generates encounters for any productivity milestones just crossed.
     func processEncounters() async {
-        encounters.noteSink = { [weak self] id, note in
-            self?.extras.update { $0.encounterNotes[id.uuidString] = note }
-        }
+        prepareEncounterSinks()
         await encounters.processMilestones(progress: xp.playerProgress(),
                                            settings: xp.gameSettings(),
+                                           wild: wildProgress(),
                                            teamBonus: xp.teamBonus(),
                                            context: context,
                                            flavor: encounterContext(forCommits: false),
@@ -310,7 +369,7 @@ final class GameStore: ObservableObject {
         refreshEncounter()
     }
 
-    /// Adds the current encounter to the Box at level 1 (resolving its sprite if the
+    /// Adds the current encounter to the Box at its level (resolving its sprite if the
     /// encounter was created offline), then removes the pending encounter.
     func addCurrentEncounterToBox() async {
         guard let encounter = currentEncounter else { return }
@@ -330,10 +389,14 @@ final class GameStore: ObservableObject {
             evolutionChainID = resolved.evolutionChainID
         }
 
+        ensureEncounterLevel(encounter)
+        let level = encounterLevel(encounter) ?? 1
         let mon = OwnedPokemon(
             pokemonID: encounter.pokemonID,
             speciesID: encounter.speciesID,
             name: name,
+            level: level,
+            totalXP: LevelService().cumulativeXP(toReach: level),
             isActive: false,
             isShiny: encounter.isShiny,
             spriteLocalPath: spritePath,
@@ -342,6 +405,7 @@ final class GameStore: ObservableObject {
         )
         context.insert(mon)
         if isRaidCatch(encounter) { extras.update { $0.raidCatchSpeciesID = nil } }
+        forgetEncounter(encounter)
         context.delete(encounter)
         save()
         extras.update { state in
@@ -376,6 +440,7 @@ final class GameStore: ObservableObject {
     /// expeditions/focus/quests are kept — those were earned).
     func runFromAllEncounters() {
         for encounter in pendingEncounters() where encounter.milestoneXP > 0 {
+            forgetEncounter(encounter)
             context.delete(encounter)
         }
         if let current = currentEncounter, current.milestoneXP > 0 { currentEncounter = nil }
@@ -411,6 +476,7 @@ final class GameStore: ObservableObject {
     func encounterFled() {
         if let encounter = currentEncounter {
             if isRaidCatch(encounter) { extras.update { $0.raidCatchSpeciesID = nil } }
+            forgetEncounter(encounter)
             context.delete(encounter)
             save()
         }
@@ -459,18 +525,8 @@ final class GameStore: ObservableObject {
     func debugSpawnEncounter() async {
         isBusy = true
         defer { isBusy = false }
-        let settings = xp.gameSettings()
-        let pool = PokemonPool(maxGeneration: settings.maxGeneration)
-        let speciesID = pool.pick(rarityRoll: Double.random(in: 0..<1), indexRoll: Double.random(in: 0..<1))
-        let shiny = settings.shinyEnabled && Int.random(in: 1...max(1, settings.shinyOdds)) == 1
-        let form = await encounters.regionalForm(speciesID: speciesID)
-        guard let resolved = try? await repository.resolve(idOrName: form ?? String(speciesID), shiny: shiny) else { return }
-        context.insert(PendingEncounter(
-            pokemonID: resolved.pokemonID, speciesID: resolved.speciesID, name: resolved.name,
-            isShiny: resolved.isShiny, spriteLocalPath: resolved.spriteLocalPath,
-            evolutionChainID: resolved.evolutionChainID, types: resolved.types,
-            milestoneXP: -1, captureRate: resolved.captureRate
-        ))
+        prepareEncounterSinks()
+        await encounters.spawnNow(settings: xp.gameSettings(), wild: wildProgress(), context: context)
         save()
         refreshEncounter()
     }
@@ -912,7 +968,8 @@ final class GameStore: ObservableObject {
         if status.isComplete {
             let reward = exp.tier.rewardXP
             for member in members { xp.grant(xp: reward, to: member) }
-            await encounters.spawnReward(tier: exp.tier, settings: xp.gameSettings(), context: context)
+            prepareEncounterSinks()
+            await encounters.spawnReward(tier: exp.tier, settings: xp.gameSettings(), wild: wildProgress(), context: context)
             Log.pokemon.info("expedition success: \(exp.name, privacy: .public) reward tier \(exp.tier.label, privacy: .public)")
         } else {
             Log.pokemon.info("expedition failed: \(exp.name, privacy: .public)")

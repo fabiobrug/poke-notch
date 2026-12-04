@@ -966,7 +966,8 @@ struct FloatingNotchView: View {
                 partnerPath: game.activePokemon()?.spriteLocalPath,
                 partnerTypes: game.activePokemon()?.types ?? [],
                 ball: game.captureBallStyle(),
-                note: game.currentEncounter.flatMap { game.encounterNote(for: $0) }
+                note: game.currentEncounter.flatMap { game.encounterNote(for: $0) },
+                level: game.currentEncounter.flatMap { game.encounterLevel($0) }
             )
             // Fresh capture state (attempts, phase) for each encounter in the queue.
             .id(game.currentEncounter?.persistentModelID)

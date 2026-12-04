@@ -229,7 +229,9 @@ extension GameStore {
         guard canClaimAllClear else { return }
         extras.update { $0.allClearClaimed = true }
         objectWillChange.send()
-        await encounters.spawnReward(tier: DailyQuestBoard.allClearTier, settings: xp.gameSettings(), context: context)
+        prepareEncounterSinks()
+        await encounters.spawnReward(tier: DailyQuestBoard.allClearTier, settings: xp.gameSettings(),
+                                     wild: wildProgress(), context: context)
         refreshEncounter()
         objectWillChange.send()
     }

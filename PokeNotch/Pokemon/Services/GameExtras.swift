@@ -64,6 +64,8 @@ nonisolated struct GameExtrasState: Codable, Sendable {
     var mega = MegaState()
     /// Why each pending encounter appeared (encounter uuid → line).
     var encounterNotes: [String: String] = [:]
+    /// Each pending encounter's level (encounter uuid → level; see WildLevels).
+    var encounterLevels: [String: Int] = [:]
     /// The Pokétch widget dock (see PoketchState.swift).
     var poketch = PoketchState()
     /// Your trainer look, running items and random trainer battle counters.
@@ -124,6 +126,7 @@ nonisolated struct GameExtrasState: Codable, Sendable {
         tower = c.value(.tower, or: TowerState())
         mega = c.value(.mega, or: MegaState())
         encounterNotes = c.value(.encounterNotes, or: [:])
+        encounterLevels = c.value(.encounterLevels, or: [:])
         poketch = c.value(.poketch, or: PoketchState())
         trainer = c.value(.trainer, or: TrainerState())
         leagueNetwork = c.value(.leagueNetwork, or: LeagueNetworkState())

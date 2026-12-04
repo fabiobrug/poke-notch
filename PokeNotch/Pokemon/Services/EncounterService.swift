@@ -3,7 +3,8 @@
 //  PokeNotch
 //
 //  Turns productivity milestones into wild encounters. Each newly-crossed milestone
-//  spawns one Pokémon (species rarity-weighted, sometimes in a regional form — see
+//  spawns one Pokémon at a level that follows your team (see WildLevels: the level
+//  first, then a species that can be met there, sometimes in a regional form — see
 //  RegionalForms — with a shiny roll) and persists it as a PendingEncounter so it
 //  survives restarts and is never lost or duplicated.
 //
@@ -18,6 +19,8 @@ final class EncounterService {
 
     /// Receives the flavour line of each spawned encounter ("Found near your Rust code").
     var noteSink: ((UUID, String) -> Void)?
+    /// Receives the level of each spawned encounter.
+    var levelSink: ((UUID, Int) -> Void)?
 
     init(repository: PokemonRepository) {
         self.repository = repository
@@ -32,7 +35,7 @@ final class EncounterService {
 
     /// Generates encounters for every per-source milestone newly crossed. Idempotent
     /// across restarts (dedupe via the persisted per-source counts).
-    func processMilestones(progress: PlayerProgress, settings: GameSettings,
+    func processMilestones(progress: PlayerProgress, settings: GameSettings, wild: WildProgress = .start,
                            teamBonus: TeamBonus = .none, context: ModelContext,
                            flavor: EncounterContext = .neutral, commitFlavor: EncounterContext? = nil) async {
         let pool = PokemonPool(maxGeneration: settings.maxGeneration)
@@ -45,10 +48,12 @@ final class EncounterService {
         // Each milestone encounter has an `encounterRateBonus` chance to spawn a
         // bonus extra encounter (team "encounter rate" buff).
         func spawnMilestone(_ milestone: Int, flavor ctx: EncounterContext) async {
-            await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context, flavor: ctx)
+            await spawn(milestoneXP: milestone, kind: .common, wild: wild, pool: pool, shinyOdds: shinyOdds,
+                        context: context, flavor: ctx)
             if teamBonus.encounterRateBonus > 0,
                Double.random(in: 0..<1) < min(0.9, teamBonus.encounterRateBonus) {
-                await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds, context: context, flavor: ctx)
+                await spawn(milestoneXP: milestone, kind: .common, wild: wild, pool: pool, shinyOdds: shinyOdds,
+                            context: context, flavor: ctx)
             }
         }
 
@@ -60,12 +65,16 @@ final class EncounterService {
             .newMilestones(last: progress.lastEncounterCommitCount, total: progress.lifetimeCommits)
         let characterMilestones = EncounterMilestone(interval: Self.characterInterval)
             .newMilestones(last: progress.lastEncounterCharacterCount, total: progress.lifetimeCharacters)
-        let legendaryMilestones = EncounterMilestone(interval: Self.legendaryBenchmarkXP)
-            .newMilestones(last: progress.lastLegendaryBenchmarkXP, total: progress.totalXP)
+        // Legendary benchmarks wait for the legendaries to wake (eight badges): they
+        // stay unclaimed until then, and the ones that waited come as one.
+        let legendaryMilestones = wild.legendariesUnlocked
+            ? EncounterMilestone(interval: Self.legendaryBenchmarkXP)
+                .newMilestones(last: progress.lastLegendaryBenchmarkXP, total: progress.totalXP)
+            : []
         if let last = commitMilestones.last { progress.lastEncounterCommitCount = last }
         if let last = characterMilestones.last { progress.lastEncounterCharacterCount = last }
         if let last = legendaryMilestones.last { progress.lastLegendaryBenchmarkXP = last }
-        let claimed = commitMilestones.count + characterMilestones.count + legendaryMilestones.count
+        let claimed = commitMilestones.count + characterMilestones.count + min(1, legendaryMilestones.count)
         guard claimed > 0 else { return }
         progress.encountersUnlocked += claimed
         try? context.save()
@@ -76,58 +85,92 @@ final class EncounterService {
         for milestone in characterMilestones {
             await spawnMilestone(milestone, flavor: flavor)
         }
-        // Legendary benchmarks: a rare legendary at big total-XP milestones.
-        for milestone in legendaryMilestones {
-            await spawn(milestoneXP: milestone, pool: pool, shinyOdds: shinyOdds,
-                        context: context, forceLegendary: true)
+        // Legendary benchmarks: a rare legendary at big total-XP milestones (one at a time).
+        if let milestone = legendaryMilestones.last {
+            await spawn(milestoneXP: milestone, kind: .legendary, wild: wild, pool: pool, shinyOdds: shinyOdds,
+                        context: context)
         }
 
         try? context.save()
     }
 
-    /// Spawns a single reward encounter for a completed expedition. Higher tiers roll
-    /// a better legendary chance and improved shiny odds.
-    func spawnReward(tier: ExpeditionTier, settings: GameSettings, context: ModelContext) async {
+    /// Spawns a single reward encounter (level milestones, the daily quests). Higher
+    /// tiers roll a better legendary chance (once legendaries are awake) and
+    /// improved shiny odds.
+    func spawnReward(tier: ExpeditionTier, settings: GameSettings, wild: WildProgress = .start,
+                     context: ModelContext) async {
         let pool = PokemonPool(maxGeneration: settings.maxGeneration)
         let baseOdds = settings.shinyEnabled ? settings.shinyOdds : 0
         let boostedOdds = baseOdds > 0 ? max(1, baseOdds / tier.shinyBoost) : 0
-        let forceLegendary = Double.random(in: 0..<1) < tier.legendaryChance
-        await spawn(milestoneXP: -1, pool: pool, shinyOdds: boostedOdds,
-                    context: context, forceLegendary: forceLegendary)
+        let legendary = wild.legendariesUnlocked && Double.random(in: 0..<1) < tier.legendaryChance
+        await spawn(milestoneXP: -1, kind: legendary ? .legendary : .reward, wild: wild, pool: pool,
+                    shinyOdds: boostedOdds, context: context)
         try? context.save()
     }
 
-    private func spawn(milestoneXP: Int, pool: PokemonPool, shinyOdds: Int,
-                       context: ModelContext, forceLegendary: Bool = false,
-                       flavor ctx: EncounterContext = .neutral) async {
-        var speciesID: Int = {
-            if forceLegendary, let legendary = pool.pickLegendary(indexRoll: Double.random(in: 0..<1)) {
-                return legendary
-            }
-            return pool.pick(rarityRoll: Double.random(in: 0..<1), indexRoll: Double.random(in: 0..<1))
-        }()
+    /// A guaranteed shiny at reward level (the Battle Tower's 49-win prize).
+    func spawnShinyReward(settings: GameSettings, wild: WildProgress, context: ModelContext) async {
+        await spawn(milestoneXP: -1, kind: .reward, wild: wild, pool: PokemonPool(maxGeneration: settings.maxGeneration),
+                    shinyOdds: 1, context: context, surpriseLegendary: false)
+        try? context.save()
+    }
+
+    /// An ordinary wild encounter right now (debug).
+    func spawnNow(settings: GameSettings, wild: WildProgress, context: ModelContext) async {
+        let odds = settings.shinyEnabled ? settings.shinyOdds : 0
+        await spawn(milestoneXP: -1, kind: .common, wild: wild, pool: PokemonPool(maxGeneration: settings.maxGeneration),
+                    shinyOdds: odds, context: context)
+        try? context.save()
+    }
+
+    /// `surpriseLegendary`: an ordinary draw may be the 3% legendary (once they're awake).
+    private func spawn(milestoneXP: Int, kind requested: WildEncounterKind, wild: WildProgress, pool: PokemonPool,
+                       shinyOdds: Int, context: ModelContext, flavor ctx: EncounterContext = .neutral,
+                       surpriseLegendary: Bool = true) async {
+        var kind = requested
+        if kind != .legendary, surpriseLegendary, wild.legendariesUnlocked, !pool.legendary.isEmpty,
+           Double.random(in: 0..<1) < pool.legendaryChance {
+            kind = .legendary
+        }
+        let level = WildLevels.level(in: WildLevels.band(kind, progress: wild), roll: Double.random(in: 0..<1))
+        var speciesID = pool.pick(level: level, roll: Double.random(in: 0..<1))
         var odds = shinyOdds
         var note: String?
         // Which regional forms this draw may turn into (see RegionalFilter).
         var formFilter: RegionalFilter = .any
-        if !forceLegendary {
-            switch EncounterBias.flavor(ctx, roll: Double.random(in: 0..<1), pickRoll: Double.random(in: 0..<1)) {
+        // What an ordinary draw may evolve into (nil = keep it as drawn).
+        var evolvesWithin: ((Int) -> Bool)? = { [pool] in $0 <= pool.lastSpeciesID }
+        if kind == .legendary, let legendary = pool.pickLegendary(level: level, indexRoll: Double.random(in: 0..<1)) {
+            speciesID = legendary
+            evolvesWithin = nil
+        } else {
+            let fitted = ctx.fitted(level: level, lastSpeciesID: pool.lastSpeciesID)
+            switch EncounterBias.flavor(fitted, roll: Double.random(in: 0..<1), pickRoll: Double.random(in: 0..<1)) {
             case let .species(id, label, boost) where id <= pool.lastSpeciesID:
                 speciesID = id
                 note = label
                 if odds > 0 { odds = max(1, odds / max(1, boost)) }
                 // Featured species are hand-picked for their event: keep them as listed.
                 formFilter = .keepDefault
+                evolvesWithin = nil
             case let .type(type, label):
                 if let list = await repository.typeSpecies(type),
-                   let id = EncounterBias.pickSpecies(from: list, pool: pool, roll: Double.random(in: 0..<1)) {
+                   let id = EncounterBias.pickSpecies(from: list, pool: pool, level: level, roll: Double.random(in: 0..<1)) {
                     speciesID = id
                     note = label
                     formFilter = .type(type)
+                    // Evolving keeps it on theme.
+                    let ofType = Set(list)
+                    evolvesWithin = { [pool] in $0 <= pool.lastSpeciesID && ofType.contains($0) }
                 }
             default:
                 break
             }
+        }
+        // A first form far past its evolution level may show up evolved.
+        if let evolvesWithin {
+            speciesID = WildLevels.evolveUp(speciesID, level: level, allowed: evolvesWithin,
+                                            rolls: { Double.random(in: 0..<1) })
         }
         let isShiny = odds > 0 && Int.random(in: 1...odds) == 1
         let form = await regionalForm(speciesID: speciesID, filter: formFilter)
@@ -146,18 +189,21 @@ final class EncounterService {
             )
             context.insert(encounter)
             if let note { noteSink?(encounter.uuid, note) }
-            Log.pokemon.info("wild encounter: \(resolved.name, privacy: .public) shiny=\(isShiny) @\(milestoneXP)XP")
+            levelSink?(encounter.uuid, level)
+            Log.pokemon.info("wild encounter: \(resolved.name, privacy: .public) Lv\(level) shiny=\(isShiny) @\(milestoneXP)XP")
         } else {
             // Offline: keep the milestone as a lightweight pending encounter so it
             // isn't lost; sprite/name resolve when it's added to the Box.
-            context.insert(PendingEncounter(
+            let placeholder = PendingEncounter(
                 pokemonID: speciesID,
                 speciesID: speciesID,
                 name: "#\(speciesID)",
                 isShiny: isShiny,
                 milestoneXP: milestoneXP
-            ))
-            Log.pokemon.info("wild encounter (offline placeholder) #\(speciesID) @\(milestoneXP)XP")
+            )
+            context.insert(placeholder)
+            levelSink?(placeholder.uuid, level)
+            Log.pokemon.info("wild encounter (offline placeholder) #\(speciesID) Lv\(level) @\(milestoneXP)XP")
         }
     }
 

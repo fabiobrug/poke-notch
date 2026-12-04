@@ -163,7 +163,8 @@ extension GameStore {
         }
         let prize = LeagueRules.prizeLegendary(league.region)
         if firstTitle {
-            Task { await spawnChampionPrize(speciesID: prize) }
+            let region = league.region
+            Task { await spawnChampionPrize(speciesID: prize, level: WildLevels.championPrizeLevel(region)) }
         }
         objectWillChange.send()
         Log.pokemon.info("league champion: \(league.region.rawValue, privacy: .public) first=\(firstTitle)")
@@ -186,15 +187,16 @@ extension GameStore {
     /// milestoneXP tag for the Champion's legendary (caught with a Master Ball).
     static let championPrizeTag = -3
 
-    /// The region's legendary appears, to be caught with a Master Ball.
-    private func spawnChampionPrize(speciesID: Int) async {
+    /// The region's legendary appears at the Champion's level, to be caught with a Master Ball.
+    private func spawnChampionPrize(speciesID: Int, level: Int) async {
         let resolved = try? await repository.resolve(idOrName: String(speciesID), shiny: false)
-        addPrizeEncounter(speciesID: speciesID, resolved: resolved)
+        addPrizeEncounter(speciesID: speciesID, resolved: resolved, level: level)
     }
 
-    /// A legendary that waits for you, caught with a Master Ball.
-    func addPrizeEncounter(speciesID: Int, resolved: ResolvedPokemon?) {
-        context.insert(PendingEncounter(
+    /// A legendary that waits for you, caught with a Master Ball. `level`: nil = a
+    /// wild legendary's (WildLevels.band(.legendary)).
+    func addPrizeEncounter(speciesID: Int, resolved: ResolvedPokemon?, level: Int? = nil) {
+        let prize = PendingEncounter(
             pokemonID: resolved?.pokemonID ?? speciesID,
             speciesID: resolved?.speciesID ?? speciesID,
             name: resolved?.name ?? "#\(speciesID)",
@@ -204,7 +206,10 @@ extension GameStore {
             types: resolved?.types ?? [],
             milestoneXP: Self.championPrizeTag,
             captureRate: resolved?.captureRate ?? CaptureService.defaultCaptureRate
-        ))
+        )
+        context.insert(prize)
+        setEncounterLevel(prize, level ?? WildLevels.level(in: WildLevels.band(.legendary, progress: wildProgress()),
+                                                           roll: Double.random(in: 0..<1)))
         save()
         currentEncounter = pendingEncounters().first { $0.milestoneXP == Self.championPrizeTag } ?? pendingEncounters().first
         objectWillChange.send()
