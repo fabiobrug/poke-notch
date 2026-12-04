@@ -34,6 +34,11 @@ nonisolated struct RaidState: Codable, Sendable, Equatable {
     var captureSpawned = false
     /// Mega Raid: the boss is in this Mega form and drops its stone.
     var megaForm: String?
+    /// The boss's level (RaidLevels.bossLevel; nil for raids started before levels).
+    var bossLevel: Int?
+
+    /// The level the boss is caught at.
+    var catchLevel: Int { bossLevel ?? RaidLevels.bossLevel(stars: stars) }
 
     var hpFraction: Double { Double(max(0, hp)) / Double(max(1, maxHP)) }
     var isShielded: Bool { shieldCommitsLeft > 0 }
@@ -138,8 +143,10 @@ nonisolated enum RaidRules {
     }
 }
 
-/// Picks raid bosses: strong regulars for 1–3★, legendaries for 4–5★. The pick
-/// is stable for a given day and star count (so the preview doesn't reshuffle).
+/// Picks raid bosses: strong regulars for 1–3★, legendaries for 4–5★, each stepped
+/// down its line to fit the stars' level (a 1★ Dragonite is a Dratini; a Lapras,
+/// which has nothing below it, waits for a bigger raid). The pick is stable for a
+/// given day and star count (so the preview doesn't reshuffle).
 nonisolated enum RaidBossPicker {
     static let strongRegulars = [
         3, 6, 9, 65, 68, 94, 112, 130, 131, 143, 149, 248, 282, 306, 373, 376, 445, 448,
@@ -150,12 +157,19 @@ nonisolated enum RaidBossPicker {
         let dayIndex = Int(calendar.startOfDay(for: day).timeIntervalSinceReferenceDate / 86_400)
         var rng = SeededGenerator(seed: UInt64(max(0, dayIndex)) &* 31 &+ UInt64(stars))
         let pool = PokemonPool(maxGeneration: maxGeneration)
+        let level = RaidLevels.bossLevel(stars: stars)
+        func fitted(_ ids: [Int]) -> [Int] {
+            var seen = Set<Int>()
+            return ids.filter { $0 <= pool.lastSpeciesID }
+                .compactMap { WildLevels.fitDown($0, level: level, lastSpeciesID: pool.lastSpeciesID)?.id }
+                .filter { seen.insert($0).inserted }
+        }
         if stars >= 4 {
-            let legends = PokemonPool.legendaryIDs.filter { $0 <= pool.lastSpeciesID }.sorted()
+            let legends = fitted(PokemonPool.legendaryIDs.sorted())
             if !legends.isEmpty { return legends[Int(rng.next() % UInt64(legends.count))] }
         }
-        let regulars = strongRegulars.filter { $0 <= pool.lastSpeciesID }
-        return regulars.isEmpty ? 6 : regulars[Int(rng.next() % UInt64(regulars.count))]
+        let regulars = fitted(strongRegulars)
+        return regulars.isEmpty ? 4 : regulars[Int(rng.next() % UInt64(regulars.count))]
     }
 }
 

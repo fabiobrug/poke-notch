@@ -38,6 +38,7 @@ private struct RaidPicker: View {
         let special = raids.first { $0 == self.special }
         let key = special.map { -$0.speciesID } ?? stars
         let preview = previews[key]
+        let lock = game.raidLockReason(stars: special == nil ? stars : SpecialRaid.stars)
         let bossTypes = preview?.types ?? []
         let advantage = RaidRules.teamAdvantage(teamTypes: game.homeTeam().map(\.types), bossTypes: bossTypes)
         let color = TypePalette.color(bossTypes.first ?? "normal")
@@ -45,7 +46,8 @@ private struct RaidPicker: View {
         VStack(spacing: 6) {
             stage(preview: preview, types: bossTypes, color: color, advantage: advantage, raids: raids, special: special)
             PokeCommandRow {
-                PokeTextBox(text: special?.line
+                PokeTextBox(text: lock.map { "\($0) to open this raid. Raids get stronger as your journey goes on." }
+                                ?? special?.line
                                 ?? "Every key you type is a hit, and a commit hits for \(Int(RaidRules.damagePerCommit)).", light: true) {
                     Text("Shield at 50% HP (only commits break it) · enrages at 25% · 72h to win")
                 }
@@ -54,8 +56,8 @@ private struct RaidPicker: View {
                     Task { await game.startRaid(stars: special == nil ? stars : SpecialRaid.stars, boss: special?.speciesID) }
                 }
                     .buttonStyle(.game(PokeGameColors.fight, compact: true))
-                    .disabled(game.isBusy || game.homeTeam().isEmpty)
-                    .help(game.homeTeam().isEmpty ? "Add a Pokémon to your party first" : special.map { "Start \($0.name)'s raid" } ?? "Start a \(stars)-star raid")
+                    .disabled(game.isBusy || game.homeTeam().isEmpty || lock != nil)
+                    .help(lock ?? (game.homeTeam().isEmpty ? "Add a Pokémon to your party first" : special.map { "Start \($0.name)'s raid" } ?? "Start a \(stars)-star raid"))
             }
         }
         .padding(.horizontal, 14)
@@ -85,21 +87,27 @@ private struct RaidPicker: View {
                     Text("RAID").font(.poke(9.5)).foregroundStyle(PokeUI.gold).pokeTextShadow()
                     Text(preview?.name.capitalized ?? "Scouting…").font(.poke(14)).foregroundStyle(PokeUI.text)
                         .pokeTextShadow().lineLimit(1).minimumScaleFactor(0.7)
+                    LevelText(level: RaidLevels.bossLevel(stars: shownStars), size: 11)
+                        .help("The boss's level, and the level you catch it at")
                     ForEach(types, id: \.self) { TypeChip(type: $0, compact: true) }
                 }
                 HStack(spacing: 4) {
                     ForEach(1...5, id: \.self) { s in
-                        raidButton(selected: special == nil && s == stars) {
+                        let locked = game.raidLockReason(stars: s)
+                        raidButton(selected: special == nil && s == stars, locked: locked != nil) {
                             stars = s
                             self.special = nil
                         } label: {
                             StarRow(stars: s, size: 5)
                             Text("\(RaidRules.maxHP(stars: s) / 1000)k HP").font(.poke(8)).foregroundStyle(PokeUI.text)
                         }
-                        .help("\(s)-star raid: \(RaidRules.maxHP(stars: s).formatted()) HP")
+                        .help("\(s)-star raid: Lv \(RaidLevels.bossLevel(stars: s)), \(RaidRules.maxHP(stars: s).formatted()) HP"
+                              + (locked.map { " · \($0)" } ?? ""))
                     }
                     ForEach(raids) { raid in
-                        raidButton(selected: raid == special) { self.special = raid } label: {
+                        raidButton(selected: raid == special, locked: game.raidLockReason(stars: SpecialRaid.stars) != nil) {
+                            self.special = raid
+                        } label: {
                             StarRow(stars: SpecialRaid.stars, size: 5)
                             Text(raid.name).font(.poke(8)).foregroundStyle(PokeUI.gold)
                                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -128,12 +136,21 @@ private struct RaidPicker: View {
         .pokeStage()
     }
 
-    private func raidButton(selected: Bool, pick: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+    /// `locked`: still closed (dimmed, with a padlock); it can still be picked, to see who's there.
+    private func raidButton(selected: Bool, locked: Bool = false, pick: @escaping () -> Void,
+                            @ViewBuilder label: () -> some View) -> some View {
         Button {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { pick() }
         } label: {
             VStack(spacing: 2) { label() }
+                .opacity(locked ? 0.45 : 1)
                 .frame(maxWidth: .infinity).frame(height: 28)
+                .overlay(alignment: .topTrailing) {
+                    if locked {
+                        Image(systemName: "lock.fill").font(.system(size: 6.5)).foregroundStyle(PokeUI.dim)
+                            .padding(2.5)
+                    }
+                }
                 .background(RoundedRectangle(cornerRadius: 4).fill(selected ? PokeUI.cell : PokeUI.panel.opacity(0.85)))
                 .overlay(RoundedRectangle(cornerRadius: 4)
                     .strokeBorder(selected ? PokeUI.frame : PokeUI.keyline, lineWidth: selected ? 1.5 : 1))
@@ -286,7 +303,7 @@ private struct RaidArena: View {
     /// The boss's DS HP box: its stars and name, the bar with the shield (50%) and
     /// enrage (25%) marks, then its HP and either the shield, the rage or the time left.
     private var bossCard: some View {
-        DSHPBox(side: .opponent, name: raid.bossName, level: nil, hp: raid.hpFraction,
+        DSHPBox(side: .opponent, name: raid.bossName, level: raid.catchLevel, hp: raid.hpFraction,
                 marks: [RaidRules.shieldThreshold, RaidRules.enrageThreshold]) {
             DSStars(stars: raid.stars)
         } footer: {

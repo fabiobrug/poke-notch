@@ -503,8 +503,13 @@ struct BagInPlayTests {
         let (store, _, _, _, _) = try dragons()
         store.extras.update { $0.bag.items = [:] }
         #expect(store.specialRaids().map(\.speciesID) == [646])
+        // Special raids are 5★: closed until you're a Champion somewhere.
+        await store.startRaid(stars: SpecialRaid.stars, boss: 646)
+        #expect(store.raid == nil)
+        store.extras.update { $0.champions = ["unova"] }
         await store.startRaid(stars: SpecialRaid.stars, boss: 646)
         #expect(store.raid?.bossSpeciesID == 646)
+        #expect(store.raid?.bossLevel == 65)
         #expect(store.raid?.stars == 5)
         store.extras.update { $0.raid?.status = .won }
         await store.claimRaid()

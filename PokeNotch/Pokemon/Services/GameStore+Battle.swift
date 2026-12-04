@@ -213,9 +213,15 @@ extension GameStore {
         return RaidRules.teamAdvantage(teamTypes: homeTeam().map(\.types), bossTypes: raid.bossTypes)
     }
 
+    /// Why a raid of `stars` is still closed ("Needs 3 badges"), or nil when it's open.
+    /// Special raids are 5★ and need the same Champion title.
+    func raidLockReason(stars: Int) -> String? {
+        RaidLevels.lockReason(stars: stars, progress: wildProgress())
+    }
+
     /// `boss`: a special raid's (nil = today's boss for these stars).
     func startRaid(stars: Int, boss: Int? = nil) async {
-        guard raid == nil || raid?.status != .active else { return }
+        guard raid == nil || raid?.status != .active, raidLockReason(stars: stars) == nil else { return }
         isBusy = true
         defer { isBusy = false }
         let speciesID = boss ?? raidPreviewBossID(stars: stars)
@@ -235,6 +241,7 @@ extension GameStore {
                                   stars: stars, maxHP: hp, hp: hp,
                                   startedAt: now, endsAt: now.addingTimeInterval(duration))
             state.megaForm = mega?.formName
+            state.bossLevel = RaidLevels.bossLevel(stars: stars)
             $0.raid = state
             $0.seenSpecies.insert(resolved?.speciesID ?? speciesID)
         }
@@ -274,7 +281,7 @@ extension GameStore {
         defer { isBusy = false }
         for member in homeTeam() { xp.grant(xp: RaidRules.rewardTeamXP(stars: state.stars), to: member) }
         let resolved = try? await repository.resolve(idOrName: String(state.bossSpeciesID), shiny: false)
-        context.insert(PendingEncounter(
+        let boss = PendingEncounter(
             pokemonID: resolved?.pokemonID ?? state.bossSpeciesID,
             speciesID: resolved?.speciesID ?? state.bossSpeciesID,
             name: resolved?.name ?? state.bossName,
@@ -284,7 +291,9 @@ extension GameStore {
             types: resolved?.types ?? state.bossTypes,
             milestoneXP: Self.raidEncounterTag,
             captureRate: resolved?.captureRate ?? CaptureService.defaultCaptureRate
-        ))
+        )
+        context.insert(boss)
+        setEncounterLevel(boss, state.catchLevel)
         save()
         if let formName = state.megaForm,
            let form = cachedMegaForms(speciesID: state.bossSpeciesID)?.first(where: { $0.formName == formName }) {
