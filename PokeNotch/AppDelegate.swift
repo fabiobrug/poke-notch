@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dailyBackup: AnyCancellable?
     #if DEBUG
     private var debugSpawnObserver: NSObjectProtocol?
+    private var debugFormObserver: NSObjectProtocol?
     #endif
     private lazy var windowManager = WindowManager(
         settings: settings,
@@ -124,6 +125,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard let game = self?.gameStore else { return }
                 Task { await game.debugSpawnEncounter() }
+            }
+        }
+        // "PokeNotch.debug.setForm" with userInfo ["pokemon": uuid, "form": slug]
+        // switches a Pokémon's hidden look (GameStore.debugSetForm).
+        debugFormObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("PokeNotch.debug.setForm"), object: nil, queue: .main
+        ) { [weak self] note in
+            let id = (note.userInfo?["pokemon"] as? String).flatMap(UUID.init(uuidString:))
+            let form = note.userInfo?["form"] as? String
+            MainActor.assumeIsolated {
+                guard let game = self?.gameStore, let id, let form else { return }
+                Task { await game.debugSetForm(pokemon: id, form: form) }
             }
         }
         #endif

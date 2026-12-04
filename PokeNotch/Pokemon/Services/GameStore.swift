@@ -531,6 +531,29 @@ final class GameStore: ObservableObject {
         refreshEncounter()
     }
 
+    #if DEBUG
+    /// Debug: switches an owned Pokémon between its usual look and a hidden one
+    /// (HiddenForms: Amped ⇄ Low Key Toxtricity). Same species; level, EXP and
+    /// everything else stay. `form` is the variety's slug or the species id.
+    @discardableResult
+    func debugSetForm(pokemon id: UUID, form: String) async -> Bool {
+        guard let mon = everyOwned().first(where: { $0.uuid == id }),
+              HiddenForms.isForm(form, of: mon.speciesID) || form == String(mon.speciesID),
+              let resolved = try? await repository.resolve(idOrName: form, shiny: mon.isShiny),
+              resolved.speciesID == mon.speciesID, let sprite = resolved.spriteLocalPath,
+              !mon.isDeleted, mon.modelContext != nil else { return false }
+        mon.pokemonID = resolved.pokemonID
+        mon.name = resolved.name
+        mon.spriteLocalPath = sprite
+        mon.typesRaw = resolved.types.joined(separator: ",")
+        save()
+        refresh()
+        objectWillChange.send()
+        Log.pokemon.info("debug: \(mon.name, privacy: .public) is now \(form, privacy: .public)")
+        return true
+    }
+    #endif
+
     // MARK: - Evolution
 
     /// Looks for everyone who can evolve: the partner and the team, plus anyone in the
