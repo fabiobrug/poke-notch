@@ -58,6 +58,7 @@ From 1.3.1 on, the first launch of a new version also backs up your game on its 
 ### Something not working?
 
 - **Nothing shows up after opening it:** PokeNotch has no Dock icon. Look for the Poké Ball in the menu bar, top right.
+- **The notch disappeared, or it won't open:** **Settings ▸ General ▸ Something Not Working?** has **Restart PokeNotch** and **Reset Settings to Default**. Neither touches your game, the PokéDock or the macOS permissions. On 2.0.2 or older, the **Show PokeNotch** switch worked backwards: leave it on, quit PokeNotch and open it again.
 - **The macOS Dock is gone:** menu bar icon ▸ **Restore macOS Dock**, or quit PokeNotch. If PokeNotch crashed or was deleted while it hid the Dock, run this in Terminal:
 
   ```bash
