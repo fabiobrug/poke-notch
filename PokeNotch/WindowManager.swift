@@ -1017,7 +1017,13 @@ final class WindowManager: NSObject {
     /// on the scaling ("Default" ≈ 185 × 32 pt, "More Space" ≈ 220 × 38 pt, "Larger
     /// Text" smaller): a fixed 184 × 32 sat off the real notch outside "Default".
     private func matchHardwareNotch() {
-        guard let size = Self.collapsedNotchSizeForThisMac() else { return }
+        Self.matchHardwareNotch(settings)
+    }
+
+    /// Also after "Reset Settings to Default", which puts back the 184 × 32 of
+    /// "Default" scaling.
+    static func matchHardwareNotch(_ settings: NotchSettings) {
+        guard let size = collapsedNotchSizeForThisMac() else { return }
         if settings.collapsedWidth != Double(size.width) { settings.collapsedWidth = Double(size.width) }
         if settings.collapsedHeight != Double(size.height) { settings.collapsedHeight = Double(size.height) }
     }

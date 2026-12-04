@@ -191,8 +191,16 @@ nonisolated final class NotchSettings: ObservableObject {
     }
 
     func resetToDefaults() {
-        showNotch = Defaults.showNotch
+        resetPreferencesToDefaults()
         launchAtLogin = Defaults.launchAtLogin
+    }
+
+    /// Settings ▸ "Reset Settings to Default": every notch preference back as it
+    /// came, except Launch at Login (a macOS login item) and the welcome screens
+    /// (they'd ask for the permissions again). The game, the PokéDock (it lives
+    /// in the save) and the GitHub token (Keychain) aren't settings here.
+    func resetPreferencesToDefaults() {
+        showNotch = Defaults.showNotch
         showMenuBarItem = Defaults.showMenuBarItem
         collapsedWidth = Defaults.collapsedWidth
         collapsedHeight = Defaults.collapsedHeight
@@ -227,16 +235,20 @@ nonisolated final class NotchSettings: ObservableObject {
         expandedHeight = Defaults.expandedHeight
     }
 
+    /// Where the settings are kept. Tests swap in a throwaway suite: they run
+    /// inside the app, and must never change the player's real settings.
+    nonisolated(unsafe) static var store: UserDefaults = .standard
+
     private static func read<T>(_ key: String, _ fallback: T) -> T {
-        UserDefaults.standard.object(forKey: key) as? T ?? fallback
+        store.object(forKey: key) as? T ?? fallback
     }
 
     private static func write<T>(_ value: T, _ key: String) {
-        UserDefaults.standard.set(value, forKey: key)
+        store.set(value, forKey: key)
     }
 
     private static func readTheme() -> Theme {
-        if let raw = UserDefaults.standard.string(forKey: Keys.theme),
+        if let raw = store.string(forKey: Keys.theme),
            let theme = Theme(rawValue: raw) {
             return theme
         }
@@ -244,10 +256,10 @@ nonisolated final class NotchSettings: ObservableObject {
     }
 
     private static func readShowHUDOnNotch() -> Bool {
-        if let value = UserDefaults.standard.object(forKey: Keys.showHUDOnNotch) as? Bool {
+        if let value = store.object(forKey: Keys.showHUDOnNotch) as? Bool {
             return value
         }
-        return UserDefaults.standard.object(forKey: Keys.legacyHideSystemHUD) as? Bool ?? Defaults.showHUDOnNotch
+        return store.object(forKey: Keys.legacyHideSystemHUD) as? Bool ?? Defaults.showHUDOnNotch
     }
 }
 

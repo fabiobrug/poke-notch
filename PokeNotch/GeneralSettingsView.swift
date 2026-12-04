@@ -13,6 +13,7 @@ struct GeneralSettingsView: View {
     @EnvironmentObject var focusMode: FocusModeController
     /// The PokéDock's saved preferences (it lives in the Pokétch state).
     @ObservedObject private var poketch = PoketchHub.shared
+    @State private var confirmingReset = false
 
     var body: some View {
         Form {
@@ -75,8 +76,28 @@ struct GeneralSettingsView: View {
                     focusMode.start()
                 }
             }
+
+            Section("Something Not Working?") {
+                Button("Restart PokeNotch") { AppRestart.now() }
+                Text("Quits PokeNotch and opens it again, just like quitting it yourself. Your game stays as it is.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Reset Settings to Default…") { confirmingReset = true }
+                Text("Puts the notch's settings back as they came: showing it, its size, behavior, look, AirDrop and the calendar countdown. Your game, the PokéDock, your GitHub token, Launch at Login and the macOS permissions stay as they are.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
+        .alert("Reset the settings to default?", isPresented: $confirmingReset) {
+            Button("Reset", role: .destructive) {
+                settings.resetPreferencesToDefaults()
+                WindowManager.matchHardwareNotch(settings)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Only the notch's settings change. Your game, your Pokémon, the PokéDock, your GitHub token and the macOS permissions are kept.")
+        }
     }
 
     private var focusDetectionLabel: String {
