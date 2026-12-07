@@ -83,6 +83,54 @@ struct GameStoreTeamTests {
         #expect(store.setInTeam(leg2, true) == false)
         #expect(store.teamAddBlockReason(leg2)?.contains("legendary") == true)
     }
+
+    /// A partner picked from the Box joins the team, so the team has to have room.
+    @Test func partnerFromTheBoxNeedsRoomOnTheTeam() throws {
+        let (store, ctx) = try makeStore()
+        let first = addMon(ctx, level: 1)
+        store.setActive(first)
+        for i in 0..<5 { #expect(store.setInTeam(addMon(ctx, speciesID: 10 + i), true)) }
+        let boxed = addMon(ctx, speciesID: 30)
+
+        #expect(store.partnerBlockReason(boxed) == "Team full: take one out first")
+        #expect(store.setActive(boxed) == false)
+        #expect(first.isActive && !boxed.isActive && !boxed.inTeam)
+        #expect(store.teamCount == 6)
+
+        // Anyone already on the team can still take over as partner.
+        let member = try #require(store.teamMembers().first { !$0.isActive })
+        #expect(store.partnerBlockReason(member) == nil)
+        #expect(store.setActive(member))
+        #expect(member.isActive && !first.isActive && store.teamCount == 6)
+
+        // With a free place, the one in the Box can be your partner.
+        #expect(store.setInTeam(first, false))
+        #expect(store.setActive(boxed))
+        #expect(boxed.isActive && boxed.inTeam && store.teamCount == 6)
+    }
+
+    @Test func partnerFromTheBoxCannotBeASecondLegendary() throws {
+        let (store, ctx) = try makeStore()
+        store.setActive(addMon(ctx, level: 40))
+        let onTeam = addMon(ctx, speciesID: 150)  // Mewtwo
+        let boxed = addMon(ctx, speciesID: 151)   // Mew
+        #expect(store.setInTeam(onTeam, true))
+
+        #expect(store.partnerBlockReason(boxed) == "Only one legendary allowed")
+        #expect(store.setActive(boxed) == false)
+        #expect(!boxed.isActive && !boxed.inTeam && store.teamLegendaryCount == 1)
+
+        // The legendary that's on the team can be your partner.
+        #expect(store.setActive(onTeam))
+        #expect(onTeam.isActive && store.teamLegendaryCount == 1)
+
+        // Once it leaves the team, the other one can.
+        let plain = try #require(store.teamMembers().first { !store.isLegendary($0) })
+        #expect(store.setActive(plain))
+        #expect(store.setInTeam(onTeam, false))
+        #expect(store.setActive(boxed))
+        #expect(boxed.isActive && store.teamLegendaryCount == 1)
+    }
 }
 
 @MainActor
