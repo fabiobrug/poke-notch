@@ -778,12 +778,21 @@ final class GameStore: ObservableObject {
 
     // MARK: - Companion selection
 
-    func setActive(_ mon: OwnedPokemon) {
+    /// Why a Pokémon can't become your partner right now (nil if it can). The partner
+    /// is always on the team, so one coming from the Box has to fit the team's rules.
+    func partnerBlockReason(_ mon: OwnedPokemon) -> String? { teamAddBlockReason(mon) }
+
+    /// Makes a Pokémon your partner. One that isn't on the team joins it, so it's
+    /// refused (false) when the team is full or already has its one legendary.
+    @discardableResult
+    func setActive(_ mon: OwnedPokemon) -> Bool {
+        guard partnerBlockReason(mon) == nil else { return false }
         let changed = !mon.isActive
         activate(mon)
         refresh()
         // The new partner greets you.
         if changed { react(.heart) }
+        return true
     }
 
     func toggleFavorite(_ mon: OwnedPokemon) {
@@ -845,8 +854,15 @@ final class GameStore: ObservableObject {
     /// Why a Pokémon can't currently be added to the team (nil if it can). Drives UI hints.
     func teamAddBlockReason(_ mon: OwnedPokemon) -> String? {
         if mon.inTeam { return nil }
-        if isTeamFull { return "Team full: take one out first" }
-        if isLegendary(mon), teamHasLegendary { return "Only one legendary allowed" }
+        return teamAddBlockReason(mon, teamFull: isTeamFull, hasLegendary: teamHasLegendary)
+    }
+
+    /// The same check over a team that was already read: a grid asks about the team
+    /// once per render, not once per cell.
+    func teamAddBlockReason(_ mon: OwnedPokemon, teamFull: Bool, hasLegendary: Bool) -> String? {
+        if mon.inTeam { return nil }
+        if teamFull { return "Team full: take one out first" }
+        if isLegendary(mon), hasLegendary { return "Only one legendary allowed" }
         return nil
     }
 
