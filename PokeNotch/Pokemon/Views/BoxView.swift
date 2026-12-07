@@ -71,6 +71,9 @@ struct BoxView: View {
     private func boxWindow(_ slice: [OwnedPokemon], selected: OwnedPokemon?, box: Int, boxCount: Int) -> some View {
         let wallpaper = BoxWallpaper.Theme.forBox(box)
         let dupes = game.transferableDuplicates().count
+        // Read once per render, not once per slot (each asks the store).
+        let teamFull = game.isTeamFull
+        let hasLegendary = game.teamHasLegendary
         return VStack(spacing: 0) {
             // ◀ BOX 1 ▶ like every page plate in the app; search and dupes on the right.
             HStack(spacing: 6) {
@@ -106,7 +109,10 @@ struct BoxView: View {
                                 .accessibilityAddTraits(mon.uuid == selected?.uuid ? [.isButton, .isSelected] : .isButton)
                                 // One tap only: a double-tap gesture made every click wait.
                                 .onTapGesture { selectedID = mon.uuid }
-                                .contextMenu { slotMenu(mon) }
+                                .contextMenu {
+                                    slotMenu(mon, partnerBlock: game.teamAddBlockReason(
+                                        mon, teamFull: teamFull, hasLegendary: hasLegendary))
+                                }
                         } else {
                             Color.clear.frame(height: rowHeight)
                         }
@@ -127,9 +133,12 @@ struct BoxView: View {
     }
 
     @ViewBuilder
-    private func slotMenu(_ mon: OwnedPokemon) -> some View {
+    private func slotMenu(_ mon: OwnedPokemon, partnerBlock: String?) -> some View {
         Button("Summary") { selectedID = mon.uuid; summaryFor = mon.uuid }
+        // The partner joins the team, so the team's rules apply (six, one legendary).
         Button("Make Partner", systemImage: "heart.fill") { game.setActive(mon) }
+            .disabled(partnerBlock != nil)
+        if let partnerBlock { Text(partnerBlock) }
         Button("Give Candy (+1 Lv, \(game.feedCost(mon)) candy)", systemImage: "birthday.cake.fill") { game.feedCandy(mon) }
             .disabled(!game.canFeed(mon))
         Button(mon.favorite ? "Unmark" : "Mark as Favorite", systemImage: "star") { game.toggleFavorite(mon) }
@@ -301,9 +310,12 @@ private struct BoxPreviewPanel: View {
                 }
                 .padding(.leading, 6).frame(height: 18)
             } else {
+                // The partner joins the team, so the team's rules apply (six, one legendary).
+                let blocked = game.partnerBlockReason(mon)
                 Button("Make Partner") { game.setActive(mon) }
                     .buttonStyle(PokeMenuItemStyle())
-                    .help("Make it the Pokémon that lives in your notch")
+                    .disabled(blocked != nil)
+                    .help(blocked ?? "Make it the Pokémon that lives in your notch")
             }
             if mon.level < LevelService().maxLevel {
                 Button { game.feedCandy(mon) } label: {
